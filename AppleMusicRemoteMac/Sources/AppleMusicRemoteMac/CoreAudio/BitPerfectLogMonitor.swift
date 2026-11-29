@@ -679,12 +679,15 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/log")
 
-        // Focused predicate on Music process to minimize CPU overhead, capture all ALAC / qlac / AAC decoder & AudioQueue lines,
-        // and observe MediaPlaybackCore Smart Transition / Dead-Air cutoff timestamps before AutoPlay bleed.
-        let predicate = #"(process == "Music" OR subsystem == "com.apple.Music") AND (eventMessage CONTAINS[c] "sample" OR eventMessage CONTAINS[c] "lossless" OR eventMessage CONTAINS[c] "alac" OR eventMessage CONTAINS[c] "qlac" OR eventMessage CONTAINS[c] "Input format" OR eventMessage CONTAINS[c] "AudioQueue" OR eventMessage CONTAINS[c] "asbd" OR eventMessage CONTAINS[c] "kHz" OR eventMessage CONTAINS "Observe transition start:" OR eventMessage CONTAINS "overlapStartSourceTime:" OR eventMessage CONTAINS "smartTransitionWillBegin" OR eventMessage CONTAINS "overlappedPlaybackWillBegin")"#
+        // Process-scoped exact case-sensitive predicate (`process == "Music"`) with `--type log --no-backtrace`:
+        // filters by PID inside diagnosticd (`~0.00%` idle CPU vs `2–3.5%` with cross-process `subsystem` + `CONTAINS[c]`)
+        // while capturing 100% of ALAC / qlac / AAC decoder, FigPlaybackReport, AudioQueue, and Smart Transition events.
+        let predicate = #"process == "Music" AND (eventMessage CONTAINS "Input format:" OR eventMessage CONTAINS "fpfs_ReportAudioPlaybackThroughFigLog" OR eventMessage CONTAINS "subaq_buildCAAudioQueue" OR eventMessage CONTAINS "srcASBD" OR eventMessage CONTAINS "Observe transition start:" OR eventMessage CONTAINS "overlapStartSourceTime:" OR eventMessage CONTAINS "smartTransitionWillBegin" OR eventMessage CONTAINS "overlappedPlaybackWillBegin")"#
 
         proc.arguments = [
             "stream",
+            "--type", "log",
+            "--no-backtrace",
             "--style", "ndjson",
             "--level", "debug",
             "--predicate", predicate

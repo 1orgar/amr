@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import Accelerate
+import CAtomicPrimitives
 import CoreAudio
 @testable import AppleMusicRemoteMac
 
@@ -1238,5 +1239,115 @@ final class SDMVerificationTests: XCTestCase {
         XCTAssertEqual(finalMode, "one")
 
         _ = PlaybackTransportController.shared.setRepeat(mode: "off")
+    }
+
+    // MARK: - 12. Silent Standby Zero-CPU/Zero-GPU Gate, Instant Wakeup & DoP Marker Continuity
+
+    func testSilentStandbyZeroLossWakeupAndDoPMarkerContinuity() {
+        let controller = AudioEngineController.shared
+        let savedState = controller.withStateLock {
+            (controller._isPipelineActive, controller._cachedConfig, controller._isLocalFilePlaybackActive)
+        }
+        defer {
+            controller.setSilentStandby(false)
+            controller.captureRingBuffer.reset()
+            controller.withStateLock {
+                controller._isPipelineActive = savedState.0
+                controller._cachedConfig = savedState.1
+                controller._isLocalFilePlaybackActive = savedState.2
+            }
+        }
+
+        controller.captureRingBuffer.reset()
+        controller.withStateLock {
+            controller._isPipelineActive = true
+            controller._isLocalFilePlaybackActive = false
+            controller._cachedConfig = EngineConfiguration(mode: .hqNOSPCM)
+        }
+
+        // Enter simulated Silent Standby
+        controller.setSilentStandby(true)
+        XCTAssertTrue(controller.isInSilentStandby)
+
+        // 1. Pure-zero blocks from Process Tap must be dropped in O(1) without waking captureRingBuffer
+        let zeros = [Float](repeating: 0.0, count: 512)
+        zeros.withUnsafeBufferPointer { zp in
+            controller.feedPlanarFloat32FromTap(left: zp.baseAddress!, right: zp.baseAddress!, frames: 512, peakAbs: 0.0)
+        }
+        XCTAssertEqual(controller.captureRingBuffer.availableFramesToRead, 0)
+        XCTAssertTrue(controller.isInSilentStandby)
+
+        // 2. First non-zero audio block must immediately clear Silent Standby and preserve sample 0 without drop
+        var signalL = [Float](repeating: 0.0, count: 512)
+        var signalR = [Float](repeating: 0.0, count: 512)
+        signalL[0] = 0.25
+        signalR[0] = -0.25
+        signalL[511] = 0.50
+        signalR[511] = -0.50
+        signalL.withUnsafeBufferPointer { lp in
+            signalR.withUnsafeBufferPointer { rp in
+                controller.feedPlanarFloat32FromTap(left: lp.baseAddress!, right: rp.baseAddress!, frames: 512, peakAbs: 0.50)
+            }
+        }
+        XCTAssertFalse(controller.isInSilentStandby, "Non-zero block must clear Silent Standby immediately")
+        XCTAssertEqual(controller.captureRingBuffer.availableFramesToRead, 512, "Zero samples may be dropped on wakeup")
+
+        var readL = [Float](repeating: 0.0, count: 512)
+        var readR = [Float](repeating: 0.0, count: 512)
+        let gotFrames = readL.withUnsafeMutableBufferPointer { ol in
+            readR.withUnsafeMutableBufferPointer { orp in
+                controller.captureRingBuffer.readPlanar(intoLeft: ol.baseAddress!, intoRight: orp.baseAddress!, maxFrames: 512)
+            }
+        }
+        XCTAssertEqual(gotFrames, 512)
+        XCTAssertEqual(readL[0], 0.25, accuracy: 1e-6)
+        XCTAssertEqual(readR[0], -0.25, accuracy: 1e-6)
+        XCTAssertEqual(readL[511], 0.50, accuracy: 1e-6)
+        XCTAssertEqual(readR[511], -0.50, accuracy: 1e-6)
+
+        // 3. Verify unbroken DoP 0x05 / 0xFA marker alternation across Active -> Silent Standby -> Active transitions
+        var dopState = DoPPackerState()
+        let activeDSD = [UInt8](repeating: 0x96, count: 66) // 33 odd frames (flips marker parity!)
+        var wordsA = [Int32](repeating: 0, count: 66)
+        var wordsSilence = [Int32](repeating: 0, count: 70) // 35 odd standby frames
+        var wordsB = [Int32](repeating: 0, count: 66)
+
+        activeDSD.withUnsafeBufferPointer { src in
+            wordsA.withUnsafeMutableBufferPointer { out in
+                DoPPackerState.packStereoDSDBytesToDoP32(
+                    state: &dopState,
+                    dsdLeftBytes: src.baseAddress!,
+                    dsdRightBytes: src.baseAddress!,
+                    dopFrameCount: 33,
+                    interleavedOutput: out.baseAddress!
+                )
+            }
+            wordsSilence.withUnsafeMutableBufferPointer { out in
+                DoPPackerState.fillSilenceStereo32(
+                    state: &dopState,
+                    interleavedOutput: out.baseAddress!,
+                    frameCount: 35
+                )
+            }
+            wordsB.withUnsafeMutableBufferPointer { out in
+                DoPPackerState.packStereoDSDBytesToDoP32(
+                    state: &dopState,
+                    dsdLeftBytes: src.baseAddress!,
+                    dsdRightBytes: src.baseAddress!,
+                    dopFrameCount: 33,
+                    interleavedOutput: out.baseAddress!
+                )
+            }
+        }
+
+        let stream = wordsA + wordsSilence + wordsB
+        let totalDoPFrames = stream.count / 2
+        for f in 0..<totalDoPFrames {
+            let expectedMarker: UInt32 = (f % 2 == 0) ? 0x05 : 0xFA
+            let mL = UInt32(bitPattern: stream[f * 2]) >> 24
+            let mR = UInt32(bitPattern: stream[f * 2 + 1]) >> 24
+            XCTAssertEqual(mL, expectedMarker, "Broken DoP marker L at frame \(f)")
+            XCTAssertEqual(mR, expectedMarker, "Broken DoP marker R at frame \(f)")
+        }
     }
 }

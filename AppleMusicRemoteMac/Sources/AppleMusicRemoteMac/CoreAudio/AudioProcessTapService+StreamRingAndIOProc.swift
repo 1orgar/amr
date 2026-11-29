@@ -43,15 +43,31 @@ extension AudioProcessTapService {
             vDSP_maxmgv(rightPtr, 1, &peakR, vDSP_Length(frameCount))
             blockPeakAbs = max(peakL, peakR)
 
-            SpectralIntegrityAnalyzer.shared.processNonInterleavedFloatFrames(
-                left: leftPtr,
-                right: rightPtr,
-                frameCount: frameCount
-            )
+            let silentRun: Int
+            os_unfair_lock_lock(&silenceSpinLock)
+            if blockPeakAbs > 1.0e-7 {
+                consecutiveSilentTapBlocks = 0
+                silentRun = 0
+            } else {
+                consecutiveSilentTapBlocks &+= 1
+                silentRun = consecutiveSilentTapBlocks
+            }
+            os_unfair_lock_unlock(&silenceSpinLock)
+
+            // Skip FFT / EBU R128 / TruePeak & WLED biquads after ~24 consecutive pure-zero blocks (~250 ms paused/stopped)
+            let shouldFeedPassiveTelemetry = (silentRun <= 24)
+            if shouldFeedPassiveTelemetry {
+                SpectralIntegrityAnalyzer.shared.processNonInterleavedFloatFrames(
+                    left: leftPtr,
+                    right: rightPtr,
+                    frameCount: frameCount
+                )
+            }
             AudioEngineController.shared.feedPlanarFloat32FromTap(
                 left: leftPtr,
                 right: rightPtr,
-                frames: frameCount
+                frames: frameCount,
+                peakAbs: blockPeakAbs
             )
             let currentRate = self.sampleRate
             RoomAcousticService.shared.feedLocalPassthroughPlanarFloat32(
@@ -60,12 +76,14 @@ extension AudioProcessTapService {
                 frames: frameCount,
                 sampleRate: currentRate
             )
-            WLEDDDPController.shared.feedRealTimePlanarFloat32(
-                left: leftPtr,
-                right: rightPtr,
-                frameCount: frameCount,
-                sampleRate: currentRate
-            )
+            if shouldFeedPassiveTelemetry {
+                WLEDDDPController.shared.feedRealTimePlanarFloat32(
+                    left: leftPtr,
+                    right: rightPtr,
+                    frameCount: frameCount,
+                    sampleRate: currentRate
+                )
+            }
 
             if hasStreamSubscribers {
                 if isZeroFillGuard || RoomAcousticService.shared.isTestSignalPlaying {
@@ -89,15 +107,30 @@ extension AudioProcessTapService {
             processedFrames = frameCount
             vDSP_maxmgv(floatPtr, 1, &blockPeakAbs, vDSP_Length(frameCount * srcChannels))
 
-            SpectralIntegrityAnalyzer.shared.processInterleavedFloatFrames(
-                interleaved: floatPtr,
-                floatCount: frameCount * srcChannels,
-                channels: srcChannels
-            )
+            let silentRun: Int
+            os_unfair_lock_lock(&silenceSpinLock)
+            if blockPeakAbs > 1.0e-7 {
+                consecutiveSilentTapBlocks = 0
+                silentRun = 0
+            } else {
+                consecutiveSilentTapBlocks &+= 1
+                silentRun = consecutiveSilentTapBlocks
+            }
+            os_unfair_lock_unlock(&silenceSpinLock)
+
+            let shouldFeedPassiveTelemetry = (silentRun <= 24)
+            if shouldFeedPassiveTelemetry {
+                SpectralIntegrityAnalyzer.shared.processInterleavedFloatFrames(
+                    interleaved: floatPtr,
+                    floatCount: frameCount * srcChannels,
+                    channels: srcChannels
+                )
+            }
             AudioEngineController.shared.feedInterleavedFloat32FromTap(
                 interleaved: floatPtr,
                 frames: frameCount,
-                channels: srcChannels
+                channels: srcChannels,
+                peakAbs: blockPeakAbs
             )
             let currentRate = self.sampleRate
             RoomAcousticService.shared.feedLocalPassthroughInterleavedFloat32(
@@ -106,12 +139,14 @@ extension AudioProcessTapService {
                 channels: srcChannels,
                 sampleRate: currentRate
             )
-            WLEDDDPController.shared.feedRealTimeInterleavedFloat32(
-                interleaved: floatPtr,
-                frameCount: frameCount,
-                channels: srcChannels,
-                sampleRate: currentRate
-            )
+            if shouldFeedPassiveTelemetry {
+                WLEDDDPController.shared.feedRealTimeInterleavedFloat32(
+                    interleaved: floatPtr,
+                    frameCount: frameCount,
+                    channels: srcChannels,
+                    sampleRate: currentRate
+                )
+            }
 
             if hasStreamSubscribers {
                 if isZeroFillGuard || RoomAcousticService.shared.isTestSignalPlaying {
@@ -418,11 +453,19 @@ extension AudioProcessTapService {
     internal func startSilenceGenerator() {
         stopSilenceGenerator()
         silenceTickCount = 0
+        let needsFast50ms = !subscribers.isEmpty || RoomAcousticService.shared.isTestSignalPlaying
+        silenceTimerIsFast50ms = needsFast50ms
+        let intervalSec: Double = needsFast50ms ? 0.05 : 0.50
+        let leeway: DispatchTimeInterval = needsFast50ms ? .milliseconds(5) : .milliseconds(50)
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        // Fire every 50ms
-        timer.schedule(deadline: .now() + 0.05, repeating: 0.05)
+        timer.schedule(deadline: .now() + intervalSec, repeating: intervalSec, leeway: leeway)
         timer.setEventHandler { [weak self] in
             guard let self = self else { return }
+            let wantFastNow = !self.subscribers.isEmpty || RoomAcousticService.shared.isTestSignalPlaying
+            if wantFastNow != self.silenceTimerIsFast50ms {
+                self.startSilenceGenerator()
+                return
+            }
             let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
             os_unfair_lock_lock(&self.silenceSpinLock)
             let timeSinceLastAudio = nowMono - self.lastAudioReceivedTimeMono
@@ -430,6 +473,10 @@ extension AudioProcessTapService {
             os_unfair_lock_unlock(&self.silenceSpinLock)
 
             self.silenceTickCount += 1
+            let isFast = self.silenceTimerIsFast50ms
+            let idleCheckMod = isFast ? 20 : 2
+            let retryAttachMod = isFast ? 10 : 1
+            let autoHealMod = isFast ? 80 : 8
             let isAnalyzerPlaying = SpectralIntegrityAnalyzer.shared.isPlaying
             let hasActiveNonPassiveConsumer = !self.subscribers.isEmpty
                 || self.isWLEDTapConsumerActive
@@ -440,7 +487,7 @@ extension AudioProcessTapService {
             let hasConsumers = hasActiveNonPassiveConsumer || self.isPassiveAnalysisActive
 
             // Idle auto-suspend (~45s) for purely passive analysis tap while Music.app is paused/stopped
-            if self.silenceTickCount % 20 == 0 {
+            if self.silenceTickCount % idleCheckMod == 0 {
                 if !hasActiveNonPassiveConsumer && self.isPassiveAnalysisActive && !isAnalyzerPlaying && timeSinceNonZeroAudio >= 2.0 {
                     if let pausedSince = self.passivePausedSinceMono {
                         if (nowMono - pausedSince) >= Self.passiveIdleSuspendTimeoutSec {
@@ -458,11 +505,11 @@ extension AudioProcessTapService {
                 }
             }
 
-            // Every 10 ticks (~0.5 second), if real tap is not yet active and we have subscribers, passive analysis, WLED, or DSP Engine,
+            // Every ~0.5 second, if real tap is not yet active and we have subscribers, passive analysis, WLED, or DSP Engine,
             // retry attaching the real Process Tap to Music.app
-            if self.silenceTickCount % 10 == 0 && !self.isRealTapActive && hasConsumers && !(self.isPassiveTapIdleSuspended && !hasActiveNonPassiveConsumer && !isAnalyzerPlaying) {
+            if self.silenceTickCount % retryAttachMod == 0 && !self.isRealTapActive && hasConsumers && !(self.isPassiveTapIdleSuspended && !hasActiveNonPassiveConsumer && !isAnalyzerPlaying) {
                 self.startCaptureInternal()
-            } else if self.silenceTickCount % 80 == 0 && self.isRealTapActive && hasConsumers && timeSinceLastAudio > 4.5 && (isAnalyzerPlaying || (self.isWLEDTapConsumerActive && Self.isMusicAppRunningAudioOutput())) {
+            } else if self.silenceTickCount % autoHealMod == 0 && self.isRealTapActive && hasConsumers && timeSinceLastAudio > 4.5 && (isAnalyzerPlaying || (self.isWLEDTapConsumerActive && Self.isMusicAppRunningAudioOutput())) {
                 os_unfair_lock_lock(&self.silenceSpinLock)
                 let attempts = self.autoHealCount
                 if attempts < 1 {

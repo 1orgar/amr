@@ -14,6 +14,9 @@ extension WLEDDDPController {
 
     // 28 ms (~35.7 FPS) matches WLED's hardware strip budget (`hw.led.fps = 42`) with zero queue buildup or packet loss
     internal static let activeFrameIntervalMs: Int = 28
+    // Low-power paused glow cadence (releases `.latencyCritical` & `.strict` timer while refreshing 2s DRGB timeout)
+    internal static let pausedGlowFrameIntervalMs: Int = 250
+    internal static let pausedFadeFrameIntervalMs: Int = 90
 
     // MARK: - Engine Lifecycle, App Nap Guard & Off-State Heartbeat
 
@@ -357,10 +360,11 @@ extension WLEDDDPController {
             )
         }
 
+        let halCheckIntervalSec: Double = (cachedPlaying == true) ? 1.0 : 3.0
         if allowBlockingBootstrapCheck && lastHalRunCheckMono < 0 {
             lastHalRunCheckMono = nowMono
             cachedHalOutputRunning = AudioProcessTapService.isMusicAppRunningAudioOutput()
-        } else if (nowMono - lastHalRunCheckMono) >= 1.0 && !isRefreshingHalState {
+        } else if (nowMono - lastHalRunCheckMono) >= halCheckIntervalSec && !isRefreshingHalState {
             isRefreshingHalState = true
             lastHalRunCheckMono = nowMono
             DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -483,6 +487,24 @@ extension WLEDDDPController {
 
         let hasLiveLocalTap = (nowMono - lastTapMono) < 0.65
         let isManualPreview = !isPlaying && (nowMono < manualPreviewUntilMono)
+
+        if isPlaying || isManualPreview || isTransitioning {
+            pausedIdleSinceMono = -1.0e9
+            if timer != nil && timerIntervalMs != Self.activeFrameIntervalMs {
+                scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
+            }
+        } else {
+            if pausedIdleSinceMono < 0 {
+                pausedIdleSinceMono = nowMono
+            } else if (nowMono - pausedIdleSinceMono) >= 1.8 && timer != nil {
+                let desiredPausedInterval = idleState.idleFadeScale < 0.999
+                    ? Self.pausedFadeFrameIntervalMs
+                    : Self.pausedGlowFrameIntervalMs
+                if timerIntervalMs != desiredPausedInterval {
+                    scheduleFrameTimerOnQueue(intervalMs: desiredPausedInterval)
+                }
+            }
+        }
 
         // Smooth dim transition: playing (1.0), interactive Stop/Pause preview (0.65), calm paused glow (0.20), and auto-off fade
         let targetDim: Double

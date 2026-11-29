@@ -514,6 +514,7 @@ extension AudioProcessTapService {
             self.lastAudioReceivedTimeMono = nowMono
             self.lastNonZeroAudioTimeMono = nowMono
             self.mutedZeroSignalAccumulatedSec = 0.0
+            self.consecutiveSilentTapBlocks = 0
             os_unfair_lock_unlock(&self.silenceSpinLock)
             NSLog("[AudioProcessTapService] 🚀 Audio capture started successfully at \(self.sampleRate) Hz \(self.bitsPerSample)-bit")
         } else {
@@ -559,6 +560,9 @@ extension AudioProcessTapService {
 
         self.isTapMuted = false
         self.tappedProcessObjectIDs.removeAll()
+        os_unfair_lock_lock(&self.silenceSpinLock)
+        self.consecutiveSilentTapBlocks = 0
+        os_unfair_lock_unlock(&self.silenceSpinLock)
         syncRealTapActiveFlag()
         self.isCapturing = false
         self.streamFloatRingBuffer.reset()

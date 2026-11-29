@@ -785,8 +785,9 @@ public final class WebSocketServer: @unchecked Sendable {
     private func startPollerTimer() {
         stopPollerTimer()
 
+        var consecutiveIdlePollerTicks = 0
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now() + 1.0, repeating: 1.0)
+        timer.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(80))
         timer.setEventHandler { [weak self] in
             guard let self = self else { return }
             guard self.clientCount > 0
@@ -794,8 +795,23 @@ public final class WebSocketServer: @unchecked Sendable {
                 || UPnPMediaRendererServer.shared.hasActiveSubscribers
                 || DLNADiscoveryManager.shared.hasActiveRenderer else { return }
             guard MusicAppLifecycleManager.shared.isHealthy else { return }
-            if PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isTransitioningTrack }) {
+            let (isTransitioning, isStagingCloud) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.isTransitioningTrack, PlaybackStateStore.shared.isStagingCloudTrack)
+            }
+            if isTransitioning {
+                consecutiveIdlePollerTicks = 0
                 return
+            }
+
+            if self.lastKnownState != "playing" && !isStagingCloud {
+                consecutiveIdlePollerTicks &+= 1
+                // Once paused/stopped for > 6s, coalesce background AppleScript polls to once every 4s
+                // (instant play/pause/track changes arrive in 0ms via com.apple.Music.playerInfo notifications)
+                if consecutiveIdlePollerTicks > 6 && (consecutiveIdlePollerTicks % 4) != 0 {
+                    return
+                }
+            } else {
+                consecutiveIdlePollerTicks = 0
             }
 
             MusicBridge.shared.checkAndAutoAdvanceCloudQueue()

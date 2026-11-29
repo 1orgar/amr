@@ -1,4 +1,5 @@
 import Accelerate
+import CAtomicPrimitives
 import CoreAudio
 import Darwin
 import Foundation
@@ -68,6 +69,24 @@ public actor AudioEngineController {
     internal nonisolated let workerStopLock = OSAllocatedUnfairLock<Void>()
     internal nonisolated(unsafe) var _pipelineShouldStop: Bool = false
 
+    /// Атомарный флаг энергосберегающего тихого ожидания (`Silent Standby` при паузе/стопе после затухания хвоста FIR/IIR).
+    @usableFromInline
+    internal nonisolated(unsafe) let _isInSilentStandbyAtomic: UnsafeMutablePointer<UInt32>
+
+    @usableFromInline
+    internal nonisolated var isInSilentStandby: Bool {
+        @inline(__always)
+        get {
+            amr_atomic_load_u32_acquire(_isInSilentStandbyAtomic) != 0
+        }
+    }
+
+    @usableFromInline
+    @inline(__always)
+    internal nonisolated func setSilentStandby(_ active: Bool) {
+        amr_atomic_store_u32_release(_isInSilentStandbyAtomic, active ? 1 : 0)
+    }
+
     internal nonisolated var pipelineShouldStop: Bool {
         @inline(__always)
         get {
@@ -115,11 +134,15 @@ public actor AudioEngineController {
         self.sdmCarryR = UnsafeMutablePointer<Double>.allocate(capacity: 16)
         self.sdmCarryL.initialize(repeating: 0.0, count: 16)
         self.sdmCarryR.initialize(repeating: 0.0, count: 16)
+
+        self._isInSilentStandbyAtomic = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
+        self._isInSilentStandbyAtomic.initialize(to: 0)
     }
 
     deinit {
         sdmCarryL.deallocate()
         sdmCarryR.deallocate()
+        _isInSilentStandbyAtomic.deallocate()
     }
 
     // MARK: - Non-isolated Fast Snapshots for RT Tap & Status Engine
@@ -174,9 +197,16 @@ public actor AudioEngineController {
     public nonisolated func feedPlanarFloat32FromTap(
         left: UnsafePointer<Float>,
         right: UnsafePointer<Float>,
-        frames: Int
+        frames: Int,
+        peakAbs: Float = 1.0
     ) {
         guard isActivePipelineHook else { return }
+        if isInSilentStandby {
+            if peakAbs <= 1.0e-8 {
+                return
+            }
+            setSilentStandby(false)
+        }
         _ = captureRingBuffer.writePlanar(left: left, right: right, frames: frames)
     }
 
@@ -184,9 +214,16 @@ public actor AudioEngineController {
     public nonisolated func feedInterleavedFloat32FromTap(
         interleaved: UnsafePointer<Float>,
         frames: Int,
-        channels: Int
+        channels: Int,
+        peakAbs: Float = 1.0
     ) {
         guard isActivePipelineHook else { return }
+        if isInSilentStandby {
+            if peakAbs <= 1.0e-8 {
+                return
+            }
+            setSilentStandby(false)
+        }
         _ = captureRingBuffer.writeInterleaved(interleaved, frames: frames, channels: channels)
     }
 
@@ -241,6 +278,7 @@ public actor AudioEngineController {
     /// Открывает локальный эталонный аудиофайл (`.wav`, `.flac`, `.alac`, `.aiff`, `.dsf`) для прямого воспроизведения (Mode C ТЗ).
     public func openLocalReferenceFile(url: URL) async throws {
         stopWorkerThreadOnly()
+        setSilentStandby(false)
         try localFileSource.open(url: url)
         let fileRate = localFileSource.sampleRateHz
         withStateLock {
@@ -333,6 +371,7 @@ public actor AudioEngineController {
         defer { finishHardwareReconfiguration() }
 
         stopWorkerThreadOnly()
+        setSilentStandby(false)
         resetSDMCarryOver()
         halManager.stopAndReleaseDevice()
         captureRingBuffer.reset()
@@ -457,6 +496,7 @@ public actor AudioEngineController {
             && (existingFmt?.isHogModeLocked == cfg.hogModeEnabled)
 
         stopWorkerThreadOnly()
+        setSilentStandby(false)
         resetSDMCarryOver()
         captureRingBuffer.reset()
 
@@ -618,6 +658,7 @@ public actor AudioEngineController {
 
         let prevUID = withStateLock { _activeOutputDeviceUID }
         stopWorkerThreadOnly()
+        setSilentStandby(false)
         resetSDMCarryOver()
         loopbackSession.stop()
         localFileSource.close()

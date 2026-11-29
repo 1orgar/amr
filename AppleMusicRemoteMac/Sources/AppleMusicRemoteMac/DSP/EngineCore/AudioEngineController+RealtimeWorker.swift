@@ -9,6 +9,7 @@
 //
 
 import Accelerate
+import CAtomicPrimitives
 import CoreAudio
 import Darwin
 import Foundation
@@ -97,6 +98,7 @@ extension AudioEngineController {
         let packedWordsOut = UnsafeMutablePointer<Int32>.allocate(capacity: maxPackedWords)
 
         defer {
+            setSilentStandby(false)
             floatInL.deallocate()
             floatInR.deallocate()
             dsdBytesL.deallocate()
@@ -110,6 +112,9 @@ extension AudioEngineController {
         var appliedIsi = initialCfg.isiRegularizerEnabled
         var lastEffectiveMode: DSPEngineMode = withStateLock { _activeRoute.effectiveMode }
         var lastInputRateHz: Int = withStateLock { _activeRoute.inputSampleRateHz }
+        var silentInputFramesRun: Int = 0
+        var localSilentStandby: Bool = false
+        setSilentStandby(false)
 
         while !pipelineShouldStop {
             let (cfg, route, curGen, isLocal) = withStateLock {
@@ -120,6 +125,11 @@ extension AudioEngineController {
                 resetSDMCarryOver()
                 lastEffectiveMode = route.effectiveMode
                 lastInputRateHz = route.inputSampleRateHz
+                silentInputFramesRun = 0
+                if localSilentStandby {
+                    localSilentStandby = false
+                    setSilentStandby(false)
+                }
             }
 
             // Потокобезопасное применение live-изменений конфигурации строго на рабочем потоке (0 data races!)
@@ -130,7 +140,7 @@ extension AudioEngineController {
                 nosQuantizerL.mode = cfg.nosDitherMode
                 nosQuantizerR.mode = cfg.nosDitherMode
 
-                let wantsTimeConstraint = (cfg.oversamplerBackend != .metalOverlapSave)
+                let wantsTimeConstraint = (cfg.oversamplerBackend != .metalOverlapSave) && !localSilentStandby
                 if wantsTimeConstraint && !isTimeConstraintPromoted {
                     let dynTC = Self.computeMachTimeConstraintParams(chunkDurationMs: cfg.chunkDurationMs)
                     isTimeConstraintPromoted = MachRealtimeThreadPolicy.promoteCurrentThread(
@@ -153,19 +163,24 @@ extension AudioEngineController {
                         grid: route.baseGrid,
                         trellisOrder: cfg.trellisOrder,
                         isiRegularizerEnabled: cfg.isiRegularizerEnabled,
-                        resetStates: false
+                        resetStates: localSilentStandby
                     )
                 }
             }
 
-            // Если выходной кольцевой буфер заполнен более чем на 75%, ждём 1 мс
+            // Если выходной кольцевой буфер заполнен более чем на 75%, ждём 2 мс (или 8 мс в режиме тихого ожидания)
             if outputRingBuffer.availableToRead > (outputRingBuffer.capacityWords * 3) / 4 {
-                usleep(1000)
+                usleep(localSilentStandby ? 8000 : 2000)
                 continue
             }
 
             // Mode C: Прямая передача нативного потока .dsf -> DoP без PCM-децимации
             if isLocal && localFileSource.isNativeDSD {
+                if localSilentStandby {
+                    localSilentStandby = false
+                    silentInputFramesRun = 0
+                    setSilentStandby(false)
+                }
                 let writtenFrames = localFileSource.readNextDSFDoPWords(
                     into: outputRingBuffer,
                     dopPackerState: &dopPackerState,
@@ -183,8 +198,59 @@ extension AudioEngineController {
             }
 
             let isTestNoise = RoomAcousticService.shared.isTestSignalPlaying
+            if (isTestNoise || isLocal) && localSilentStandby {
+                localSilentStandby = false
+                silentInputFramesRun = 0
+                setSilentStandby(false)
+                if cfg.oversamplerBackend != .metalOverlapSave && !isTimeConstraintPromoted {
+                    let dynTC = Self.computeMachTimeConstraintParams(chunkDurationMs: cfg.chunkDurationMs)
+                    isTimeConstraintPromoted = MachRealtimeThreadPolicy.promoteCurrentThread(
+                        periodMs: dynTC.periodMs,
+                        computationMs: dynTC.computationMs,
+                        constraintMs: dynTC.constraintMs
+                    )
+                }
+            }
+
             let availableIn = isTestNoise ? max(tileFrames, (route.inputSampleRateHz * cfg.chunkDurationMs) / 1000) : captureRingBuffer.availableFramesToRead
             if availableIn < tileFrames {
+                if localSilentStandby {
+                    // Энергосберегающий режим при паузе/стопе: ~0% CPU и 0% GPU при сохранении тактового захвата ЦАП (0 щелчков реле!)
+                    let standbyMinWords = max(16_384, (route.dopCarrierRateHz / 22) * 2)
+                    if outputRingBuffer.availableToRead < standbyMinWords {
+                        let silenceFrames = min(32_768, max(4096, route.dopCarrierRateHz / 45))
+                        if route.effectiveMode == .sdmDoP {
+                            DoPPackerState.fillSilenceStereo32(
+                                state: &dopPackerState,
+                                interleavedOutput: packedWordsOut,
+                                frameCount: silenceFrames
+                            )
+                        } else {
+                            memset(packedWordsOut, 0, silenceFrames * 2 * MemoryLayout<Int32>.stride)
+                        }
+                        _ = outputRingBuffer.write(from: packedWordsOut, wordCount: silenceFrames * 2)
+                    }
+                    let hogActive = halManager.isHogModeLocked
+                    let intActive = (halManager.negotiatedPhysicalFormat?.isIntegerMode ?? false)
+                    let underruns = outputRingBuffer.underrunCount
+                    let fillPct = outputRingBuffer.fillPercentage
+                    withStateLock {
+                        _cachedTelemetry.isRunning = true
+                        _cachedTelemetry.activeMode = route.effectiveMode
+                        _cachedTelemetry.inputSampleRateHz = route.inputSampleRateHz
+                        _cachedTelemetry.outputSampleRateHz = route.targetModulatorRateHz
+                        _cachedTelemetry.dopCarrierRateHz = route.dopCarrierRateHz
+                        _cachedTelemetry.activeClockGrid = route.baseGrid
+                        _cachedTelemetry.isHogModeActive = hogActive
+                        _cachedTelemetry.isIntegerModeActive = intActive
+                        _cachedTelemetry.underrunCount = underruns
+                        _cachedTelemetry.ringBufferFillPercent = fillPct
+                        _cachedTelemetry.processingLoadPercent = 0.0
+                    }
+                    usleep(8000)
+                    continue
+                }
+
                 let minIdleWords = max(32_768, (route.dopCarrierRateHz / 5) * 2)
                 if outputRingBuffer.availableToRead < minIdleWords {
                     let silenceFrames = min(32_768, max(8192, route.dopCarrierRateHz / 20))
@@ -233,6 +299,71 @@ extension AudioEngineController {
                 }
                 guard readFrames > 0 else { break }
                 totalProcessedInFrames &+= readFrames
+
+                if !isTestNoise && !isLocal {
+                    var peakL: Float = 0.0
+                    var peakR: Float = 0.0
+                    vDSP_maxmgv(floatInL, 1, &peakL, vDSP_Length(readFrames))
+                    vDSP_maxmgv(floatInR, 1, &peakR, vDSP_Length(readFrames))
+                    if max(peakL, peakR) > 1.0e-8 {
+                        silentInputFramesRun = 0
+                        if localSilentStandby {
+                            localSilentStandby = false
+                            setSilentStandby(false)
+                            if cfg.oversamplerBackend != .metalOverlapSave && !isTimeConstraintPromoted {
+                                let dynTC = Self.computeMachTimeConstraintParams(chunkDurationMs: cfg.chunkDurationMs)
+                                isTimeConstraintPromoted = MachRealtimeThreadPolicy.promoteCurrentThread(
+                                    periodMs: dynTC.periodMs,
+                                    computationMs: dynTC.computationMs,
+                                    constraintMs: dynTC.constraintMs
+                                )
+                            }
+                        }
+                    } else {
+                        silentInputFramesRun &+= readFrames
+                        let ringOutRequiredFrames = max(16_384, route.inputSampleRateHz / 3)
+                        if silentInputFramesRun >= ringOutRequiredFrames {
+                            if !localSilentStandby {
+                                amxOversampler.reset()
+                                metalOversampler.reset()
+                                nosQuantizerL.reset()
+                                nosQuantizerR.reset()
+                                sdmExecutor.updateConfiguration(
+                                    profile: cfg.profile,
+                                    rate: route.dsdMultiplier,
+                                    grid: route.baseGrid,
+                                    trellisOrder: cfg.trellisOrder,
+                                    isiRegularizerEnabled: cfg.isiRegularizerEnabled,
+                                    resetStates: true
+                                )
+                                resetSDMCarryOver()
+                                if isTimeConstraintPromoted {
+                                    isTimeConstraintPromoted = false
+                                    _ = MachRealtimeThreadPolicy.demoteToInteractiveStandardPolicy()
+                                }
+                                localSilentStandby = true
+                                setSilentStandby(true)
+                            }
+                            let silentOutFrames = (route.effectiveMode == .sdmDoP)
+                                ? max(16, (readFrames * osFactor) / 16)
+                                : (readFrames * osFactor)
+                            let clampedSilentFrames = min(maxPackedWords / 2, silentOutFrames)
+                            if route.effectiveMode == .sdmDoP {
+                                DoPPackerState.fillSilenceStereo32(
+                                    state: &dopPackerState,
+                                    interleavedOutput: packedWordsOut,
+                                    frameCount: clampedSilentFrames
+                                )
+                            } else {
+                                memset(packedWordsOut, 0, clampedSilentFrames * 2 * MemoryLayout<Int32>.stride)
+                            }
+                            _ = outputRingBuffer.write(from: packedWordsOut, wordCount: clampedSilentFrames * 2)
+                            continue
+                        }
+                    }
+                } else {
+                    silentInputFramesRun = 0
+                }
 
                 // Узел 0: Векторная конвертация Float32 -> Double (FP64) + мастеринговая реставрация без TOCTOU по deClipMode
                 vDSP_vspdp(floatInL, 1, node1Buf.left, 1, vDSP_Length(readFrames))
@@ -404,7 +535,9 @@ extension AudioEngineController {
                 _cachedTelemetry.ispClipCount = clips
                 _cachedTelemetry.underrunCount = underruns
                 _cachedTelemetry.ringBufferFillPercent = fillPct
-                _cachedTelemetry.processingLoadPercent = 0.85 * _cachedTelemetry.processingLoadPercent + 0.15 * cpuPercent
+                _cachedTelemetry.processingLoadPercent = localSilentStandby
+                    ? 0.0
+                    : (0.85 * _cachedTelemetry.processingLoadPercent + 0.15 * cpuPercent)
             }
         }
     }

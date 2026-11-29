@@ -150,7 +150,9 @@ public final class AudioProcessTapService: @unchecked Sendable {
     internal var lastAudioReceivedTimeMono: Double = -1.0e9
     internal var lastNonZeroAudioTimeMono: Double = -1.0e9
     internal var mutedZeroSignalAccumulatedSec: Double = 0.0
+    internal var consecutiveSilentTapBlocks: Int = 0
     internal var silenceTimer: DispatchSourceTimer?
+    internal var silenceTimerIsFast50ms: Bool = false
     internal var silenceTickCount: Int = 0
     internal var autoHealCount: Int = 0
     internal var rateConvergenceGeneration: UInt64 = 0
@@ -230,6 +232,8 @@ public final class AudioProcessTapService: @unchecked Sendable {
             NSLog("[AudioProcessTapService] 🎧 Added stream subscriber \(id). Total active: \(self.subscribers.count)")
             if !self.isRealTapActive {
                 self.startCaptureInternal()
+            } else if self.silenceTimer != nil && !self.silenceTimerIsFast50ms {
+                self.startSilenceGenerator()
             }
         }
     }
@@ -241,6 +245,9 @@ public final class AudioProcessTapService: @unchecked Sendable {
             os_unfair_lock_lock(&self.mutingGuardSpinLock)
             self.hasActiveSubscribersFlag = !self.subscribers.isEmpty
             os_unfair_lock_unlock(&self.mutingGuardSpinLock)
+            if self.subscribers.isEmpty && self.silenceTimer != nil && self.silenceTimerIsFast50ms && !RoomAcousticService.shared.isTestSignalPlaying {
+                self.startSilenceGenerator()
+            }
             NSLog("[AudioProcessTapService] 🔌 Removed stream subscriber \(id). Remaining: \(self.subscribers.count)")
             if self.subscribers.isEmpty && !self.isWLEDTapConsumerActive && !self.isPassiveAnalysisActive && !AudioEngineController.shared.isActivePipelineHook && !RoomAcousticService.shared.isLocalPassthroughEQActive {
                 // Keep capture running for a 3-second grace period in case streamer re-requests

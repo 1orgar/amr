@@ -34,7 +34,14 @@ extension PlayerStatusEngine {
         let (cached, isTransitioning) = PlaybackStateStore.shared.withLock {
             (PlaybackStateStore.shared.lastPlayerStatusCache, PlaybackStateStore.shared.isTransitioningTrack)
         }
-        let cacheMaxAge = isTransitioning ? 0.8 : 1.2
+        let cacheMaxAge: TimeInterval
+        if isTransitioning {
+            cacheMaxAge = 0.8
+        } else if let c = cached, c.status.playerState != "playing" {
+            cacheMaxAge = 3.8
+        } else {
+            cacheMaxAge = 1.2
+        }
         if let cached = cached {
             let age = Date().timeIntervalSince(cached.timestamp)
             if age < cacheMaxAge {

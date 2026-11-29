@@ -250,6 +250,7 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var idleSleepHeartbeatCount: Int = 0
     internal var lastIdleHeartbeatMono: Double = -1.0e9
     internal var lastFrameMono: Double = -1.0e9
+    internal var pausedIdleSinceMono: Double = -1.0e9
     internal var manualPreviewUntilMono: Double = -1.0e9
 
     internal static let keyEnabled = "WLEDDDP_Enabled"
@@ -331,17 +332,22 @@ public final class WLEDDDPController: @unchecked Sendable {
     // MARK: - Public API
 
     public func notifyPlaybackActiveIfNeeded() {
-        let shouldWake = lock.withLock {
-            _isEnabled && !_ipAddress.isEmpty && _mode != "off" && _isIdleSleeping
+        let isActive = lock.withLock {
+            _isEnabled && !_ipAddress.isEmpty && _mode != "off"
         }
-        guard shouldWake else { return }
+        guard isActive else { return }
         ddpQueue.async { [weak self] in
             guard let self = self else { return }
-            let ip = self.lock.withLock { self._ipAddress }
+            let (ip, currentlySleeping) = self.lock.withLock { (self._ipAddress, self._isIdleSleeping) }
             guard !ip.isEmpty else { return }
             let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
             self.playingHoldUntilMono = nowMono + 1.2
-            self.wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+            self.pausedIdleSinceMono = -1.0e9
+            if currentlySleeping {
+                self.wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+            } else if self.timer != nil && self.timerIntervalMs != Self.activeFrameIntervalMs {
+                self.scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
+            }
         }
     }
 
