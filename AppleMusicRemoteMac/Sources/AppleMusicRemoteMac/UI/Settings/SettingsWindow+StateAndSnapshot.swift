@@ -36,6 +36,7 @@ extension SettingsWindow {
         let wledIP: String
         let wledLedCount: Int
         let wledMode: String
+        let wledIdleAutoOffSeconds: Int
         let cloudSyncEnabled: Bool
         let cloudSyncCustomFolderPath: String?
         let localDMREnabled: Bool
@@ -73,6 +74,7 @@ extension SettingsWindow {
             wledIP: wled.ipAddress,
             wledLedCount: wled.ledCount,
             wledMode: wled.mode,
+            wledIdleAutoOffSeconds: wled.idleAutoOffSeconds,
             cloudSyncEnabled: CloudSettingsSyncService.shared.isEnabled,
             cloudSyncCustomFolderPath: CloudSettingsSyncService.shared.customFolderPath,
             localDMREnabled: UPnPMediaRendererServer.shared.isEnabled,
@@ -193,8 +195,18 @@ extension SettingsWindow {
         amp.isCompressionCompensationEnabled = snap.extAmpCompressionComp
 
         let wled = WLEDDDPController.shared
-        if wled.isEnabled != snap.wledEnabled || wled.ipAddress != snap.wledIP || wled.ledCount != snap.wledLedCount || wled.mode != snap.wledMode {
-            let updated = wled.updateSettings(enabled: snap.wledEnabled, ip: snap.wledIP, mode: snap.wledMode, ledCount: snap.wledLedCount)
+        if wled.isEnabled != snap.wledEnabled
+            || wled.ipAddress != snap.wledIP
+            || wled.ledCount != snap.wledLedCount
+            || wled.mode != snap.wledMode
+            || wled.idleAutoOffSeconds != snap.wledIdleAutoOffSeconds {
+            let updated = wled.updateSettings(
+                enabled: snap.wledEnabled,
+                ip: snap.wledIP,
+                mode: snap.wledMode,
+                ledCount: snap.wledLedCount,
+                idleAutoOffSeconds: snap.wledIdleAutoOffSeconds
+            )
             WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: updated)
         }
 
@@ -403,14 +415,31 @@ extension SettingsWindow {
         wledLedCountField.isEnabled = wled.isEnabled
         saveWLEDIPButton.isEnabled = wled.isEnabled
         wledModePopUp.isEnabled = wled.isEnabled
+        wledIdleTimeoutPopUp?.isEnabled = wled.isEnabled
         if let item = wledModePopUp.itemArray.first(where: { ($0.representedObject as? String) == wled.mode }) {
             wledModePopUp.select(item)
         }
+        if let idlePopUp = wledIdleTimeoutPopUp {
+            let idleSec = wled.idleAutoOffSeconds
+            if idlePopUp.indexOfItem(withTag: idleSec) == -1 {
+                let customTitle = isEn ? "After \(idleSec) seconds" : "Через \(idleSec) сек"
+                idlePopUp.addItem(withTitle: customTitle)
+                idlePopUp.lastItem?.tag = idleSec
+            }
+            idlePopUp.selectItem(withTag: idleSec)
+        }
         if wled.isEnabled && !wled.ipAddress.isEmpty && wled.mode != "off" {
-            wledStatusLabel.stringValue = isEn
-                ? "🟢 Active: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 zones • 40 FPS (Gamma 2.0)"
-                : "🟢 Активен: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 зон • 40 FPS (Gamma 2.0)"
-            wledStatusLabel.textColor = .systemGreen
+            if wled.isIdleSleeping {
+                wledStatusLabel.stringValue = isEn
+                    ? "🌙 Idle Sleep (Paused/Stopped): strip \(wled.ipAddress) off • Wakes automatically on Play"
+                    : "🌙 Спящий режим (пауза/стоп): лента \(wled.ipAddress) погашена • Включится при старте музыки"
+                wledStatusLabel.textColor = .secondaryLabelColor
+            } else {
+                wledStatusLabel.stringValue = isEn
+                    ? "🟢 Active: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 zones • 60 FPS (Gamma 2.0)"
+                    : "🟢 Активен: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 зон • 60 FPS (Gamma 2.0)"
+                wledStatusLabel.textColor = .systemGreen
+            }
         } else if wled.isEnabled && wled.ipAddress.isEmpty {
             wledStatusLabel.stringValue = isEn
                 ? "🟠 Enter WLED controller IP address and click 'Apply'"

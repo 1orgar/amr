@@ -197,6 +197,9 @@ extension PlayerStatusEngine {
             ttDrScore: saInfo.ttDrScore,
             truePeakDbtp: saInfo.truePeakDbtp
         )
+        if status.isPlaying {
+            WLEDDDPController.shared.notifyPlaybackActiveIfNeeded()
+        }
         WLEDDDPController.shared.syncCurrentTrackPaletteIfNeeded(track: status.track)
         return (isLosslessQuality, activeSourceRate, activeSourceDepth, baseDeviceRate)
     }

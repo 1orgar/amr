@@ -43,10 +43,55 @@ extension AudioProcessTapService {
         var newRate: Float64 = Float64(targetRate)
         let rateSize = UInt32(MemoryLayout<Float64>.size)
         let status = AudioObjectSetPropertyData(aggregateDeviceID, &rateAddr, 0, nil, rateSize, &newRate)
+        configureOptimalTapBufferSize(aggregateDeviceID, sampleRate: targetRate)
         if let procID = ioProcID {
             AudioDeviceStart(aggregateDeviceID, procID)
         }
         return status
+    }
+
+    /// Requests a low-latency (~5.3 ms) IOProc buffer frame size on the private tap aggregate device
+    /// instead of macOS's default 4096-frame (~93 ms) virtual tap buffer, eliminating ~90 ms capture lag
+    /// and 10 Hz chunkiness in WLED DDP audio-reactive lighting and DSP ring buffers.
+    internal func configureOptimalTapBufferSize(_ deviceID: AudioObjectID, sampleRate: Int) {
+        guard !isTestingEnv, deviceID != 0 else { return }
+        let desiredFrames: UInt32
+        if sampleRate > 96_000 {
+            desiredFrames = 1024
+        } else if sampleRate > 48_000 {
+            desiredFrames = 512
+        } else {
+            desiredFrames = 256
+        }
+
+        for scope in [kAudioObjectPropertyScopeGlobal, kAudioDevicePropertyScopeInput] {
+            var targetFrames = desiredFrames
+            var rangeAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyBufferFrameSizeRange,
+                mScope: scope,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var range = AudioValueRange(mMinimum: 64, mMaximum: 4096)
+            var rangeSize = UInt32(MemoryLayout<AudioValueRange>.size)
+            if AudioObjectGetPropertyData(deviceID, &rangeAddr, 0, nil, &rangeSize, &range) == noErr,
+               range.mMaximum >= range.mMinimum, range.mMinimum > 0 {
+                let minF = UInt32(max(64.0, range.mMinimum.rounded(.up)))
+                let maxF = UInt32(max(Double(minF), range.mMaximum.rounded(.down)))
+                targetFrames = min(max(desiredFrames, minF), maxF)
+            }
+
+            var bufAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyBufferFrameSize,
+                mScope: scope,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            if AudioObjectHasProperty(deviceID, &bufAddr) {
+                let bufSize = UInt32(MemoryLayout<UInt32>.size)
+                if AudioObjectSetPropertyData(deviceID, &bufAddr, 0, nil, bufSize, &targetFrames) == noErr {
+                    break
+                }
+            }
+        }
     }
 
     /// Resolves the actual sample rate at which `CATapDescription` / `AMR Tap Aggregate` can capture `Music.app`
@@ -434,6 +479,7 @@ extension AudioProcessTapService {
                 }
             }
         }
+        configureOptimalTapBufferSize(newAggID, sampleRate: self.sampleRate)
         NSLog("[AudioProcessTapService] 🎛️ Tap active rate: \(self.sampleRate) Hz, channels: \(self.channels), bits: \(self.bitsPerSample)")
 
         // Setup IOProc Callback

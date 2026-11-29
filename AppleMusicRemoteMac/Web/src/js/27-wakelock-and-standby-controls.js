@@ -380,6 +380,8 @@
 
     const modeSel = document.getElementById('wled-mode-select');
     if (modeSel) modeSel.addEventListener('change', pushWledSettingsToServer);
+    const idleSel = document.getElementById('wled-idle-timeout-select');
+    if (idleSel) idleSel.addEventListener('change', pushWledSettingsToServer);
 
     ['btn-standby-mode'].forEach(id => {
       const btn = document.getElementById(id);

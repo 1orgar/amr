@@ -1,12 +1,18 @@
   function pushWledSettingsToServer() {
     const modeSel = document.getElementById('wled-mode-select');
+    const idleSel = document.getElementById('wled-idle-timeout-select');
     const mode = modeSel ? modeSel.value : 'ambilight';
+    const params = { mode };
+    if (idleSel) {
+      const parsedIdle = parseInt(idleSel.value, 10);
+      if (!Number.isNaN(parsedIdle)) {
+        params.idle_auto_off_seconds = parsedIdle;
+      }
+    }
 
     send({
       action: 'set_wled_settings',
-      params: {
-        mode
-      }
+      params
     });
   }
 

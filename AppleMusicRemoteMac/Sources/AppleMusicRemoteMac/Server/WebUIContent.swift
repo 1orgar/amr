@@ -115,7 +115,7 @@ public enum WebUIContent {
 
     public static let swJS: String = #"""
 // Apple Music Remote (AMR) - Service Worker for PWA
-const CACHE_NAME = 'amr-shell-e87f1c26';
+const CACHE_NAME = 'amr-shell-6e19f6d6';
 
 const SHELL_PATHS = new Set([
   '/',

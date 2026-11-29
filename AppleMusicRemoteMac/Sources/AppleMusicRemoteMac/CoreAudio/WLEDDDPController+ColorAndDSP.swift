@@ -273,7 +273,7 @@ extension WLEDDDPController {
         os_unfair_lock_unlock(&rtSpinLock)
     }
 
-    /// Real-time non-interleaved Float32 tap hook (~10 ms blocks from `AudioProcessTapService` IOProc, zero heap allocations).
+    /// Real-time non-interleaved Float32 tap hook (sub-sliced into <=256-frame / ~5.3 ms windows, zero heap allocations).
     public func feedRealTimePlanarFloat32(
         left: UnsafePointer<Float>,
         right: UnsafePointer<Float>,
@@ -291,59 +291,66 @@ extension WLEDDDPController {
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
-        var sBassSq: Double = 0.0
-        var sMidSq: Double = 0.0
-        var sHighSq: Double = 0.0
-        var peakAbs: Double = 0.0
+        let maxSubFrames = 256
+        var offset = 0
+        while offset < frameCount {
+            let chunkFrames = min(maxSubFrames, frameCount - offset)
+            let endIdx = offset + chunkFrames
+            var sBassSq: Double = 0.0
+            var sMidSq: Double = 0.0
+            var sHighSq: Double = 0.0
+            var peakAbs: Double = 0.0
 
-        os_unfair_lock_lock(&rtFilterSpinLock)
-        if rtFilterSampleRate != sr {
-            rtFilterSampleRate = sr
-            lp110Stage1 = 0.0
-            lp110Stage2 = 0.0
-            lp1800Stage1 = 0.0
-            lp1800Stage2 = 0.0
+            os_unfair_lock_lock(&rtFilterSpinLock)
+            if rtFilterSampleRate != sr {
+                rtFilterSampleRate = sr
+                lp110Stage1 = 0.0
+                lp110Stage2 = 0.0
+                lp1800Stage1 = 0.0
+                lp1800Stage2 = 0.0
+            }
+            var b1 = lp110Stage1
+            var b2 = lp110Stage2
+            var m1 = lp1800Stage1
+            var m2 = lp1800Stage2
+
+            for i in offset..<endIdx {
+                let mono = 0.5 * (Double(left[i]) + Double(right[i]))
+                let absM = abs(mono)
+                if absM > peakAbs { peakAbs = absM }
+
+                b1 += alpha110 * (mono - b1)
+                b2 += alpha110 * (b1 - b2)
+                m1 += alpha1800 * (mono - m1)
+                m2 += alpha1800 * (m1 - m2)
+
+                let bass = b2
+                let mid = m2 - b2
+                let high = mono - m2
+
+                sBassSq += bass * bass
+                sMidSq += mid * mid
+                sHighSq += high * high
+            }
+
+            lp110Stage1 = b1
+            lp110Stage2 = b2
+            lp1800Stage1 = m1
+            lp1800Stage2 = m2
+            os_unfair_lock_unlock(&rtFilterSpinLock)
+
+            commitRealTimeBandBlock(
+                rmsBass: sqrt(sBassSq / Double(chunkFrames)),
+                rmsMid: sqrt(sMidSq / Double(chunkFrames)),
+                rmsHigh: sqrt(sHighSq / Double(chunkFrames)),
+                peakAbs: peakAbs,
+                blockDurationSec: Double(chunkFrames) * dt
+            )
+            offset = endIdx
         }
-        var b1 = lp110Stage1
-        var b2 = lp110Stage2
-        var m1 = lp1800Stage1
-        var m2 = lp1800Stage2
-
-        for i in 0..<frameCount {
-            let mono = 0.5 * (Double(left[i]) + Double(right[i]))
-            let absM = abs(mono)
-            if absM > peakAbs { peakAbs = absM }
-
-            b1 += alpha110 * (mono - b1)
-            b2 += alpha110 * (b1 - b2)
-            m1 += alpha1800 * (mono - m1)
-            m2 += alpha1800 * (m1 - m2)
-
-            let bass = b2
-            let mid = m2 - b2
-            let high = mono - m2
-
-            sBassSq += bass * bass
-            sMidSq += mid * mid
-            sHighSq += high * high
-        }
-
-        lp110Stage1 = b1
-        lp110Stage2 = b2
-        lp1800Stage1 = m1
-        lp1800Stage2 = m2
-        os_unfair_lock_unlock(&rtFilterSpinLock)
-
-        commitRealTimeBandBlock(
-            rmsBass: sqrt(sBassSq / Double(frameCount)),
-            rmsMid: sqrt(sMidSq / Double(frameCount)),
-            rmsHigh: sqrt(sHighSq / Double(frameCount)),
-            peakAbs: peakAbs,
-            blockDurationSec: Double(frameCount) * dt
-        )
     }
 
-    /// Real-time interleaved Float32 tap hook (~10 ms blocks from `AudioProcessTapService` IOProc, zero heap allocations).
+    /// Real-time interleaved Float32 tap hook (sub-sliced into <=256-frame / ~5.3 ms windows, zero heap allocations).
     public func feedRealTimeInterleavedFloat32(
         interleaved: UnsafePointer<Float>,
         frameCount: Int,
@@ -361,78 +368,85 @@ extension WLEDDDPController {
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
-        var sBassSq: Double = 0.0
-        var sMidSq: Double = 0.0
-        var sHighSq: Double = 0.0
-        var peakAbs: Double = 0.0
+        let maxSubFrames = 256
+        var offset = 0
+        while offset < frameCount {
+            let chunkFrames = min(maxSubFrames, frameCount - offset)
+            let endIdx = offset + chunkFrames
+            var sBassSq: Double = 0.0
+            var sMidSq: Double = 0.0
+            var sHighSq: Double = 0.0
+            var peakAbs: Double = 0.0
 
-        os_unfair_lock_lock(&rtFilterSpinLock)
-        if rtFilterSampleRate != sr {
-            rtFilterSampleRate = sr
-            lp110Stage1 = 0.0
-            lp110Stage2 = 0.0
-            lp1800Stage1 = 0.0
-            lp1800Stage2 = 0.0
-        }
-        var b1 = lp110Stage1
-        var b2 = lp110Stage2
-        var m1 = lp1800Stage1
-        var m2 = lp1800Stage2
-
-        if channels >= 2 {
-            for i in 0..<frameCount {
-                let base = i * channels
-                let mono = 0.5 * (Double(interleaved[base]) + Double(interleaved[base + 1]))
-                let absM = abs(mono)
-                if absM > peakAbs { peakAbs = absM }
-
-                b1 += alpha110 * (mono - b1)
-                b2 += alpha110 * (b1 - b2)
-                m1 += alpha1800 * (mono - m1)
-                m2 += alpha1800 * (m1 - m2)
-
-                let bass = b2
-                let mid = m2 - b2
-                let high = mono - m2
-
-                sBassSq += bass * bass
-                sMidSq += mid * mid
-                sHighSq += high * high
+            os_unfair_lock_lock(&rtFilterSpinLock)
+            if rtFilterSampleRate != sr {
+                rtFilterSampleRate = sr
+                lp110Stage1 = 0.0
+                lp110Stage2 = 0.0
+                lp1800Stage1 = 0.0
+                lp1800Stage2 = 0.0
             }
-        } else {
-            for i in 0..<frameCount {
-                let mono = Double(interleaved[i])
-                let absM = abs(mono)
-                if absM > peakAbs { peakAbs = absM }
+            var b1 = lp110Stage1
+            var b2 = lp110Stage2
+            var m1 = lp1800Stage1
+            var m2 = lp1800Stage2
 
-                b1 += alpha110 * (mono - b1)
-                b2 += alpha110 * (b1 - b2)
-                m1 += alpha1800 * (mono - m1)
-                m2 += alpha1800 * (m1 - m2)
+            if channels >= 2 {
+                for i in offset..<endIdx {
+                    let base = i * channels
+                    let mono = 0.5 * (Double(interleaved[base]) + Double(interleaved[base + 1]))
+                    let absM = abs(mono)
+                    if absM > peakAbs { peakAbs = absM }
 
-                let bass = b2
-                let mid = m2 - b2
-                let high = mono - m2
+                    b1 += alpha110 * (mono - b1)
+                    b2 += alpha110 * (b1 - b2)
+                    m1 += alpha1800 * (mono - m1)
+                    m2 += alpha1800 * (m1 - m2)
 
-                sBassSq += bass * bass
-                sMidSq += mid * mid
-                sHighSq += high * high
+                    let bass = b2
+                    let mid = m2 - b2
+                    let high = mono - m2
+
+                    sBassSq += bass * bass
+                    sMidSq += mid * mid
+                    sHighSq += high * high
+                }
+            } else {
+                for i in offset..<endIdx {
+                    let mono = Double(interleaved[i])
+                    let absM = abs(mono)
+                    if absM > peakAbs { peakAbs = absM }
+
+                    b1 += alpha110 * (mono - b1)
+                    b2 += alpha110 * (b1 - b2)
+                    m1 += alpha1800 * (mono - m1)
+                    m2 += alpha1800 * (m1 - m2)
+
+                    let bass = b2
+                    let mid = m2 - b2
+                    let high = mono - m2
+
+                    sBassSq += bass * bass
+                    sMidSq += mid * mid
+                    sHighSq += high * high
+                }
             }
+
+            lp110Stage1 = b1
+            lp110Stage2 = b2
+            lp1800Stage1 = m1
+            lp1800Stage2 = m2
+            os_unfair_lock_unlock(&rtFilterSpinLock)
+
+            commitRealTimeBandBlock(
+                rmsBass: sqrt(sBassSq / Double(chunkFrames)),
+                rmsMid: sqrt(sMidSq / Double(chunkFrames)),
+                rmsHigh: sqrt(sHighSq / Double(chunkFrames)),
+                peakAbs: peakAbs,
+                blockDurationSec: Double(chunkFrames) * dt
+            )
+            offset = endIdx
         }
-
-        lp110Stage1 = b1
-        lp110Stage2 = b2
-        lp1800Stage1 = m1
-        lp1800Stage2 = m2
-        os_unfair_lock_unlock(&rtFilterSpinLock)
-
-        commitRealTimeBandBlock(
-            rmsBass: sqrt(sBassSq / Double(frameCount)),
-            rmsMid: sqrt(sMidSq / Double(frameCount)),
-            rmsHigh: sqrt(sHighSq / Double(frameCount)),
-            peakAbs: peakAbs,
-            blockDurationSec: Double(frameCount) * dt
-        )
     }
 
     @inline(__always)
@@ -519,10 +533,10 @@ extension WLEDDDPController {
         let transientImpulse = min(1.0, kickOnset + snareOnset)
         rtBeatPulse = min(1.0, max(rtBeatPulse * beatDecay, transientImpulse))
 
-        // 4. Dynamic contrast shaping: blend steady body with transient contrast so dense guitars don't pin LEDs at 100%
-        let dynamicBass = min(1.0, pow(rtFastBass, 1.30) * 0.55 + rtBeatPulse * 0.65)
-        let dynamicMid  = min(1.0, pow(rtFastMid, 1.25) * 0.72 + max(0.0, rtFastMid - rtSlowMid * 0.75) * 0.85)
-        let dynamicHigh = min(1.0, pow(rtFastHigh, 1.30))
+        // 4. Dynamic contrast shaping: crisp punch on medium/fast hits while preventing dense guitars from pinning LEDs at 100%
+        let dynamicBass = min(1.0, pow(rtFastBass, 1.15) * 0.62 + rtBeatPulse * 0.68)
+        let dynamicMid  = min(1.0, pow(rtFastMid, 1.12) * 0.76 + max(0.0, rtFastMid - rtSlowMid * 0.75) * 0.85)
+        let dynamicHigh = min(1.0, pow(rtFastHigh, 1.15))
 
         rtBassLevel = dynamicBass
         rtMidLevel = dynamicMid

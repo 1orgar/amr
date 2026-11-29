@@ -24,6 +24,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
             return PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isActivelyStagingInBuffer
         }
         PlaybackStateStore.shared.invalidateStatusCache(optimisticState: "playing")
+        WLEDDDPController.shared.notifyPlaybackActiveIfNeeded()
         if PlaybackRouter.shared.isTestingEnvironment {
             return true
         }

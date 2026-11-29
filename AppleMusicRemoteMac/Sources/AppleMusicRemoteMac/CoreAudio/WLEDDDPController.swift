@@ -15,6 +15,16 @@ public final class WLEDDDPController: @unchecked Sendable {
     public static let shared = WLEDDDPController()
 
     internal static let zoneCount = 16
+    public static let defaultIdleAutoOffSeconds: Int = 300
+    public static let presetIdleAutoOffIntervals: [Int] = [0, 15, 30, 60, 120, 300, 600, 900, 1800]
+
+    public static func sanitizeIdleAutoOffSeconds(_ raw: Int) -> Int {
+        if raw <= 0 {
+            return 0
+        }
+        return min(max(raw, 5), 86_400)
+    }
+
     public static let supportedModes: [String] = [
         "off",
         "vu_center",
@@ -117,6 +127,7 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var offHeartbeatTickCount: Int = 0
 
     internal var isTapSubscribed: Bool = false
+    internal var activeStreamActivityToken: NSObjectProtocol?
 
     // Persisted settings (synchronized via `lock`)
     internal var _isEnabled: Bool
@@ -125,7 +136,10 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var _ledCount: Int
     internal var _brightness: Double
     internal var _defaultTVMode: Bool
-    private var _onSettingsChanged: (@Sendable () -> Void)?
+    internal var _idleAutoOffSeconds: Int
+    internal var _isIdleSleeping: Bool = false
+    internal var _onSettingsChanged: (@Sendable () -> Void)?
+    private var playerInfoObservers: [NSObjectProtocol] = []
 
     public var isEnabled: Bool {
         lock.withLock { _isEnabled }
@@ -145,8 +159,14 @@ public final class WLEDDDPController: @unchecked Sendable {
     public var defaultTVMode: Bool {
         lock.withLock { _defaultTVMode }
     }
+    public var idleAutoOffSeconds: Int {
+        lock.withLock { _idleAutoOffSeconds }
+    }
+    public var isIdleSleeping: Bool {
+        lock.withLock { _isIdleSleeping }
+    }
     public var isActivelyStreaming: Bool {
-        lock.withLock { _isEnabled && !_ipAddress.isEmpty && _mode != "off" }
+        lock.withLock { _isEnabled && !_ipAddress.isEmpty && _mode != "off" && !_isIdleSleeping }
     }
     public var isRealTimeAudioTapNeeded: Bool {
         os_unfair_lock_lock(&rtSpinLock)
@@ -194,7 +214,7 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var rtLastTapCallbackMono: Double = -1.0e9
     internal var rtLastNonSilentMono: Double = -1.0e9
 
-    // 40 FPS Render State (accessed exclusively on `ddpQueue`)
+    // 60 FPS Render State (accessed exclusively on `ddpQueue`)
     internal struct ShockwaveRing {
         var pos: Double
         var energy: Double
@@ -214,7 +234,14 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var playingHoldUntilMono: Double = -1.0e9
     internal var lastHalRunCheckMono: Double = -1.0e9
     internal var cachedHalOutputRunning: Bool = false
+    internal var isRefreshingHalState: Bool = false
     internal var lastAutoProbeAttemptMono: Double = -1.0e9
+    internal var lastActivePlaybackMono: Double = -1.0e9
+    internal var allowInitialPausedCountdown: Bool = false
+    internal var idleSleepHeartbeatCount: Int = 0
+    internal var lastIdleHeartbeatMono: Double = -1.0e9
+    internal var lastFrameMono: Double = -1.0e9
+    internal var manualPreviewUntilMono: Double = -1.0e9
 
     internal static let keyEnabled = "WLEDDDP_Enabled"
     internal static let keyIP = "WLEDDDP_IP"
@@ -222,6 +249,7 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal static let keyLedCount = "WLEDDDP_LedCount"
     internal static let keyBrightness = "WLEDDDP_Brightness"
     internal static let keyDefaultTVMode = "AMR_DefaultTVModeOnStart"
+    internal static let keyIdleAutoOffSeconds = "WLEDDDP_IdleAutoOffSeconds"
 
     // Warm cohesive Apple Music crimson-amber-plum default anchors & zones (until current cover resolves)
     internal static let defaultAnchors: [(r: Double, g: Double, b: Double)] = [
@@ -254,10 +282,27 @@ public final class WLEDDDPController: @unchecked Sendable {
         let savedBri = defaults.object(forKey: Self.keyBrightness) as? Double ?? 0.92
         self._brightness = min(max(savedBri, 0.05), 1.0)
         self._defaultTVMode = defaults.bool(forKey: Self.keyDefaultTVMode)
+        if let savedIdleObj = defaults.object(forKey: Self.keyIdleAutoOffSeconds) as? NSNumber {
+            self._idleAutoOffSeconds = Self.sanitizeIdleAutoOffSeconds(savedIdleObj.intValue)
+        } else {
+            self._idleAutoOffSeconds = Self.defaultIdleAutoOffSeconds
+        }
         self.currentZones = Self.defaultZones
         self.targetZones = Self.defaultZones
         self.currentAnchors = Self.defaultAnchors
         self.targetAnchors = Self.defaultAnchors
+
+        if !AppStorageProvider.isRunningUnderXCTest && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            let dnc = DistributedNotificationCenter.default()
+            for notifName in ["com.apple.Music.playerInfo", "com.apple.iTunes.playerInfo"] {
+                let obs = dnc.addObserver(forName: NSNotification.Name(notifName), object: nil, queue: nil) { [weak self] notif in
+                    guard let state = (notif.userInfo?["Player State"] as? String)?.lowercased(),
+                          state == "playing" else { return }
+                    self?.notifyPlaybackActiveIfNeeded()
+                }
+                playerInfoObservers.append(obs)
+            }
+        }
 
         if !_ipAddress.isEmpty {
             if _isEnabled {
@@ -268,10 +313,28 @@ public final class WLEDDDPController: @unchecked Sendable {
     }
 
     deinit {
+        for obs in playerInfoObservers {
+            DistributedNotificationCenter.default().removeObserver(obs)
+        }
         stopEngine()
     }
 
     // MARK: - Public API
+
+    public func notifyPlaybackActiveIfNeeded() {
+        let shouldWake = lock.withLock {
+            _isEnabled && !_ipAddress.isEmpty && _mode != "off" && _isIdleSleeping
+        }
+        guard shouldWake else { return }
+        ddpQueue.async { [weak self] in
+            guard let self = self else { return }
+            let ip = self.lock.withLock { self._ipAddress }
+            guard !ip.isEmpty else { return }
+            let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+            self.playingHoldUntilMono = nowMono + 1.2
+            self.wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+        }
+    }
 
     public func getSettingsDictionary() -> [String: Any] {
         lock.lock()
@@ -282,7 +345,9 @@ public final class WLEDDDPController: @unchecked Sendable {
             "mode": _mode,
             "led_count": _ledCount,
             "brightness": _brightness,
-            "default_tv_mode": _defaultTVMode
+            "default_tv_mode": _defaultTVMode,
+            "idle_auto_off_seconds": _idleAutoOffSeconds,
+            "idle_sleeping": _isIdleSleeping
         ]
     }
 
@@ -292,10 +357,15 @@ public final class WLEDDDPController: @unchecked Sendable {
         mode: String? = nil,
         ledCount: Int? = nil,
         brightness: Double? = nil,
-        defaultTVMode: Bool? = nil
+        defaultTVMode: Bool? = nil,
+        idleAutoOffSeconds: Int? = nil
     ) -> [String: Any] {
         var shouldTurnOffStrip = false
         var shouldTurnOnStrip = false
+        var shouldWakeFromIdleSleep = false
+        var shouldResetIdleCountdown = false
+        var shouldTriggerManualPreview = false
+        var idleSecSnapshot = 0
         var ipToProbe: String? = nil
         var ipDidChange = false
         var previousValidIpSnapshot: String = ""
@@ -304,11 +374,19 @@ public final class WLEDDDPController: @unchecked Sendable {
 
         lock.lock()
         let wasActive = self._isEnabled && !self._ipAddress.isEmpty && self._mode != "off"
+        let wasSleeping = self._isIdleSleeping
         previousValidIpSnapshot = self._ipAddress
         let prevLedCount = self._ledCount
         if let en = enabled {
             self._isEnabled = en
             AppStorageProvider.shared.set(en, forKey: Self.keyEnabled)
+            if en {
+                shouldResetIdleCountdown = true
+                shouldTriggerManualPreview = true
+                if wasSleeping {
+                    shouldWakeFromIdleSleep = true
+                }
+            }
         }
         if let rawIp = ip {
             let trimmed = rawIp.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -332,6 +410,13 @@ public final class WLEDDDPController: @unchecked Sendable {
             let normalized = Self.normalizeModeName(m)
             self._mode = normalized
             AppStorageProvider.shared.set(normalized, forKey: Self.keyMode)
+            if normalized != "off" {
+                shouldResetIdleCountdown = true
+                shouldTriggerManualPreview = true
+                if wasSleeping {
+                    shouldWakeFromIdleSleep = true
+                }
+            }
         }
         let userExplicitlyChangedLedCount: Bool
         if let cnt = ledCount, cnt > 0 {
@@ -346,18 +431,41 @@ public final class WLEDDDPController: @unchecked Sendable {
             let clamped = min(max(bri, 0.05), 1.0)
             self._brightness = clamped
             AppStorageProvider.shared.set(clamped, forKey: Self.keyBrightness)
+            if self._isEnabled && self._mode != "off" {
+                shouldResetIdleCountdown = true
+                shouldTriggerManualPreview = true
+                if wasSleeping {
+                    shouldWakeFromIdleSleep = true
+                }
+            }
         }
         if let defTv = defaultTVMode {
             self._defaultTVMode = defTv
             AppStorageProvider.shared.set(defTv, forKey: Self.keyDefaultTVMode)
         }
+        if let idleSec = idleAutoOffSeconds {
+            let sanitizedIdle = Self.sanitizeIdleAutoOffSeconds(idleSec)
+            let prevIdle = self._idleAutoOffSeconds
+            self._idleAutoOffSeconds = sanitizedIdle
+            AppStorageProvider.shared.set(sanitizedIdle, forKey: Self.keyIdleAutoOffSeconds)
+            if sanitizedIdle == 0 && wasSleeping {
+                shouldWakeFromIdleSleep = true
+                shouldResetIdleCountdown = true
+            } else if sanitizedIdle != prevIdle && !wasSleeping {
+                shouldResetIdleCountdown = true
+            }
+        }
         let isNowActive = self._isEnabled && !self._ipAddress.isEmpty && self._mode != "off"
+        if !isNowActive || shouldWakeFromIdleSleep {
+            self._isIdleSleeping = false
+        }
+        idleSecSnapshot = self._idleAutoOffSeconds
         currentIpSnapshot = self._ipAddress
         let offTargetIp = !currentIpSnapshot.isEmpty ? currentIpSnapshot : previousValidIpSnapshot
         if wasActive && !isNowActive && !offTargetIp.isEmpty {
             shouldTurnOffStrip = true
             currentIpSnapshot = offTargetIp
-        } else if !wasActive && isNowActive {
+        } else if (!wasActive && isNowActive) || (isNowActive && shouldWakeFromIdleSleep) {
             shouldTurnOnStrip = true
         }
         if self._isEnabled && !self._ipAddress.isEmpty && !userExplicitlyChangedLedCount && (ipDidChange || self.lastProbedIP != self._ipAddress) {
@@ -366,6 +474,21 @@ public final class WLEDDDPController: @unchecked Sendable {
         notifyCallback = self._onSettingsChanged
         lock.unlock()
 
+        if shouldResetIdleCountdown || shouldTurnOnStrip {
+            ddpQueue.async { [weak self] in
+                guard let self = self else { return }
+                let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+                self.allowInitialPausedCountdown = true
+                self.lastActivePlaybackMono = nowMono
+                if shouldTriggerManualPreview {
+                    let previewCap = idleSecSnapshot > 0 ? max(3.0, Double(idleSecSnapshot) - 1.5) : 12.0
+                    self.manualPreviewUntilMono = nowMono + min(12.0, previewCap)
+                    self.playbackDimFactor = max(self.playbackDimFactor, 0.22)
+                } else if shouldWakeFromIdleSleep {
+                    self.playbackDimFactor = 0.02
+                }
+            }
+        }
         if let probeIp = ipToProbe {
             probeWledDeviceInfoIfNeeded(ip: probeIp)
         }

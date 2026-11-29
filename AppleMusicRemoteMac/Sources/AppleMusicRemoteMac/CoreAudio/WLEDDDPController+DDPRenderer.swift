@@ -2,8 +2,8 @@
 //  WLEDDDPController+DDPRenderer.swift
 //  AppleMusicRemoteMac
 //
-//  40 FPS Flicker-Free Multi-Zone DDP Packet Renderer, Temporal Hysteresis Quantizer,
-//  Glitch-Proof Playback State Detector, Off-State Heartbeat & Non-Blocking UDP Socket Lifecycle.
+//  60 FPS Low-Latency Multi-Zone DDP Packet Renderer, Temporal Hysteresis Quantizer,
+//  Zero-IPC Playback State Detector, Off-State Heartbeat & WMM Voice Non-Blocking UDP Socket Lifecycle.
 //
 
 import Foundation
@@ -12,19 +12,227 @@ import os
 
 extension WLEDDDPController {
 
-    // MARK: - Engine Lifecycle & Off-State Heartbeat
+    internal static let activeFrameIntervalMs: Int = 17 // ~58.8 FPS (60 FPS nominal, safely under WLED 16.67 ms strip cap)
+
+    // MARK: - Engine Lifecycle, App Nap Guard & Off-State Heartbeat
+
+    internal func setLatencyCriticalActivityActiveOnQueue(_ active: Bool) {
+        guard !PlaybackRouter.shared.isTestingEnvironment,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            return
+        }
+        if active {
+            if activeStreamActivityToken == nil {
+                activeStreamActivityToken = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                    reason: "AMR WLED 60 FPS Real-Time DDP Ambilight"
+                )
+            }
+        } else if let token = activeStreamActivityToken {
+            ProcessInfo.processInfo.endActivity(token)
+            activeStreamActivityToken = nil
+        }
+    }
+
+    internal func scheduleFrameTimerOnQueue(intervalMs: Int) {
+        let isHighRate = intervalMs <= 50
+        setLatencyCriticalActivityActiveOnQueue(isHighRate)
+        guard timer == nil || timerIntervalMs != intervalMs else { return }
+        timer?.cancel()
+        timer = nil
+        if isHighRate {
+            lastFrameMono = -1.0e9
+        }
+        let flags: DispatchSource.TimerFlags = isHighRate ? .strict : []
+        let t = DispatchSource.makeTimerSource(flags: flags, queue: ddpQueue)
+        let leeway: DispatchTimeInterval = isHighRate ? .microseconds(800) : .milliseconds(40)
+        t.schedule(deadline: .now(), repeating: .milliseconds(intervalMs), leeway: leeway)
+        t.setEventHandler { [weak self] in
+            self?.tickFrame()
+        }
+        t.resume()
+        timer = t
+        timerIntervalMs = intervalMs
+    }
+
+    internal func enterIdleSleepOnQueue(ip: String, nowMono: Double) {
+        var notifyCallback: (@Sendable () -> Void)? = nil
+        var timeoutSnapshot: Int = 0
+        lock.withLock {
+            self._isIdleSleeping = true
+            timeoutSnapshot = self._idleAutoOffSeconds
+            notifyCallback = self._onSettingsChanged
+        }
+
+        playbackDimFactor = 0.0
+        idleSleepHeartbeatCount = 0
+        lastIdleHeartbeatMono = nowMono
+        for i in 0..<renderedLinearRGB.count {
+            renderedLinearRGB[i] = (0.0, 0.0, 0.0)
+        }
+        for i in 0..<lastQuantizedRGB.count {
+            lastQuantizedRGB[i] = 0
+        }
+
+        os_unfair_lock_lock(&rtSpinLock)
+        rtAudioHookActive = false
+        os_unfair_lock_unlock(&rtSpinLock)
+
+        if isTapSubscribed {
+            isTapSubscribed = false
+            AudioProcessTapService.shared.setWLEDRealTimeTapConsumerActive(false)
+            resetAudioFilterState()
+        }
+
+        if timer != nil {
+            scheduleFrameTimerOnQueue(intervalMs: 400)
+        }
+
+        if !ip.isEmpty {
+            dispatchBlackoutPacketSync(ip: ip)
+            sendWledHttpPowerState(ip: ip, on: false)
+            NSLog("[WLEDDDPController] 🌙 Auto-off after %ds paused/stopped -> %@ powered off (watching for playback resume)", timeoutSnapshot, ip)
+        }
+
+        let settingsSnap = getSettingsDictionary()
+        notifyCallback?()
+        if !PlaybackRouter.shared.isTestingEnvironment && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: settingsSnap)
+        }
+    }
+
+    internal func wakeFromIdleSleepOnQueue(ip: String, nowMono: Double) {
+        var active = false
+        var currentMode = "vu_center"
+        var notifyCallback: (@Sendable () -> Void)? = nil
+        lock.withLock {
+            self._isIdleSleeping = false
+            active = self._isEnabled && !self._ipAddress.isEmpty && self._mode != "off"
+            currentMode = self._mode
+            notifyCallback = self._onSettingsChanged
+        }
+
+        lastActivePlaybackMono = nowMono
+        idleSleepHeartbeatCount = 0
+        playbackDimFactor = max(playbackDimFactor, 0.02)
+
+        guard active else {
+            notifyCallback?()
+            return
+        }
+
+        let needsAudioTap = (currentMode != "static")
+        os_unfair_lock_lock(&rtSpinLock)
+        rtAudioHookActive = needsAudioTap
+        os_unfair_lock_unlock(&rtSpinLock)
+
+        if needsAudioTap && !isTapSubscribed {
+            isTapSubscribed = true
+            resetAudioFilterState()
+            AudioProcessTapService.shared.setWLEDRealTimeTapConsumerActive(true)
+        }
+
+        if timer != nil {
+            scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
+        }
+
+        if !ip.isEmpty {
+            sendWledHttpPowerState(ip: ip, on: true)
+            bootstrapCurrentTrackPaletteAsync()
+            NSLog("[WLEDDDPController] ☀️ Woke WLED strip at %@ on playback resume (60 FPS DDP active)", ip)
+        }
+
+        let settingsSnap = getSettingsDictionary()
+        notifyCallback?()
+        if !PlaybackRouter.shared.isTestingEnvironment && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: settingsSnap)
+        }
+    }
+
+    internal func evaluateIdleSleepStateOnQueue(
+        nowMono: Double,
+        isPlaying: Bool,
+        isTransitioningTrack: Bool,
+        idleTimeoutSeconds: Int,
+        ip: String
+    ) -> (isSleeping: Bool, idleFadeScale: Double) {
+        let currentlySleeping = lock.withLock { _isIdleSleeping }
+
+        if isPlaying || isTransitioningTrack {
+            lastActivePlaybackMono = nowMono
+            if currentlySleeping {
+                wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+            }
+            return (false, 1.0)
+        }
+
+        if idleTimeoutSeconds <= 0 {
+            if currentlySleeping {
+                wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+            }
+            return (false, 1.0)
+        }
+
+        let timeout = Double(idleTimeoutSeconds)
+        if lastActivePlaybackMono < 0 {
+            if allowInitialPausedCountdown {
+                lastActivePlaybackMono = nowMono
+            } else {
+                lastActivePlaybackMono = nowMono - timeout - 1.0
+            }
+        }
+
+        let idleElapsed = max(0.0, nowMono - lastActivePlaybackMono)
+        if idleElapsed >= timeout {
+            if !currentlySleeping {
+                enterIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+            } else if idleSleepHeartbeatCount < 2 && (nowMono - lastIdleHeartbeatMono) >= 1.25 {
+                idleSleepHeartbeatCount += 1
+                lastIdleHeartbeatMono = nowMono
+                dispatchBlackoutPacketSync(ip: ip)
+                sendWledHttpPowerState(ip: ip, on: false)
+            }
+            return (true, 0.0)
+        }
+
+        let remaining = timeout - idleElapsed
+        let fadeWindow = min(1.8, max(0.5, timeout * 0.15))
+        let fadeScale = remaining < fadeWindow ? max(0.0, remaining / fadeWindow) : 1.0
+        return (false, fadeScale)
+    }
 
     internal func reconfigureEngine(sendOffSignalIfInactive: Bool = false) {
         ddpQueue.async { [weak self] in
             guard let self = self else { return }
-            let (enabled, ip, currentMode) = self.lock.withLock {
-                (self._isEnabled, self._ipAddress, self._mode)
+            let (enabled, ip, currentMode, idleTimeoutSec, currentlySleeping) = self.lock.withLock {
+                (self._isEnabled, self._ipAddress, self._mode, self._idleAutoOffSeconds, self._isIdleSleeping)
             }
             let hasValidIP = Self.validatedUnicastPrivateOrLoopbackIPv4(ip) != nil
             let active = enabled && hasValidIP && currentMode != "off"
 
-            // Enable zero-allocation CoreAudio Float32 tap hook for all dynamic modes
-            let needsAudioTap = active && currentMode != "static"
+            if !active {
+                self.lock.withLock { self._isIdleSleeping = false }
+            }
+
+            if active && !currentlySleeping && self.lastActivePlaybackMono < 0 && !self.allowInitialPausedCountdown && idleTimeoutSec > 0 {
+                let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+                let playingAtLaunch = self.resolveStablePlaybackState(
+                    nowMono: nowMono,
+                    lastNonSilentMono: -1.0e9,
+                    allowBlockingBootstrapCheck: true
+                )
+                if !playingAtLaunch {
+                    self.ensureSocket(for: ip)
+                    self.lastActivePlaybackMono = nowMono - Double(idleTimeoutSec) - 1.0
+                    self.scheduleFrameTimerOnQueue(intervalMs: 400)
+                    self.enterIdleSleepOnQueue(ip: ip, nowMono: nowMono)
+                    return
+                }
+                self.lastActivePlaybackMono = nowMono
+            }
+
+            // Enable zero-allocation CoreAudio Float32 tap hook for all dynamic modes when awake
+            let needsAudioTap = active && !currentlySleeping && currentMode != "static"
             os_unfair_lock_lock(&self.rtSpinLock)
             self.rtAudioHookActive = needsAudioTap
             os_unfair_lock_unlock(&self.rtSpinLock)
@@ -47,23 +255,16 @@ extension WLEDDDPController {
             self.ensureSocket(for: ip)
 
             if active {
-                if self.timer == nil || self.timerIntervalMs != 25 {
-                    self.timer?.cancel()
-                    self.timer = nil
-                    let t = DispatchSource.makeTimerSource(queue: self.ddpQueue)
-                    // 40 FPS (25 ms) matches ESP32 WLED Wi-Fi throughput without UDP burst drops
-                    t.schedule(deadline: .now(), repeating: .milliseconds(25), leeway: .milliseconds(2))
-                    t.setEventHandler { [weak self] in
-                        self?.tickFrame()
-                    }
-                    t.resume()
-                    self.timer = t
-                    self.timerIntervalMs = 25
+                if currentlySleeping {
+                    self.scheduleFrameTimerOnQueue(intervalMs: 400)
+                } else if self.timer == nil || self.timerIntervalMs != Self.activeFrameIntervalMs {
+                    self.scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
                     self.sendWledHttpPowerState(ip: ip, on: true)
                     self.bootstrapCurrentTrackPaletteAsync()
-                    NSLog("[WLEDDDPController] 💡 Started 16-Zone 40 FPS DDP Ambilight stream -> %@:4048 (mode=%@)", ip, currentMode)
+                    NSLog("[WLEDDDPController] 💡 Started 16-Zone 60 FPS DDP Ambilight stream -> %@:4048 (mode=%@)", ip, currentMode)
                 }
             } else if sendOffSignalIfInactive {
+                self.setLatencyCriticalActivityActiveOnQueue(false)
                 self.offHeartbeatTickCount = 0
                 self.dispatchBlackoutPacketSync(ip: ip)
                 self.sendWledHttpPowerState(ip: ip, on: false)
@@ -117,9 +318,11 @@ extension WLEDDDPController {
     }
 
     internal func stopTimerAndSocket() {
+        setLatencyCriticalActivityActiveOnQueue(false)
         timer?.cancel()
         timer = nil
         timerIntervalMs = 0
+        lastFrameMono = -1.0e9
         if udpSocket >= 0 {
             Darwin.close(udpSocket)
             udpSocket = -1
@@ -143,6 +346,14 @@ extension WLEDDDPController {
             if fd >= 0 {
                 var nonBlocking: Int32 = 1
                 _ = Darwin.ioctl(fd, 0x8004667e /* FIONBIO */, &nonBlocking)
+                var noSigPipe: Int32 = 1
+                _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+                var netServiceVo: Int32 = Int32(NET_SERVICE_TYPE_VO)
+                _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_NET_SERVICE_TYPE, &netServiceVo, socklen_t(MemoryLayout<Int32>.size))
+                var tosEf: Int32 = 0xB8 // DSCP EF (Expedited Forwarding) -> 802.11e WMM Voice low-jitter Wi-Fi queue
+                _ = Darwin.setsockopt(fd, IPPROTO_IP, IP_TOS, &tosEf, socklen_t(MemoryLayout<Int32>.size))
+                var sndBuf: Int32 = 16_384
+                _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndBuf, socklen_t(MemoryLayout<Int32>.size))
                 udpSocket = fd
             }
         }
@@ -157,29 +368,45 @@ extension WLEDDDPController {
         }
     }
 
-    // MARK: - Glitch-Proof Playback Detection
+    // MARK: - Zero-IPC Glitch-Proof Playback Detection
 
-    /// Resolves whether Apple Music is actively playing WITHOUT dropping to `false` when
-    /// `lastPlayerStatusCache` is temporarily invalidated (`nil`) or when zero browser tabs are connected.
-    private func resolveStablePlaybackState(nowMono: Double, lastNonSilentMono: Double) -> Bool {
-        let userExplicitlyPaused = PlaybackStateStore.shared.withLock {
-            PlaybackStateStore.shared.isUserPaused
-        }
-        let cachedPlaying: Bool? = PlaybackStateStore.shared.withLock {
-            PlaybackStateStore.shared.lastPlayerStatusCache?.status.isPlaying
+    /// Resolves whether Apple Music is actively playing WITHOUT ever blocking `ddpQueue` on CoreAudio / LaunchServices IPC.
+    private func resolveStablePlaybackState(
+        nowMono: Double,
+        lastNonSilentMono: Double,
+        allowBlockingBootstrapCheck: Bool = false
+    ) -> Bool {
+        let hasLiveSignal = (nowMono - lastNonSilentMono) < 0.45
+        if hasLiveSignal {
+            playingHoldUntilMono = nowMono + 0.85
+            return true
         }
 
-        // Refresh ultra-fast CoreAudio HAL running check (< 0.1 ms, zero AppleScript) every 250 ms
-        if (nowMono - lastHalRunCheckMono) >= 0.25 {
+        let (userExplicitlyPaused, cachedPlaying): (Bool, Bool?) = PlaybackStateStore.shared.withLock {
+            (
+                PlaybackStateStore.shared.isUserPaused,
+                PlaybackStateStore.shared.lastPlayerStatusCache?.status.isPlaying
+            )
+        }
+
+        if allowBlockingBootstrapCheck && lastHalRunCheckMono < 0 {
             lastHalRunCheckMono = nowMono
             cachedHalOutputRunning = AudioProcessTapService.isMusicAppRunningAudioOutput()
+        } else if (nowMono - lastHalRunCheckMono) >= 1.0 && !isRefreshingHalState {
+            isRefreshingHalState = true
+            lastHalRunCheckMono = nowMono
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let running = AudioProcessTapService.isMusicAppRunningAudioOutput()
+                self?.ddpQueue.async { [weak self] in
+                    guard let self = self else { return }
+                    self.cachedHalOutputRunning = running
+                    self.isRefreshingHalState = false
+                }
+            }
         }
 
-        let hasLiveSignal = (nowMono - lastNonSilentMono) < 0.45
         let rawPlaying: Bool
-        if hasLiveSignal {
-            rawPlaying = true
-        } else if userExplicitlyPaused && cachedPlaying == false {
+        if userExplicitlyPaused && cachedPlaying == false {
             rawPlaying = false
         } else if cachedHalOutputRunning && !userExplicitlyPaused {
             rawPlaying = true
@@ -193,40 +420,32 @@ extension WLEDDDPController {
             playingHoldUntilMono = nowMono + 0.85
             return true
         }
-        if userExplicitlyPaused && !hasLiveSignal && !cachedHalOutputRunning {
+        if userExplicitlyPaused && !cachedHalOutputRunning {
             playingHoldUntilMono = -1.0e9
             return false
         }
         return nowMono < playingHoldUntilMono
     }
 
-    // MARK: - 40 FPS Multi-Zone Frame Generator & Flicker-Free DDP Packet Dispatch
+    // MARK: - 60 FPS Multi-Zone Frame Generator & Flicker-Free DDP Packet Dispatch
 
     internal func tickFrame() {
         let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
 
-        let (active, ip, currentMode, count, baseBri, targetZ, targetA, needsAutoProbe) = lock.withLock {
+        let (active, ip, currentMode, count, baseBri, idleTimeoutSec, targetZ, targetA, needsAutoProbe) = lock.withLock {
             (
                 self._isEnabled && !self._ipAddress.isEmpty && self._mode != "off",
                 self._ipAddress,
                 self._mode,
                 self._ledCount,
                 self._brightness,
+                self._idleAutoOffSeconds,
                 self.targetZones,
                 self.targetAnchors,
                 self.lastProbedIP != self._ipAddress && !self.isProbingDeviceInfo
             )
         }
         guard active, count > 0 else { return }
-
-        // If WLED controller was powered on after app launch, re-probe `/json/info` at most every 12s until discovered
-        if needsAutoProbe && (nowMono - lastAutoProbeAttemptMono) >= 12.0 {
-            lastAutoProbeAttemptMono = nowMono
-            probeWledDeviceInfoIfNeeded(ip: ip)
-        }
-
-        ensureSocket(for: ip)
-        guard udpSocket >= 0, var addr = cachedSockAddr else { return }
 
         // Read RT audio telemetry under leaf spinlock (~15 ns)
         os_unfair_lock_lock(&rtSpinLock)
@@ -238,8 +457,40 @@ extension WLEDDDPController {
         let lastNonSilentMono = rtLastNonSilentMono
         os_unfair_lock_unlock(&rtSpinLock)
 
-        // Smoothly crossfade `currentZones -> targetZones` and `currentAnchors -> targetAnchors` (~0.7s silk crossfade)
-        let zoneLerp = 0.065
+        let isPlaying = resolveStablePlaybackState(nowMono: nowMono, lastNonSilentMono: lastNonSilentMono)
+        let isTransitioning = PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack
+        }
+        let idleState = evaluateIdleSleepStateOnQueue(
+            nowMono: nowMono,
+            isPlaying: isPlaying,
+            isTransitioningTrack: isTransitioning,
+            idleTimeoutSeconds: idleTimeoutSec,
+            ip: ip
+        )
+        if idleState.isSleeping {
+            return
+        }
+
+        let dt: Double
+        if lastFrameMono > 0 {
+            dt = min(0.08, max(0.004, nowMono - lastFrameMono))
+        } else {
+            dt = Double(Self.activeFrameIntervalMs) * 1.0e-3
+        }
+        lastFrameMono = nowMono
+
+        // If WLED controller was powered on after app launch, re-probe `/json/info` at most every 12s until discovered
+        if needsAutoProbe && (nowMono - lastAutoProbeAttemptMono) >= 12.0 {
+            lastAutoProbeAttemptMono = nowMono
+            probeWledDeviceInfoIfNeeded(ip: ip)
+        }
+
+        ensureSocket(for: ip)
+        guard udpSocket >= 0, var addr = cachedSockAddr else { return }
+
+        // Responsive cover palette transition (~0.35s silk crossfade, wall-clock dt-invariant)
+        let zoneLerp = 1.0 - exp(-dt / 0.16)
         for i in 0..<min(currentZones.count, targetZ.count) {
             currentZones[i].r += (targetZ[i].r - currentZones[i].r) * zoneLerp
             currentZones[i].g += (targetZ[i].g - currentZones[i].g) * zoneLerp
@@ -251,50 +502,79 @@ extension WLEDDDPController {
             currentAnchors[i].b += (targetA[i].b - currentAnchors[i].b) * zoneLerp
         }
 
-        let isPlaying = resolveStablePlaybackState(nowMono: nowMono, lastNonSilentMono: lastNonSilentMono)
         let hasLiveLocalTap = (nowMono - lastTapMono) < 0.65
+        let isManualPreview = !isPlaying && (nowMono < manualPreviewUntilMono)
 
-        // Smooth dim transition between playing (1.0) and paused/idle ambient glow (0.18)
-        let targetDim = isPlaying ? 1.0 : 0.18
-        playbackDimFactor += (targetDim - playbackDimFactor) * (isPlaying ? 0.10 : 0.05)
+        // Smooth dim transition: playing (1.0), interactive Stop/Pause preview (0.65), calm paused glow (0.20), and auto-off fade
+        let targetDim: Double
+        let dimTau: Double
+        if isPlaying {
+            targetDim = 1.0
+            dimTau = 0.08
+        } else if isManualPreview {
+            targetDim = 0.65 * idleState.idleFadeScale
+            dimTau = 0.10
+        } else {
+            targetDim = 0.20 * idleState.idleFadeScale
+            dimTau = idleState.idleFadeScale < 1.0 ? 0.14 : 0.32
+        }
+        playbackDimFactor += (targetDim - playbackDimFactor) * (1.0 - exp(-dt / dimTau))
 
-        // Smooth 40 FPS audio envelopes: fast attack for crisp beat lock, smooth release to prevent flicker
+        // Wall-clock dt-invariant audio envelopes: near-instant attack (~7 ms) for zero-lag beat lock, smooth ~65 ms release
+        let envAttack = 1.0 - exp(-dt / 0.007)
+        let beatAttack = 1.0 - exp(-dt / 0.005)
+        let envRelease = 1.0 - exp(-dt / 0.065)
+        let idleDecay = 1.0 - exp(-dt / 0.120)
+        let previewLerp = 1.0 - exp(-dt / 0.140)
+
         if !isPlaying {
-            smoothedBass += (0.0 - smoothedBass) * 0.14
-            smoothedMid  += (0.0 - smoothedMid)  * 0.14
-            smoothedHigh += (0.0 - smoothedHigh) * 0.14
-            smoothedBeat += (0.0 - smoothedBeat) * 0.18
+            if isManualPreview {
+                let previewWave = 0.5 + 0.5 * sin(phase * 1.55)
+                let previewMid = 0.5 + 0.5 * cos(phase * 1.05)
+                let previewBeat = pow(max(0.0, sin(phase * 1.55)), 4.0) * 0.55
+                smoothedBass += ((0.22 + 0.42 * previewWave) - smoothedBass) * previewLerp
+                smoothedMid  += ((0.20 + 0.34 * previewMid) - smoothedMid) * previewLerp
+                smoothedHigh += (0.22 - smoothedHigh) * previewLerp
+                smoothedBeat += (previewBeat - smoothedBeat) * previewLerp
+            } else {
+                smoothedBass += (0.0 - smoothedBass) * idleDecay
+                smoothedMid  += (0.0 - smoothedMid)  * idleDecay
+                smoothedHigh += (0.0 - smoothedHigh) * idleDecay
+                smoothedBeat += (0.0 - smoothedBeat) * idleDecay
+            }
         } else if hasLiveLocalTap {
-            smoothedBass += (rawBass - smoothedBass) * (rawBass > smoothedBass ? 0.52 : 0.20)
-            smoothedMid  += (rawMid  - smoothedMid)  * (rawMid  > smoothedMid  ? 0.45 : 0.18)
-            smoothedHigh += (rawHigh - smoothedHigh) * (rawHigh > smoothedHigh ? 0.48 : 0.20)
-            smoothedBeat += (rawBeat - smoothedBeat) * (rawBeat > smoothedBeat ? 0.62 : 0.22)
+            smoothedBass += (rawBass - smoothedBass) * (rawBass > smoothedBass ? envAttack : envRelease)
+            smoothedMid  += (rawMid  - smoothedMid)  * (rawMid  > smoothedMid  ? envAttack : envRelease)
+            smoothedHigh += (rawHigh - smoothedHigh) * (rawHigh > smoothedHigh ? envAttack : envRelease)
+            smoothedBeat += (rawBeat - smoothedBeat) * (rawBeat > smoothedBeat ? beatAttack : envRelease)
         } else if DLNADiscoveryManager.shared.hasActiveRenderer {
             // Gentle slow breath ONLY when streaming to an external network renderer without local CoreAudio output
             let gentlePulse = 0.5 + 0.5 * sin(phase * 0.9)
-            smoothedBass += (gentlePulse * 0.45 - smoothedBass) * 0.08
-            smoothedMid  += ((0.5 + 0.5 * cos(phase * 0.6)) * 0.38 - smoothedMid) * 0.08
-            smoothedHigh += (0.20 - smoothedHigh) * 0.08
-            smoothedBeat += (gentlePulse * 0.30 - smoothedBeat) * 0.08
+            smoothedBass += (gentlePulse * 0.45 - smoothedBass) * previewLerp
+            smoothedMid  += ((0.5 + 0.5 * cos(phase * 0.6)) * 0.38 - smoothedMid) * previewLerp
+            smoothedHigh += (0.20 - smoothedHigh) * previewLerp
+            smoothedBeat += (gentlePulse * 0.30 - smoothedBeat) * previewLerp
         } else {
-            smoothedBass += (0.0 - smoothedBass) * 0.14
-            smoothedMid  += (0.0 - smoothedMid)  * 0.14
-            smoothedHigh += (0.0 - smoothedHigh) * 0.14
-            smoothedBeat += (0.0 - smoothedBeat) * 0.16
+            smoothedBass += (0.0 - smoothedBass) * idleDecay
+            smoothedMid  += (0.0 - smoothedMid)  * idleDecay
+            smoothedHigh += (0.0 - smoothedHigh) * idleDecay
+            smoothedBeat += (0.0 - smoothedBeat) * idleDecay
         }
 
-        if isPlaying {
-            phase += 0.018 + smoothedMid * 0.012
-            beatPhase += 0.020 + smoothedBeat * 0.065
+        if isPlaying || isManualPreview {
+            phase += (0.72 + smoothedMid * 0.48) * dt
+            beatPhase += (0.80 + smoothedBeat * 2.60) * dt
             if phase > Double.pi * 400.0 { phase -= Double.pi * 400.0 }
             if beatPhase > Double.pi * 400.0 { beatPhase -= Double.pi * 400.0 }
         }
 
+        let effectiveBeatForRings = isManualPreview ? smoothedBeat : rawBeat
         stepShockwaveRingsOnQueue(
             nowMono: nowMono,
-            isPlaying: isPlaying,
-            rawBeat: rawBeat,
-            smoothedBass: smoothedBass
+            isPlaying: isPlaying || isManualPreview,
+            rawBeat: effectiveBeatForRings,
+            smoothedBass: smoothedBass,
+            dt: dt
         )
 
         // Resize temporal anti-flicker buffers if strip LED count changed
@@ -320,12 +600,15 @@ extension WLEDDDPController {
         let zonesSnapshot = currentZones
         let anchorsSnapshot = currentAnchors
         let effectiveBri = baseBri * playbackDimFactor
-        let motionWeight = max(0.0, min(1.0, (playbackDimFactor - 0.18) / 0.82))
+        let motionWeight = max(0.0, min(1.0, (playbackDimFactor - 0.20) / 0.80))
 
-        let bassEnergy = min(1.0, smoothedBass * 0.55 + smoothedBeat * 0.65)
+        let bassEnergy = min(1.0, smoothedBass * 0.58 + smoothedBeat * 0.68)
         let midEnergy  = min(1.0, smoothedMid)
         let highEnergy = min(1.0, smoothedHigh)
         let beatPunch  = min(1.0, smoothedBeat)
+
+        let pixelAttack = 1.0 - exp(-dt / 0.008)
+        let pixelRelease = 1.0 - exp(-dt / 0.050)
 
         for i in 0..<count {
             let normPos = count > 1 ? Double(i) / Double(count - 1) : 0.0
@@ -346,11 +629,11 @@ extension WLEDDDPController {
                 beatPunch: beatPunch
             )
 
-            // Per-LED temporal smoothing + Gamma 2.0 with 0.42 LSB deadband hysteresis (zero step-flicker!)
+            // Crisp single-stage per-LED temporal smoothing + Gamma 2.0 Schmitt-trigger deadband
             let prevLin = renderedLinearRGB[i]
-            let smoothCoeffR = targetR > prevLin.r ? 0.55 : 0.26
-            let smoothCoeffG = targetG > prevLin.g ? 0.55 : 0.26
-            let smoothCoeffB = targetB > prevLin.b ? 0.55 : 0.26
+            let smoothCoeffR = targetR > prevLin.r ? pixelAttack : pixelRelease
+            let smoothCoeffG = targetG > prevLin.g ? pixelAttack : pixelRelease
+            let smoothCoeffB = targetB > prevLin.b ? pixelAttack : pixelRelease
             let linR = prevLin.r + (targetR - prevLin.r) * smoothCoeffR
             let linG = prevLin.g + (targetG - prevLin.g) * smoothCoeffG
             let linB = prevLin.b + (targetB - prevLin.b) * smoothCoeffB
@@ -383,9 +666,9 @@ extension WLEDDDPController {
     @inline(__always)
     internal static func quantizeGamma2WithHysteresis(linear255: Double, previousByte: UInt8) -> UInt8 {
         let clamped = min(max(linear255 / 255.0, 0.0), 1.0)
-        // Perceptual Gamma 2.0 + Schmitt-trigger deadband (> 0.65 LSB) prevents `.5` rounding boundary chatter
+        // Perceptual Gamma 2.0 + Schmitt-trigger deadband (> 0.62 LSB) prevents `.5` rounding boundary chatter
         let gammaScaled = (clamped * clamped) * 255.0
-        if abs(gammaScaled - Double(previousByte)) <= 0.65 {
+        if abs(gammaScaled - Double(previousByte)) <= 0.62 {
             return previousByte
         }
         return UInt8(min(max(Int(gammaScaled.rounded()), 0), 255))

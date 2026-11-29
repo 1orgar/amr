@@ -36,7 +36,7 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon-192.png">
   <link rel="apple-touch-icon" sizes="512x512" href="/apple-touch-icon-512.png">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/style.css?v=3e980491">
+  <link rel="stylesheet" href="/style.css?v=28c8ba5a">
   <script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async></script>
 </head>
 <body>
@@ -1962,6 +1962,20 @@
           <option value="static">Статичная палитра обложки</option>
         </select>
       </div>
+      <div class="top-settings-field">
+        <label class="top-settings-label" for="wled-idle-timeout-select">Автоотключение на паузе</label>
+        <select id="wled-idle-timeout-select" class="top-settings-select">
+          <option value="0">Никогда (оставлять приглушённый фон)</option>
+          <option value="15">Через 15 секунд</option>
+          <option value="30">Через 30 секунд</option>
+          <option value="60">Через 1 минуту</option>
+          <option value="120">Через 2 минуты</option>
+          <option value="300" selected>Через 5 минут</option>
+          <option value="600">Через 10 минут</option>
+          <option value="900">Через 15 минут</option>
+          <option value="1800">Через 30 минут</option>
+        </select>
+      </div>
     </div>
   </div>
 
@@ -2010,6 +2024,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=34eb5e30"></script>
+  <script src="/app.js?v=f3015df6"></script>
 </body>
 </html>

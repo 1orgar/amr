@@ -237,6 +237,39 @@ extension SettingsWindow {
             wledModePopUp.lastItem?.representedObject = m.value
         }
 
+        wledIdleTimeoutPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        wledIdleTimeoutPopUp.controlSize = .regular
+        wledIdleTimeoutPopUp.target = self
+        wledIdleTimeoutPopUp.action = #selector(wledIdleTimeoutChanged(_:))
+        wledIdleTimeoutPopUp.widthAnchor.constraint(equalToConstant: 376).isActive = true
+        let idleOptions: [(title: String, seconds: Int)] = isEn
+            ? [
+                ("Never (Keep Dimmed Glow)", 0),
+                ("After 15 seconds", 15),
+                ("After 30 seconds", 30),
+                ("After 1 minute", 60),
+                ("After 2 minutes", 120),
+                ("After 5 minutes", 300),
+                ("After 10 minutes", 600),
+                ("After 15 minutes", 900),
+                ("After 30 minutes", 1800)
+            ]
+            : [
+                ("Никогда (оставлять приглушённый фон)", 0),
+                ("Через 15 секунд", 15),
+                ("Через 30 секунд", 30),
+                ("Через 1 минуту", 60),
+                ("Через 2 минуты", 120),
+                ("Через 5 минут", 300),
+                ("Через 10 минут", 600),
+                ("Через 15 минут", 900),
+                ("Через 30 минут", 1800)
+            ]
+        for opt in idleOptions {
+            wledIdleTimeoutPopUp.addItem(withTitle: opt.title)
+            wledIdleTimeoutPopUp.lastItem?.tag = opt.seconds
+        }
+
         wledStatusLabel = makeStatusCaption(isEn ? "WLED Status: Disabled" : "Статус WLED: Отключено")
         wledStatusLabel.lineBreakMode = .byWordWrapping
 
@@ -246,8 +279,8 @@ extension SettingsWindow {
                     category: isEn ? "Lighting:" : "Подсветка:",
                     checkbox: enableWLEDSwitch,
                     subtitle: isEn
-                        ? "Stream real-time 40 FPS album artwork colors and audio spectrum over UDP DDP (port 4048)."
-                        : "Передача палитры обложки и аудиоспектра 40 FPS в реальном времени по протоколу UDP DDP (порт 4048)."
+                        ? "Stream real-time 60 FPS album artwork colors and audio spectrum over UDP DDP (port 4048)."
+                        : "Передача палитры обложки и аудиоспектра 60 FPS в реальном времени по протоколу UDP DDP (порт 4048)."
                 )
             ],
             [
@@ -259,6 +292,13 @@ extension SettingsWindow {
                         : "IP-адрес контроллера WLED и число светодиодов (определяется автоматически по /json/info)."
                 ),
                 makeMusicControlRow(category: isEn ? "Effect Mode:" : "Режим свечения:", control: wledModePopUp, subtitle: nil),
+                makeMusicControlRow(
+                    category: isEn ? "Auto-Off on Pause:" : "Автоотключение:",
+                    control: wledIdleTimeoutPopUp,
+                    subtitle: isEn
+                        ? "Turn off WLED strip and stop DDP stream when playback is paused or stopped; wakes automatically on Play."
+                        : "Полностью гасит ленту WLED и останавливает поток DDP на паузе или стопе; автоматически включается при старте музыки."
+                ),
                 makeMusicTwoColumnRow(category: "", rightContent: wledStatusLabel, topLabelOffset: 0)
             ]
         ])
@@ -496,6 +536,13 @@ extension SettingsWindow {
     @objc internal func wledModeSelectionChanged(_ sender: NSPopUpButton) {
         guard let mode = sender.selectedItem?.representedObject as? String else { return }
         let updated = WLEDDDPController.shared.updateSettings(mode: mode)
+        refreshState()
+        WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: updated)
+    }
+
+    @objc internal func wledIdleTimeoutChanged(_ sender: NSPopUpButton) {
+        let seconds = sender.selectedTag()
+        let updated = WLEDDDPController.shared.updateSettings(idleAutoOffSeconds: seconds)
         refreshState()
         WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: updated)
     }

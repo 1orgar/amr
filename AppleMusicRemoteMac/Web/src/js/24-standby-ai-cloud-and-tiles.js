@@ -559,11 +559,15 @@
     const enabled = Boolean(data.enabled);
     const ip = data.ip !== undefined ? data.ip : '';
     const mode = data.mode || 'ambilight';
-    const isActive = enabled && Boolean(ip) && mode !== 'off';
+    const isSleeping = Boolean(data.idle_sleeping);
+    const isConfigured = enabled && Boolean(ip) && mode !== 'off';
+    const isActive = isConfigured && !isSleeping;
     state.wledEnabled = enabled;
     state.wledActive = isActive;
+    state.wledIdleSleeping = isSleeping;
 
     const modeSel = document.getElementById('wled-mode-select');
+    const idleSel = document.getElementById('wled-idle-timeout-select');
     const dot = document.getElementById('wled-status-dot');
     const sbWledBadge = document.getElementById('standby-wled-badge');
     const btnTop = document.getElementById('btn-top-settings');
@@ -573,14 +577,28 @@
     const popover = document.getElementById('top-settings-popover');
 
     if (modeSel) modeSel.value = mode;
-    if (dot) dot.classList.toggle('active', isActive);
+    if (idleSel && data.idle_auto_off_seconds !== undefined) {
+      const idleSec = Math.max(0, parseInt(data.idle_auto_off_seconds, 10) || 0);
+      const valStr = String(idleSec);
+      if (!Array.from(idleSel.options).some(opt => opt.value === valStr)) {
+        const customOpt = document.createElement('option');
+        customOpt.value = valStr;
+        customOpt.textContent = IS_EN ? `After ${idleSec} seconds` : `Через ${idleSec} сек`;
+        idleSel.appendChild(customOpt);
+      }
+      idleSel.value = valStr;
+    }
+    if (dot) {
+      dot.classList.toggle('active', isActive);
+      dot.classList.toggle('sleeping', isConfigured && isSleeping);
+    }
     if (sbWledBadge) sbWledBadge.classList.toggle('hidden', !isActive);
 
     // Hide all WLED buttons across Mobile, StandBy/TV, and Tablet/PC when WLED is disabled in AMR settings
     [btnTop, btnMob, btnPl, btnSb].forEach(b => {
       if (!b) return;
       b.classList.toggle('hidden', !enabled);
-      b.classList.toggle('active', isActive);
+      b.classList.toggle('active', isConfigured);
     });
 
     if (!enabled && popover) {

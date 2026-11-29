@@ -458,11 +458,11 @@ extension AudioProcessTapService {
                 }
             }
 
-            // Every 20 ticks (~1 second), if real tap is not yet active and we have subscribers, passive analysis, or DSP Engine,
+            // Every 10 ticks (~0.5 second), if real tap is not yet active and we have subscribers, passive analysis, WLED, or DSP Engine,
             // retry attaching the real Process Tap to Music.app
-            if self.silenceTickCount % 20 == 0 && !self.isRealTapActive && hasConsumers && !(self.isPassiveTapIdleSuspended && !hasActiveNonPassiveConsumer && !isAnalyzerPlaying) {
+            if self.silenceTickCount % 10 == 0 && !self.isRealTapActive && hasConsumers && !(self.isPassiveTapIdleSuspended && !hasActiveNonPassiveConsumer && !isAnalyzerPlaying) {
                 self.startCaptureInternal()
-            } else if self.silenceTickCount % 80 == 0 && self.isRealTapActive && hasConsumers && isAnalyzerPlaying && timeSinceLastAudio > 4.5 {
+            } else if self.silenceTickCount % 80 == 0 && self.isRealTapActive && hasConsumers && timeSinceLastAudio > 4.5 && (isAnalyzerPlaying || (self.isWLEDTapConsumerActive && Self.isMusicAppRunningAudioOutput())) {
                 os_unfair_lock_lock(&self.silenceSpinLock)
                 let attempts = self.autoHealCount
                 if attempts < 1 {

@@ -23,23 +23,27 @@ extension WLEDDDPController {
         nowMono: Double,
         isPlaying: Bool,
         rawBeat: Double,
-        smoothedBass: Double
+        smoothedBass: Double,
+        dt: Double = 0.017
     ) {
+        let clampedDt = min(0.08, max(0.004, dt))
         if !isPlaying {
+            let stopFade = exp(-clampedDt / 0.20)
             for idx in shockwaveRings.indices {
-                shockwaveRings[idx].pos += 0.035
-                shockwaveRings[idx].energy *= 0.88
+                shockwaveRings[idx].pos += 1.40 * clampedDt
+                shockwaveRings[idx].energy *= stopFade
             }
             shockwaveRings.removeAll { $0.pos > 1.30 || $0.energy < 0.03 }
             prevBeatForRingTrigger = 0.0
             return
         }
 
-        // Advance active concentric rings from center (0.0) outward to both strip ends (1.0)
-        let speed = 0.038 + smoothedBass * 0.024
+        // Advance active concentric rings from center (0.0) outward to both strip ends (1.0), wall-clock dt-invariant
+        let speed = (1.55 + smoothedBass * 0.98) * clampedDt
+        let ringDecay = exp(-clampedDt / 0.76)
         for idx in shockwaveRings.indices {
             shockwaveRings[idx].pos += speed
-            shockwaveRings[idx].energy *= 0.968
+            shockwaveRings[idx].energy *= ringDecay
         }
         shockwaveRings.removeAll { $0.pos > 1.32 || $0.energy < 0.04 }
 

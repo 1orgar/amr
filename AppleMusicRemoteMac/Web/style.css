@@ -5322,6 +5322,11 @@ body.ui-blocked #busy-overlay {
   box-shadow: 0 0 8px rgba(48, 209, 88, 0.85);
 }
 
+.wled-status-dot.sleeping {
+  background: #ffd60a;
+  box-shadow: 0 0 6px rgba(255, 214, 10, 0.55);
+}
+
 /* Top Bar Settings Popover */
 .top-settings-popover {
   position: fixed;

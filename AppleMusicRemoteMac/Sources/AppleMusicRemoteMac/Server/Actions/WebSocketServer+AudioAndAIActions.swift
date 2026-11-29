@@ -209,13 +209,20 @@ extension WebSocketServer {
             let ledCount = (params["led_count"] as? Int) ?? (params["ledCount"] as? Int)
             let brightness = (params["brightness"] as? Double)
             let defaultTVMode = (params["default_tv_mode"] as? Bool) ?? (params["defaultTvMode"] as? Bool)
+            let idleAutoOffSeconds: Int? = (params["idle_auto_off_seconds"] as? Int)
+                ?? (params["idleAutoOffSeconds"] as? Int)
+                ?? (params["idle_timeout_seconds"] as? Int)
+                ?? (params["idle_auto_off_seconds"] as? NSNumber)?.intValue
+                ?? (params["idleAutoOffSeconds"] as? NSNumber)?.intValue
+                ?? (params["idle_timeout_seconds"] as? NSNumber)?.intValue
             let updated = WLEDDDPController.shared.updateSettings(
                 enabled: enabled,
                 ip: ip,
                 mode: mode,
                 ledCount: ledCount,
                 brightness: brightness,
-                defaultTVMode: defaultTVMode
+                defaultTVMode: defaultTVMode,
+                idleAutoOffSeconds: idleAutoOffSeconds
             )
             sendSuccess(action: action, data: updated, id: id, to: connection)
             broadcastEvent(name: "wled_settings", data: updated)

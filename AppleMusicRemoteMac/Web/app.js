@@ -322,6 +322,16 @@
     'Живой Ambilight (16 зон + пульс музыки)': 'Live Ambilight (16 Zones + Audio Pulse)',
     'Гармонический резонанс (цвет + мелодия)': 'Harmonic Resonance (Color + Melody)',
     'Статичная палитра обложки': 'Static Artwork Palette',
+    'Автоотключение на паузе': 'Auto-Off on Pause',
+    'Никогда (оставлять приглушённый фон)': 'Never (Keep Dimmed Glow)',
+    'Через 15 секунд': 'After 15 seconds',
+    'Через 30 секунд': 'After 30 seconds',
+    'Через 1 минуту': 'After 1 minute',
+    'Через 2 минуты': 'After 2 minutes',
+    'Через 5 минут': 'After 5 minutes',
+    'Через 10 минут': 'After 10 minutes',
+    'Через 15 минут': 'After 15 minutes',
+    'Через 30 минут': 'After 30 minutes',
     'Цифровой буклет альбома': 'Digital Album Booklet',
     'Открыть цифровой буклет альбома (PDF)': 'Open Digital Album Booklet (PDF)',
     'Открыть цифровой буклет альбома Apple Music (PDF)': 'Open Apple Music Digital Booklet (PDF)',
@@ -15832,11 +15842,15 @@
     const enabled = Boolean(data.enabled);
     const ip = data.ip !== undefined ? data.ip : '';
     const mode = data.mode || 'ambilight';
-    const isActive = enabled && Boolean(ip) && mode !== 'off';
+    const isSleeping = Boolean(data.idle_sleeping);
+    const isConfigured = enabled && Boolean(ip) && mode !== 'off';
+    const isActive = isConfigured && !isSleeping;
     state.wledEnabled = enabled;
     state.wledActive = isActive;
+    state.wledIdleSleeping = isSleeping;
 
     const modeSel = document.getElementById('wled-mode-select');
+    const idleSel = document.getElementById('wled-idle-timeout-select');
     const dot = document.getElementById('wled-status-dot');
     const sbWledBadge = document.getElementById('standby-wled-badge');
     const btnTop = document.getElementById('btn-top-settings');
@@ -15846,14 +15860,28 @@
     const popover = document.getElementById('top-settings-popover');
 
     if (modeSel) modeSel.value = mode;
-    if (dot) dot.classList.toggle('active', isActive);
+    if (idleSel && data.idle_auto_off_seconds !== undefined) {
+      const idleSec = Math.max(0, parseInt(data.idle_auto_off_seconds, 10) || 0);
+      const valStr = String(idleSec);
+      if (!Array.from(idleSel.options).some(opt => opt.value === valStr)) {
+        const customOpt = document.createElement('option');
+        customOpt.value = valStr;
+        customOpt.textContent = IS_EN ? `After ${idleSec} seconds` : `Через ${idleSec} сек`;
+        idleSel.appendChild(customOpt);
+      }
+      idleSel.value = valStr;
+    }
+    if (dot) {
+      dot.classList.toggle('active', isActive);
+      dot.classList.toggle('sleeping', isConfigured && isSleeping);
+    }
     if (sbWledBadge) sbWledBadge.classList.toggle('hidden', !isActive);
 
     // Hide all WLED buttons across Mobile, StandBy/TV, and Tablet/PC when WLED is disabled in AMR settings
     [btnTop, btnMob, btnPl, btnSb].forEach(b => {
       if (!b) return;
       b.classList.toggle('hidden', !enabled);
-      b.classList.toggle('active', isActive);
+      b.classList.toggle('active', isConfigured);
     });
 
     if (!enabled && popover) {
@@ -15866,13 +15894,19 @@
 // === MODULE: 25-wled-dsp-and-mastering-ui.js ===
   function pushWledSettingsToServer() {
     const modeSel = document.getElementById('wled-mode-select');
+    const idleSel = document.getElementById('wled-idle-timeout-select');
     const mode = modeSel ? modeSel.value : 'ambilight';
+    const params = { mode };
+    if (idleSel) {
+      const parsedIdle = parseInt(idleSel.value, 10);
+      if (!Number.isNaN(parsedIdle)) {
+        params.idle_auto_off_seconds = parsedIdle;
+      }
+    }
 
     send({
       action: 'set_wled_settings',
-      params: {
-        mode
-      }
+      params
     });
   }
 
@@ -17448,6 +17482,8 @@
 
     const modeSel = document.getElementById('wled-mode-select');
     if (modeSel) modeSel.addEventListener('change', pushWledSettingsToServer);
+    const idleSel = document.getElementById('wled-idle-timeout-select');
+    if (idleSel) idleSel.addEventListener('change', pushWledSettingsToServer);
 
     ['btn-standby-mode'].forEach(id => {
       const btn = document.getElementById(id);

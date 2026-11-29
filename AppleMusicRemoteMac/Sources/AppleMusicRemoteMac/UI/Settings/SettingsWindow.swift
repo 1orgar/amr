@@ -129,6 +129,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     internal var wledLedCountField: NSTextField!
     internal var saveWLEDIPButton: NSButton!
     internal var wledModePopUp: NSPopUpButton!
+    internal var wledIdleTimeoutPopUp: NSPopUpButton!
     internal var wledStatusLabel: NSTextField!
 
     // UI Elements - WebSocket / Client Devices
