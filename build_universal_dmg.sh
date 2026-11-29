@@ -261,20 +261,71 @@ else
     codesign --force --options runtime --entitlements "$ENTITLEMENTS_PLIST" --sign - "$APP_BUNDLE"
 fi
 
-echo "📦 Staging DMG layout..."
+echo "🎨 Rendering Retina @1x/@2x DMG installer background in AMR style..."
+DMG_BG_DIR="$DMG_STAGING/.background"
+mkdir -p "$DMG_BG_DIR"
+xcrun swift -module-cache-path "$MODULE_CACHE" "$ROOT_DIR/Tools/generate_dmg_background.swift" \
+    "$BUILD_DIR/dmg_bg_1x.png" \
+    "$BUILD_DIR/dmg_bg_2x.png"
+tiffutil -cathidpicheck "$BUILD_DIR/dmg_bg_1x.png" "$BUILD_DIR/dmg_bg_2x.png" -out "$DMG_BG_DIR/background.tiff"
+rm -f "$BUILD_DIR/dmg_bg_1x.png" "$BUILD_DIR/dmg_bg_2x.png"
+
+echo "📦 Staging DMG layout & custom volume icon..."
 cp -R "$APP_BUNDLE" "$DMG_STAGING/"
 ln -s /Applications "$DMG_STAGING/Applications"
+cp "$RESOURCES_DIR/AppIcon.icns" "$DMG_STAGING/.VolumeIcon.icns"
 find "$DMG_STAGING" -name ".DS_Store" -delete 2>/dev/null || true
 
-echo "💿 Creating compressed UDZO disk image ($DMG_OUTPUT)..."
+DMG_VOL_NAME="Apple Music Remote"
+DMG_MOUNT_POINT="/Volumes/$DMG_VOL_NAME"
+DMG_RW="$BUILD_DIR/${APP_NAME}-rw.dmg"
+rm -f "$DMG_RW"
+hdiutil detach "$DMG_MOUNT_POINT" -force >/dev/null 2>&1 || true
+
+echo "💿 Creating writable HFS+ staging image for Finder window styling..."
 hdiutil create \
-    -volname "Apple Music Remote" \
+    -volname "$DMG_VOL_NAME" \
     -srcfolder "$DMG_STAGING" \
     -ov \
-    -format UDZO \
-    "$DMG_OUTPUT"
+    -format UDRW \
+    -fs HFS+ \
+    "$DMG_RW"
 
-rm -rf "$DMG_STAGING"
+ATTACH_INFO="$(hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$DMG_MOUNT_POINT" "$DMG_RW")"
+DMG_DEV="$(echo "$ATTACH_INFO" | awk 'NR==1{print $1}')"
+
+cleanup_dmg_mount() {
+    if [ -n "${DMG_DEV:-}" ]; then
+        hdiutil detach "$DMG_DEV" -force >/dev/null 2>&1 || hdiutil detach "$DMG_MOUNT_POINT" -force >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup_dmg_mount EXIT
+
+echo "✨ Writing deterministic Finder .DS_Store layout (660x428 Retina canvas, drag-to-Applications pedestals)..."
+xcrun swift -module-cache-path "$MODULE_CACHE" "$ROOT_DIR/Tools/configure_dmg_dsstore.swift" \
+    "$DMG_MOUNT_POINT" \
+    "$DMG_VOL_NAME" \
+    "$APP_NAME.app"
+
+if xcrun -f SetFile >/dev/null 2>&1; then
+    xcrun SetFile -a V "$DMG_MOUNT_POINT/.background" "$DMG_MOUNT_POINT/.VolumeIcon.icns" "$DMG_MOUNT_POINT/.DS_Store" || true
+    xcrun SetFile -a C "$DMG_MOUNT_POINT" || true
+fi
+rm -rf "$DMG_MOUNT_POINT/.fseventsd" 2>/dev/null || true
+sync
+
+echo "💿 Detaching & compressing final UDZO disk image ($DMG_OUTPUT)..."
+hdiutil detach "$DMG_DEV" -force
+DMG_DEV=""
+trap - EXIT
+
+hdiutil convert "$DMG_RW" \
+    -format UDZO \
+    -imagekey zlib-level=9 \
+    -ov \
+    -o "$DMG_OUTPUT"
+
+rm -rf "$DMG_STAGING" "$DMG_RW"
 
 # Sign the DMG container itself when Developer ID Application is available
 if [[ "$SIGN_IDENTITY" == *"Developer ID Application"* ]]; then
