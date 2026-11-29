@@ -219,9 +219,14 @@ extension WebSocketServer {
 
         case "set_repeat", "repeat":
             let mode = (params["mode"] as? String) ?? (params["repeat"] as? String) ?? "off"
+            let reqSeq = (params["req_seq"] as? Int) ?? ((params["req_seq"] as? NSNumber)?.intValue)
             let ok = bridge.setRepeat(mode: mode)
             let appliedMode = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }
-            sendSuccess(action: action, data: ["status": ok ? "ok" : "error", "repeat": appliedMode], id: id, to: connection)
+            var ackPayload: [String: Any] = ["status": ok ? "ok" : "error", "repeat": appliedMode]
+            if let reqSeq {
+                ackPayload["req_seq"] = reqSeq
+            }
+            sendSuccess(action: action, data: ackPayload, id: id, to: connection)
             return true
 
         case "favorite", "toggle_favorite":

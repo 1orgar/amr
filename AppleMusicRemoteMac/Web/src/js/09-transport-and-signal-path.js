@@ -87,12 +87,14 @@
       cleanMode = 'off';
     }
     state.repeatMode = cleanMode;
+    state.repeatRequestSeq = (state.repeatRequestSeq || 0) + 1;
+    const reqSeq = state.repeatRequestSeq;
     state.pendingRepeatUntil = Date.now() + 3000;
     renderNowPlaying();
     if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
     send({
       action: 'set_repeat',
-      params: { mode: cleanMode }
+      params: { mode: cleanMode, req_seq: reqSeq }
     });
     if (cleanMode === 'one') {
       showToast(IS_EN ? '🔂 Repeat One Track' : '🔂 Зациклен 1 трек');

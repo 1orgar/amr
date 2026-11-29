@@ -235,7 +235,9 @@ extension PlaybackTransportController {
             validMode = "off"
         }
 
-        let (isCustomQueue, cachedTrack) = PlaybackStateStore.shared.withLock { () -> (Bool, TrackInfo?) in
+        let (isCustomQueue, cachedTrack, cmdGen) = PlaybackStateStore.shared.withLock { () -> (Bool, TrackInfo?, UInt64) in
+            PlaybackStateStore.shared.repeatCommandGeneration &+= 1
+            let gen = PlaybackStateStore.shared.repeatCommandGeneration
             PlaybackStateStore.shared.repeatMode = validMode
             PlaybackStateStore.shared.lastRepeatSetTime = Date()
             if validMode != "one" {
@@ -243,7 +245,7 @@ extension PlaybackTransportController {
             }
             let isCustom = PlaybackStateStore.shared.isCustomQueuePlayback && !PlaybackStateStore.shared.activeCustomQueue.isEmpty
             let curTrack = PlaybackStateStore.shared.lastPlayerStatusCache?.status.track
-            return (isCustom, curTrack)
+            return (isCustom, curTrack, gen)
         }
         if validMode == "one" {
             BitPerfectLogMonitor.shared.clearPendingNextTrackFormat()
@@ -256,7 +258,9 @@ extension PlaybackTransportController {
                 let isPlaceholder = cleanTitle.isEmpty || ((lowerTitle.hasPrefix("станция:") || lowerTitle.hasPrefix("station:")) && t.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if !isPlaceholder {
                     PlaybackStateStore.shared.withLock {
-                        PlaybackStateStore.shared.repeatOnePinnedTrack = t
+                        if PlaybackStateStore.shared.repeatCommandGeneration == cmdGen {
+                            PlaybackStateStore.shared.repeatOnePinnedTrack = t
+                        }
                     }
                     if isRadio && t.duration <= 0 && !PlaybackRouter.shared.isTestingEnvironment {
                         QueueManager.shared.resolveRadioPinnedTrackDurationIfNeeded(name: t.name, artist: t.artist)
@@ -270,12 +274,23 @@ extension PlaybackTransportController {
             return !rejectedRadioAll
         }
 
+        // Abort if a newer rapid tap (e.g. off -> all -> one double-tap on TV mode) has already superseded this command.
+        let stillLatestBeforeIPC = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration == cmdGen }
+        guard stillLatestBeforeIPC else {
+            return !rejectedRadioAll
+        }
+
         // During radio playback, never mutate Music.app's native repeat mode to `one` (which is ignored or can halt station streaming);
         // Radio Repeat-One is handled cleanly by seeking the active radio track to `0:00` before track end.
         let musicAppMode = (isRadio || (isCustomQueue && validMode == "all")) ? "off" : validMode
         if !isRadio {
             _ = SystemMusicPlayerBridge.shared.setRepeatMode(musicAppMode)
         }
+        let stillLatestBeforeSB = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration == cmdGen }
+        guard stillLatestBeforeSB else {
+            return !rejectedRadioAll
+        }
+
         var appliedViaSB = false
         if let app = MusicAppProvider.shared.getMusicApp() {
             var rMode: MusicERpt = .off
@@ -285,12 +300,21 @@ extension PlaybackTransportController {
             appliedViaSB = (app.songRepeat == rMode)
         }
         if !appliedViaSB && MusicAppProvider.shared.isMusicAppRunning {
+            let stillLatestBeforeAS = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration == cmdGen }
+            guard stillLatestBeforeAS else {
+                return !rejectedRadioAll
+            }
             _ = AppleScriptExecutor.shared.execute(
                 "tell application \"Music\" to try\nset song repeat to \(musicAppMode)\nend try",
                 maxWait: 1.5,
                 reportTimeout: false
             )
         }
+        let stillLatestAfterIPC = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration == cmdGen }
+        guard stillLatestAfterIPC else {
+            return !rejectedRadioAll
+        }
+
         NSLog("[PlaybackTransportController] 🔁 Repeat mode set to '%@' (Music.app='%@', sb=%d, customQueue=%d, radio=%d)",
               validMode, musicAppMode, appliedViaSB ? 1 : 0, isCustomQueue ? 1 : 0, isRadio ? 1 : 0)
 

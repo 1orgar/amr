@@ -30,6 +30,14 @@ elif [ -f "$ROOT_DIR/Tools/sync_web_ui.py" ]; then
     python3 "$ROOT_DIR/Tools/sync_web_ui.py"
 fi
 
+echo "⚡ Compiling ARM64 NEON SDM7 C kernels (-O3)..."
+xcrun clang -O3 \
+    -isysroot "$SDK_PATH" \
+    -target arm64-apple-macosx14.0 \
+    -I "$SCRIPT_DIR/Sources/CAtomicPrimitives/include" \
+    -c "$SCRIPT_DIR/Sources/CAtomicPrimitives/shim.c" \
+    -o "$BUILD_DIR/sdm7_neon.o"
+
 echo "⚡ Compiling Swift sources with swiftc..."
 SWIFT_SOURCES=()
 while IFS= read -r -d '' file; do
@@ -56,6 +64,7 @@ swiftc -parse-as-library \
     -framework PDFKit \
     -framework CryptoKit \
     -framework ServiceManagement \
+    "$BUILD_DIR/sdm7_neon.o" \
     "${SWIFT_SOURCES[@]}" \
     -o "$MACOS_DIR/$APP_NAME"
 

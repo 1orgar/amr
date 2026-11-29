@@ -213,9 +213,9 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
     private func rightWorkerLoop() {
         pthread_setname_np("com.amr.dsp.RightSDMWorker")
         _ = MachRealtimeThreadPolicy.promoteCurrentThread(
-            periodMs: 20.0,
-            computationMs: 12.0,
-            constraintMs: 18.5
+            periodMs: 12.0,
+            computationMs: 7.2,
+            constraintMs: 10.8
         )
 
         while true {
@@ -295,9 +295,9 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
         if !callerAlreadyPromoted {
             if allowCallerTimeConstraint && !callerPromoted {
                 callerPromoted = MachRealtimeThreadPolicy.promoteCurrentThread(
-                    periodMs: 20.0,
-                    computationMs: 12.0,
-                    constraintMs: 18.5
+                    periodMs: 12.0,
+                    computationMs: 7.2,
+                    constraintMs: 10.8
                 )
             } else if !allowCallerTimeConstraint && callerPromoted {
                 callerPromoted = false

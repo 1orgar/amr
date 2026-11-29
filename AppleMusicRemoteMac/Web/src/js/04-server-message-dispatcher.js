@@ -383,12 +383,20 @@
       case 'set_repeat':
       case 'repeat': {
         if (data && (data.repeat !== undefined || data.repeatMode !== undefined || data.repeat_mode !== undefined)) {
+          const ackSeq = data.req_seq !== undefined ? Number(data.req_seq) : null;
+          if (ackSeq !== null && Number.isFinite(ackSeq) && ackSeq < (state.repeatRequestSeq || 0)) {
+            break;
+          }
           const ackRepeat = normalizeRepeatMode(data.repeat || data.repeat_mode || data.repeatMode);
+          if (ackSeq === null && Date.now() < (state.pendingRepeatUntil || 0) && ackRepeat !== state.repeatMode && !(state.isRadio && state.repeatMode === 'all')) {
+            break;
+          }
           state.pendingRepeatUntil = 0;
           if (state.repeatMode !== ackRepeat) {
             state.repeatMode = ackRepeat;
           }
           renderNowPlaying();
+          if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
         }
         break;
       }
@@ -402,6 +410,7 @@
             state.shuffle = ackShuf;
           }
           renderNowPlaying();
+          if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
         }
         break;
       }

@@ -2570,12 +2570,20 @@
       case 'set_repeat':
       case 'repeat': {
         if (data && (data.repeat !== undefined || data.repeatMode !== undefined || data.repeat_mode !== undefined)) {
+          const ackSeq = data.req_seq !== undefined ? Number(data.req_seq) : null;
+          if (ackSeq !== null && Number.isFinite(ackSeq) && ackSeq < (state.repeatRequestSeq || 0)) {
+            break;
+          }
           const ackRepeat = normalizeRepeatMode(data.repeat || data.repeat_mode || data.repeatMode);
+          if (ackSeq === null && Date.now() < (state.pendingRepeatUntil || 0) && ackRepeat !== state.repeatMode && !(state.isRadio && state.repeatMode === 'all')) {
+            break;
+          }
           state.pendingRepeatUntil = 0;
           if (state.repeatMode !== ackRepeat) {
             state.repeatMode = ackRepeat;
           }
           renderNowPlaying();
+          if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
         }
         break;
       }
@@ -2589,6 +2597,7 @@
             state.shuffle = ackShuf;
           }
           renderNowPlaying();
+          if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
         }
         break;
       }
@@ -5389,12 +5398,14 @@
       cleanMode = 'off';
     }
     state.repeatMode = cleanMode;
+    state.repeatRequestSeq = (state.repeatRequestSeq || 0) + 1;
+    const reqSeq = state.repeatRequestSeq;
     state.pendingRepeatUntil = Date.now() + 3000;
     renderNowPlaying();
     if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
     send({
       action: 'set_repeat',
-      params: { mode: cleanMode }
+      params: { mode: cleanMode, req_seq: reqSeq }
     });
     if (cleanMode === 'one') {
       showToast(IS_EN ? '🔂 Repeat One Track' : '🔂 Зациклен 1 трек');

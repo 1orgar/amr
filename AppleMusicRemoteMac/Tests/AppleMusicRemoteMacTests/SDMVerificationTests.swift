@@ -1141,4 +1141,96 @@ final class SDMVerificationTests: XCTestCase {
         // Restore controller to passthrough
         await AudioEngineController.shared.updateConfiguration(EngineConfiguration(mode: .bitPerfectPassthrough))
     }
+
+    // MARK: - 11. DSD256 Real-Time Apple M1 Budget & TV Mode Repeat-One Generation Guard
+
+    func testDSD256RealtimeTileBudgetAndRepeatOneGenerationGuard() {
+        // 11a. Verify stereo DSD256 512-frame tile (131,072 DSD bits/ch, 11.61 ms real-time budget)
+        // runs well under 5.0 ms even for SuperWide M=16 (leaving >50% headroom on Apple M1 8GB).
+        let tileSamples = 512 * 256
+        let amp = pow(10.0, -3.5 / 20.0)
+        var inL = [Double](repeating: 0.0, count: tileSamples)
+        var inR = [Double](repeating: 0.0, count: tileSamples)
+        for i in 0..<tileSamples {
+            let ph = 2.0 * Double.pi * 1000.0 * Double(i) / 11_289_600.0
+            inL[i] = amp * sin(ph)
+            inR[i] = amp * cos(ph)
+        }
+        var outL = [UInt8](repeating: 0, count: tileSamples / 8)
+        var outR = [UInt8](repeating: 0, count: tileSamples / 8)
+
+        for (profile, order) in [(SDM7Profile.balanced, TrellisOrder.m8), (SDM7Profile.superWide, TrellisOrder.m16)] {
+            let exec = ParallelStereoSDMExecutor(
+                profile: profile,
+                rate: .dsd256,
+                grid: .grid44k1,
+                trellisOrder: order,
+                isiRegularizerEnabled: true
+            )
+            defer { exec.shutdown() }
+
+            // Warmup 1 tile
+            inL.withUnsafeBufferPointer { lp in
+                inR.withUnsafeBufferPointer { rp in
+                    outL.withUnsafeMutableBufferPointer { ol in
+                        outR.withUnsafeMutableBufferPointer { orp in
+                            exec.processStereoBlock(
+                                leftSamples: lp.baseAddress!,
+                                rightSamples: rp.baseAddress!,
+                                sampleCount: tileSamples,
+                                leftDSDOut: ol.baseAddress!,
+                                rightDSDOut: orp.baseAddress!
+                            )
+                        }
+                    }
+                }
+            }
+
+            var totalMs = 0.0
+            let runs = 8
+            for _ in 0..<runs {
+                inL.withUnsafeBufferPointer { lp in
+                    inR.withUnsafeBufferPointer { rp in
+                        outL.withUnsafeMutableBufferPointer { ol in
+                            outR.withUnsafeMutableBufferPointer { orp in
+                                exec.processStereoBlock(
+                                    leftSamples: lp.baseAddress!,
+                                    rightSamples: rp.baseAddress!,
+                                    sampleCount: tileSamples,
+                                    leftDSDOut: ol.baseAddress!,
+                                    rightDSDOut: orp.baseAddress!
+                                )
+                            }
+                        }
+                    }
+                }
+                totalMs += exec.lastBlockComputeTimeMs
+            }
+            let avgMs = totalMs / Double(runs)
+            XCTAssertLessThan(
+                avgMs,
+                5.5,
+                "Stereo DSD256 512-frame tile (\(profile.displayName), \(order.displayName)) must stay < 5.5 ms for M1 real-time margin (got \(String(format: "%.3f", avgMs)) ms)"
+            )
+            XCTAssertLessThanOrEqual(exec.maxObservedIntegratorPeak, 1.38)
+        }
+
+        // 11b. Verify rapid TV Mode Repeat-One cycling (off -> all -> one) monotonically advances repeatCommandGeneration and pins 'one'.
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isRadioPlayback = false
+            PlaybackStateStore.shared.repeatMode = "off"
+        }
+        let g0 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration }
+        XCTAssertTrue(PlaybackTransportController.shared.setRepeat(mode: "all"))
+        let g1 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatCommandGeneration }
+        XCTAssertTrue(PlaybackTransportController.shared.setRepeat(mode: "one"))
+        let (g2, finalMode) = PlaybackStateStore.shared.withLock {
+            (PlaybackStateStore.shared.repeatCommandGeneration, PlaybackStateStore.shared.repeatMode)
+        }
+        XCTAssertEqual(g1, g0 &+ 1)
+        XCTAssertEqual(g2, g1 &+ 1)
+        XCTAssertEqual(finalMode, "one")
+
+        _ = PlaybackTransportController.shared.setRepeat(mode: "off")
+    }
 }

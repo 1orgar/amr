@@ -454,14 +454,17 @@ extension HALDeviceManager {
         _ = AudioObjectGetPropertyData(deviceID, &rangeAddr, 0, nil, &rangeSize, &range)
 
         let preferredFrames: Int
-        if sampleRateHz >= 176_400 {
+        if sampleRateHz >= 705_600 {
+            preferredFrames = 4096
+        } else if sampleRateHz >= 176_400 {
             preferredFrames = 2048
         } else if sampleRateHz >= 88_200 {
             preferredFrames = 1024
         } else {
             preferredFrames = 512
         }
-        let maxSafe = min(max(range.mMinimum, 256.0), min(range.mMaximum, 4096.0))
+        let upperCap: Double = (sampleRateHz >= 705_600) ? 8192.0 : 4096.0
+        let maxSafe = min(max(range.mMinimum, 256.0), min(range.mMaximum, upperCap))
         let clamped = UInt32(min(max(Double(preferredFrames), range.mMinimum), maxSafe))
 
         var bufAddr = AudioObjectPropertyAddress(

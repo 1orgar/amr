@@ -141,6 +141,7 @@ public final class PlaybackStateStore: @unchecked Sendable {
     public var alternateCloudSeedAttemptCount: Int = 0
     public var triedCloudSeedIdsForCurrentTrack: Set<String> = []
     public var lastRepeatSetTime: Date = .distantPast
+    public var repeatCommandGeneration: UInt64 = 0
     public var lastShuffleSetTime: Date = .distantPast
     public var isStagingCloudTrack: Bool = false
     public var isActivelyStagingInBuffer: Bool = false

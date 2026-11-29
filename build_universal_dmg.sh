@@ -75,22 +75,36 @@ FRAMEWORKS=(
 )
 
 echo "🔨 Compiling for arm64 (Apple Silicon)..."
+xcrun clang -O3 \
+    -isysroot "$SDK_PATH" \
+    -target arm64-apple-macosx14.0 \
+    -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
+    -c "$MAC_DIR/Sources/CAtomicPrimitives/shim.c" \
+    -o "$BUILD_DIR/sdm7_neon-arm64.o"
 swiftc -parse-as-library \
     -O -whole-module-optimization \
     -sdk "$SDK_PATH" \
     -module-cache-path "$MODULE_CACHE" \
     -target arm64-apple-macosx14.0 \
     "${FRAMEWORKS[@]}" \
+    "$BUILD_DIR/sdm7_neon-arm64.o" \
     "${SWIFT_SOURCES[@]}" \
     -o "$BUILD_DIR/${APP_NAME}-arm64"
 
 echo "🔨 Compiling for x86_64 (Intel)..."
+xcrun clang -O3 \
+    -isysroot "$SDK_PATH" \
+    -target x86_64-apple-macosx14.0 \
+    -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
+    -c "$MAC_DIR/Sources/CAtomicPrimitives/shim.c" \
+    -o "$BUILD_DIR/sdm7_neon-x86_64.o"
 swiftc -parse-as-library \
     -O -whole-module-optimization \
     -sdk "$SDK_PATH" \
     -module-cache-path "$MODULE_CACHE" \
     -target x86_64-apple-macosx14.0 \
     "${FRAMEWORKS[@]}" \
+    "$BUILD_DIR/sdm7_neon-x86_64.o" \
     "${SWIFT_SOURCES[@]}" \
     -o "$BUILD_DIR/${APP_NAME}-x86_64"
 

@@ -2,6 +2,7 @@
 #define AMR_ATOMICS_H
 
 #include <stdint.h>
+#include "sdm7_neon.h"
 
 static inline __attribute__((always_inline)) int64_t amr_atomic_load_i64_acquire(const int64_t *ptr) {
     return __atomic_load_n(ptr, __ATOMIC_ACQUIRE);

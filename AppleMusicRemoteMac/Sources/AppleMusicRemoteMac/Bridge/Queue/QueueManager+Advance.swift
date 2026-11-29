@@ -486,6 +486,35 @@ extension QueueManager {
 
         let status = PlayerStatusEngine.shared.getPlayerStatus()
         let activeRadio = isRadio || status.isRadio
+        if !activeRadio && status.playerState == "stopped",
+           pinnedTrack != nil,
+           !PlaybackRouter.shared.isTestingEnvironment,
+           Date().timeIntervalSince(lastRewind) >= 2.0 {
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastRepeatOneRewindTime = Date()
+            }
+            NSLog("[QueueManager] 🔂 Native Repeat ONE: Track stopped at EOF — restarting pinned track from 0:00")
+            if let app = MusicAppProvider.shared.getMusicApp() {
+                app.songRepeat = .one
+                app.playpause()
+                if app.playerState != .playing {
+                    _ = AppleScriptExecutor.shared.execute(
+                        "tell application \"Music\" to try\nset song repeat to one\nplay\nend try",
+                        maxWait: 1.5,
+                        reportTimeout: false
+                    )
+                }
+            } else {
+                _ = AppleScriptExecutor.shared.execute(
+                    "tell application \"Music\" to try\nset song repeat to one\nplay\nend try",
+                    maxWait: 1.5,
+                    reportTimeout: false
+                )
+            }
+            PlaybackStateStore.shared.invalidateStatusCache()
+            WebSocketServer.shared.broadcastStatus(includeQueue: false)
+            return
+        }
         guard status.playerState == "playing" else { return }
 
         let rawName = (triggerTrackName?.isEmpty == false) ? triggerTrackName! : (status.track?.name ?? "")

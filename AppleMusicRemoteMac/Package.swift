@@ -19,7 +19,10 @@ let package = Package(
         .target(
             name: "CAtomicPrimitives",
             path: "Sources/CAtomicPrimitives",
-            publicHeadersPath: "include"
+            publicHeadersPath: "include",
+            cSettings: [
+                .unsafeFlags(["-O3"])
+            ]
         ),
         .executableTarget(
             name: "AppleMusicRemoteMac",

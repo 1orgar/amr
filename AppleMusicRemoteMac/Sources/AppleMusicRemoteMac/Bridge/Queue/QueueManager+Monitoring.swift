@@ -741,6 +741,7 @@ extension QueueManager {
                 let cutoffPos: Double = dur - eofLeadWindow
                 let timeBasedSmoothEnd = (lastKnownPos <= 1.0 || lastKnownPos >= dur - 10.0) && (effectivePos <= 0.0 && timeSincePlay >= cutoffPos)
                 let needsPrequeuedRepeatRewind = (firstNativeQueuedCid != nil)
+                    || (MusicAppProvider.shared.getMusicApp()?.songRepeat != .one)
                 if currentRepeatMode == "one" && confirmed && !PlaybackRouter.shared.isTestingEnvironment && dur > 5.0 && effectivePos > 1.0 && needsPrequeuedRepeatRewind {
                     let remainingToRepeat = repeatOneCutoffPos - effectivePos
                     if remainingToRepeat <= 0.0 {

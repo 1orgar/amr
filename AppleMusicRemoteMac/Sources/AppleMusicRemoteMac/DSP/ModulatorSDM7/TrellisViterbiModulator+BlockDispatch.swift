@@ -6,9 +6,174 @@
 //  and MSB-First DSD Byte Packing Entry Point.
 //
 
+import CAtomicPrimitives
 import simd
 
 extension TrellisViterbiModulator {
+
+    @inline(__always)
+    @usableFromInline
+    internal static func makeCCoeffs(_ coeffs: SDM7SectionCoefficients) -> AMRSDM7CoeffsC {
+        AMRSDM7CoeffsC(
+            b0: coeffs.b0,
+            a1: coeffs.aLink01.x,
+            a2: coeffs.aLink01.y,
+            a3: coeffs.aLink2Pad.x,
+            g1: coeffs.gFeedback01.x,
+            g2: coeffs.gFeedback01.y,
+            g3: coeffs.gFeedback2Pad.x,
+            c1: coeffs.cIntegrator01.x,
+            c2: coeffs.cIntegrator01.y,
+            c3: coeffs.cIntegrator2Pad.x,
+            ff0: coeffs.ff01.x,
+            ff1: coeffs.ff01.y,
+            ff2: coeffs.ff23.x,
+            ff3: coeffs.ff23.y,
+            ff4: coeffs.ff45.x,
+            ff5: coeffs.ff45.y,
+            ff6: coeffs.ff6IsiPad.x,
+            o0_0: coeffs.obs0_01.x,
+            o0_1: coeffs.obs0_01.y,
+            o0_2: coeffs.obs0_23.x,
+            o0_3: coeffs.obs0_23.y,
+            o0_4: coeffs.obs0_45.x,
+            o0_5: coeffs.obs0_45.y,
+            o0_6: coeffs.obs0_6Pad.x,
+            o1_0: coeffs.obs1_01.x,
+            o1_1: coeffs.obs1_01.y,
+            o1_2: coeffs.obs1_23.x,
+            o1_3: coeffs.obs1_23.y,
+            o1_4: coeffs.obs1_45.x,
+            o1_5: coeffs.obs1_45.y,
+            o1_6: coeffs.obs1_6Pad.x,
+            isiLambda: coeffs.isiLambda,
+            softClipThreshold: coeffs.softClipThreshold
+        )
+    }
+
+    @inline(__always)
+    @usableFromInline
+    internal static func tryDispatchRadix4NEON(
+        inputSamples: UnsafePointer<Double>,
+        sampleCount: Int,
+        byteCount: Int,
+        tailNextSample: Double,
+        dsdOutputBytes: UnsafeMutablePointer<UInt8>,
+        maxSurvivors: Int,
+        L: Int,
+        isiOn: Bool,
+        ditherAmp: Double,
+        coeffs: SDM7SectionCoefficients,
+        survAPtr: UnsafeMutablePointer<TrellisCandidatePath>,
+        initialCurCount: Int,
+        initialPeakAmp: Double,
+        initialPrngS0: UInt64,
+        initialPrngS1: UInt64
+    ) -> (handled: Bool, curCount: Int, peakAmp: Double, prngS0: UInt64, prngS1: UInt64) {
+        guard L >= 1 && L <= 32 else {
+            return (false, initialCurCount, initialPeakAmp, initialPrngS0, initialPrngS1)
+        }
+        var cCoeffs = makeCCoeffs(coeffs)
+        var peakAmp = initialPeakAmp
+        var rng0 = initialPrngS0
+        var rng1 = initialPrngS1
+        let isiFlag: Int32 = isiOn ? 1 : 0
+
+        if maxSurvivors == 1 {
+            let p0 = survAPtr[0]
+            var slot = AMRSDM7SlotC(
+                s0: p0.state.s01.x, s1: p0.state.s01.y,
+                s2: p0.state.s23.x, s3: p0.state.s23.y,
+                s4: p0.state.s45.x, s5: p0.state.s45.y,
+                s6: p0.state.s6Isi.x, isi: p0.state.s6Isi.y,
+                cost: p0.cost, hist: p0.history
+            )
+            let handled = withUnsafePointer(to: &cCoeffs) { cPtr in
+                withUnsafeMutablePointer(to: &slot) { sPtr in
+                    amr_sdm7_radix4_m1_neon(
+                        inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
+                        dsdOutputBytes, isiFlag, ditherAmp, cPtr,
+                        sPtr, &peakAmp, &rng0, &rng1
+                    )
+                }
+            }
+            if handled != 0 {
+                survAPtr[0] = TrellisCandidatePath(
+                    state: BiquadLatticeState(
+                        s01: SIMD2<Double>(slot.s0, slot.s1),
+                        s23: SIMD2<Double>(slot.s2, slot.s3),
+                        s45: SIMD2<Double>(slot.s4, slot.s5),
+                        s6Isi: SIMD2<Double>(slot.s6, slot.isi)
+                    ),
+                    cost: 0.0,
+                    history: slot.hist,
+                    lastY: ((slot.hist & 1) == 1) ? 1.0 : -1.0
+                )
+                return (true, 1, peakAmp, rng0, rng1)
+            }
+            return (false, initialCurCount, initialPeakAmp, initialPrngS0, initialPrngS1)
+        }
+
+        let useCompactM2 = (maxSurvivors <= 2)
+            || (maxSurvivors <= 8 && coeffs.outOfBandGain <= 1.54 && coeffs.sampleRateHz >= 11_289_600)
+        let width = useCompactM2 ? 2 : 4
+        var curCount32 = Int32(min(max(initialCurCount, 1), width))
+
+        var bank = (AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC())
+        let handled: Int32 = withUnsafeMutablePointer(to: &bank) { bankRaw in
+            bankRaw.withMemoryRebound(to: AMRSDM7SlotC.self, capacity: 4) { sPtr in
+                for k in 0..<width {
+                    let srcIdx = k < initialCurCount ? k : 0
+                    let p = survAPtr[srcIdx]
+                    sPtr[k] = AMRSDM7SlotC(
+                        s0: p.state.s01.x, s1: p.state.s01.y,
+                        s2: p.state.s23.x, s3: p.state.s23.y,
+                        s4: p.state.s45.x, s5: p.state.s45.y,
+                        s6: p.state.s6Isi.x, isi: p.state.s6Isi.y,
+                        cost: p.cost, hist: p.history
+                    )
+                }
+                let rc: Int32 = withUnsafePointer(to: &cCoeffs) { cPtr in
+                    if useCompactM2 {
+                        return amr_sdm7_radix4_m2_neon(
+                            inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
+                            dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
+                            sPtr, &curCount32, &peakAmp, &rng0, &rng1
+                        )
+                    } else {
+                        return amr_sdm7_radix4_m4_neon(
+                            inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
+                            dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
+                            sPtr, &curCount32, &peakAmp, &rng0, &rng1
+                        )
+                    }
+                }
+                if rc != 0 {
+                    let outCnt = Int(min(max(curCount32, 1), Int32(width)))
+                    for k in 0..<outCnt {
+                        let sl = sPtr[k]
+                        survAPtr[k] = TrellisCandidatePath(
+                            state: BiquadLatticeState(
+                                s01: SIMD2<Double>(sl.s0, sl.s1),
+                                s23: SIMD2<Double>(sl.s2, sl.s3),
+                                s45: SIMD2<Double>(sl.s4, sl.s5),
+                                s6Isi: SIMD2<Double>(sl.s6, sl.isi)
+                            ),
+                            cost: sl.cost,
+                            history: sl.hist,
+                            lastY: ((sl.hist & 1) == 1) ? 1.0 : -1.0
+                        )
+                    }
+                }
+                return rc
+            }
+        }
+
+        if handled != 0 {
+            return (true, Int(min(max(curCount32, 1), Int32(width))), peakAmp, rng0, rng1)
+        }
+        return (false, initialCurCount, initialPeakAmp, initialPrngS0, initialPrngS1)
+    }
 
     @inline(__always)
     @usableFromInline
@@ -200,6 +365,33 @@ extension TrellisViterbiModulator {
         // Быстрый стационарный тракт (>99.999% времени воспроизведения, когда морфинг профиля не активен)
         if transRemInitial == 0 {
             let steadyCoeffs = activeCoefficients
+            let neonRes = withUnsafeMutablePointer(to: &survivors) { survARaw in
+                survARaw.withMemoryRebound(to: TrellisCandidatePath.self, capacity: 16) { survAPtr in
+                    Self.tryDispatchRadix4NEON(
+                        inputSamples: inputSamples,
+                        sampleCount: sampleCount,
+                        byteCount: byteCount,
+                        tailNextSample: tailNextSample,
+                        dsdOutputBytes: dsdOutputBytes,
+                        maxSurvivors: maxSurvivors,
+                        L: L,
+                        isiOn: isiOn,
+                        ditherAmp: ditherAmp,
+                        coeffs: steadyCoeffs,
+                        survAPtr: survAPtr,
+                        initialCurCount: curCount,
+                        initialPeakAmp: peakAmp,
+                        initialPrngS0: localPrng.s0,
+                        initialPrngS1: localPrng.s1
+                    )
+                }
+            }
+            if neonRes.handled {
+                activeSurvivorCount = neonRes.curCount
+                peakIntegratorAmplitude = neonRes.peakAmp
+                prng = Xoroshiro128Plus(seed0: neonRes.prngS0, seed1: neonRes.prngS1)
+                return
+            }
             if maxSurvivors == 1 {
                 let res = withUnsafeMutablePointer(to: &survivors) { survARaw in
                     survARaw.withMemoryRebound(to: TrellisCandidatePath.self, capacity: 16) { survAPtr in

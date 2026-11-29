@@ -22,10 +22,10 @@ extension AudioEngineController {
     }
 
     internal static func computeMachTimeConstraintParams(chunkDurationMs: Int) -> (periodMs: Double, computationMs: Double, constraintMs: Double) {
-        let batchMs = min(max(Double(chunkDurationMs), 5.0), 40.0)
-        let constraintMs = batchMs * 0.90
-        let computationMs = min(batchMs * 0.60, constraintMs - 0.5)
-        return (batchMs, computationMs, constraintMs)
+        let quantumMs = min(max(Double(chunkDurationMs), 5.0), 12.0)
+        let constraintMs = quantumMs * 0.90
+        let computationMs = min(quantumMs * 0.60, constraintMs - 0.5)
+        return (quantumMs, computationMs, constraintMs)
     }
 
     internal func spawnWorkerThread(initialGeneration: UInt64) {
