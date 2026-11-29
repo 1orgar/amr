@@ -240,4 +240,56 @@ final class PlaybackTransportControllerTests: XCTestCase {
         XCTAssertTrue(WebUIContent.appJS.contains("renderQueueHistorySection"))
         XCTAssertTrue(WebUIContent.appJS.contains("play_history_index"))
     }
+
+    func testTVModeRepeatButtonAndLibraryAlbumQueueRepeatLifecycle() async {
+        // 1. Web UI TV Mode repeat & shuffle handlers must never reference undefined `updateStandbyUI`
+        XCTAssertFalse(WebUIContent.appJS.contains("updateStandbyUI("), "Undefined updateStandbyUI() threw ReferenceError in TV mode before send({ action: 'set_repeat' })")
+        XCTAssertTrue(WebUIContent.appJS.contains("if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();"))
+        XCTAssertTrue(WebUIContent.appJS.contains("if (sbRepeatBtn) sbRepeatBtn.addEventListener('click', cycleRepeatMode);"))
+
+        // 2. Launching a library album and enabling queue repeat ('all') loops cleanly across all tracks & short (<15s) outros
+        let store = PlaybackStateStore.shared
+        let prevRepeat = store.withLock { store.repeatMode }
+        defer {
+            _ = PlaybackTransportController.shared.setRepeat(mode: prevRepeat)
+        }
+
+        let albumTracks = [
+            TrackInfo(id: "4001", numericId: 4001, name: "Intro", artist: "Daft Punk", album: "Discovery", duration: 12.0, isLocal: true, index: 1),
+            TrackInfo(id: "4002", numericId: 4002, name: "One More Time", artist: "Daft Punk", album: "Discovery", duration: 320.0, isLocal: true, index: 2),
+            TrackInfo(id: "4003", numericId: 4003, name: "Short Outro", artist: "Daft Punk", album: "Discovery", duration: 9.5, isLocal: true, index: 3)
+        ]
+
+        let launched = await PlaybackRouter.shared.playAlbumWithTracks(tracks: albumTracks, name: "Discovery", artist: "Daft Punk", startIndex: 0, shuffle: false)
+        XCTAssertTrue(launched)
+        XCTAssertTrue(PlaybackTransportController.shared.setRepeat(mode: "all"))
+        XCTAssertEqual(store.withLock { store.repeatMode }, "all")
+
+        // Advance 0 -> 1 -> 2
+        PlaybackTransportController.shared.resetDebounceForTesting()
+        XCTAssertTrue(PlaybackTransportController.shared.nextTrack())
+        XCTAssertEqual(store.withLock { store.activeCustomQueueIndex }, 1)
+
+        PlaybackTransportController.shared.resetDebounceForTesting()
+        XCTAssertTrue(PlaybackTransportController.shared.nextTrack())
+        XCTAssertEqual(store.withLock { store.activeCustomQueueIndex }, 2)
+
+        // Simulate natural EOF 'stopped' notification on short 9.5s final album track -> must loop back to index 0!
+        store.withLock {
+            store.currentTrackPlaybackConfirmed = true
+            store.lastWasPlayingCloud = true
+            store.lastCloudPlayTime = Date().addingTimeInterval(-9.4)
+            store.lastKnownPosition = 9.3
+            store.hasTriggeredAdvanceForCurrentTrack = false
+        }
+        QueueManager.shared.handleTrackNotification(userInfo: ["Player State": "stopped"])
+        XCTAssertEqual(store.withLock { store.activeCustomQueueIndex }, 0, "Repeat Queue ('all') must loop back to track 1 after final album track finishes")
+        XCTAssertEqual(store.withLock { store.repeatMode }, "all")
+
+        // Manual Next on final track with repeat='all' also wraps to index 0
+        store.withLock { store.activeCustomQueueIndex = 2; store.hasTriggeredAdvanceForCurrentTrack = false }
+        PlaybackTransportController.shared.resetDebounceForTesting()
+        XCTAssertTrue(PlaybackTransportController.shared.nextTrack())
+        XCTAssertEqual(store.withLock { store.activeCustomQueueIndex }, 0)
+    }
 }

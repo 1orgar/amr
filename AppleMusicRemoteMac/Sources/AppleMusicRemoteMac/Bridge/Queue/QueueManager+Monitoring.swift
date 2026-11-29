@@ -223,17 +223,16 @@ extension QueueManager {
 
         // 1. If Music.app is stopped, ONLY advance if playback was confirmed AND track played to the end!
         if state == "stopped" {
-            let (alreadyTriggered, lastKnownPos, curRepeatMode) = PlaybackStateStore.shared.withLock {
+            let (alreadyTriggered, lastKnownPos) = PlaybackStateStore.shared.withLock {
                 (
                     PlaybackStateStore.shared.hasTriggeredAdvanceForCurrentTrack,
-                    PlaybackStateStore.shared.lastKnownPosition,
-                    PlaybackStateStore.shared.repeatMode
+                    PlaybackStateStore.shared.lastKnownPosition
                 )
             }
             let status = PlayerStatusEngine.shared.getPlayerStatus()
             let dur = status.duration > 0 ? status.duration : (queueTracks[activeIdx].duration > 0 ? queueTracks[activeIdx].duration : 180.0)
-            let minPlayGuard = curRepeatMode == "one" ? min(15.0, max(1.5, dur * 0.5)) : 15.0
-            let minPosGuard = curRepeatMode == "one" ? min(10.0, max(1.0, dur * 0.5)) : 10.0
+            let minPlayGuard = min(15.0, max(1.5, dur * 0.5))
+            let minPosGuard = min(10.0, max(1.0, dur * 0.5))
             if timeSincePlay < minPlayGuard && lastKnownPos < minPosGuard {
                 return
             }
@@ -780,15 +779,14 @@ extension QueueManager {
                 }
             }
         } else if pState == "stopped" && lastWasPlaying && confirmed {
-            let (alreadyTriggered, lastKnownPos, curRepeatMode) = PlaybackStateStore.shared.withLock {
+            let (alreadyTriggered, lastKnownPos) = PlaybackStateStore.shared.withLock {
                 (
                     PlaybackStateStore.shared.hasTriggeredAdvanceForCurrentTrack,
-                    PlaybackStateStore.shared.lastKnownPosition,
-                    PlaybackStateStore.shared.repeatMode
+                    PlaybackStateStore.shared.lastKnownPosition
                 )
             }
             let effectivePos = max(pos, lastKnownPos)
-            let minDur = curRepeatMode == "one" ? 2.0 : 15.0
+            let minDur = 2.0
             let endTol = min(3.5, max(0.5, dur * 0.35))
             let timeBasedNearEnd = (lastKnownPos <= 1.0 || lastKnownPos >= max(0.0, dur - 10.0)) && (dur > minDur && timeSincePlay >= max(1.0, dur - endTol))
             let isNearEnd = (dur > minDur && effectivePos >= max(1.0, dur - endTol))

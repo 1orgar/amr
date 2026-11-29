@@ -69,7 +69,7 @@
     state.shuffle = nextShuffle;
     state.pendingShuffleUntil = Date.now() + 3000;
     renderNowPlaying();
-    if (isStandbyOrLandscapeVisible()) updateStandbyUI();
+    if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
     send({
       action: 'set_shuffle',
       params: { enabled: nextShuffle }
@@ -89,7 +89,7 @@
     state.repeatMode = cleanMode;
     state.pendingRepeatUntil = Date.now() + 3000;
     renderNowPlaying();
-    if (isStandbyOrLandscapeVisible()) updateStandbyUI();
+    if (isStandbyOrLandscapeVisible()) syncStandbyAndMotionCoverUI();
     send({
       action: 'set_repeat',
       params: { mode: cleanMode }

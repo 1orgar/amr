@@ -72,6 +72,7 @@ extension WebSocketServer {
             let albumId = (params["id"] as? String) ?? (params["album_id"] as? String) ?? ""
             let name = (params["name"] as? String) ?? (params["title"] as? String) ?? ""
             let artist = (params["artist"] as? String) ?? ""
+            let source = params["source"] as? String
             let shuffle = (params["shuffle"] as? Bool) ?? false
             let explicitTrackIndex = (params["track_index"] as? Int) ?? (params["index"] as? Int)
             let startIndex: Int = (shuffle && explicitTrackIndex == nil) ? -1 : max(0, (explicitTrackIndex ?? 1) - 1)
@@ -81,7 +82,7 @@ extension WebSocketServer {
             if !customTracks.isEmpty {
                 ok = await bridge.playAlbumWithTracks(tracks: customTracks, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
             } else {
-                ok = await bridge.playAlbum(id: albumId, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
+                ok = await bridge.playAlbum(id: albumId, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle, source: source)
             }
             broadcastStatus(includeQueue: true)
             sendSuccess(action: action, data: ["status": ok ? "ok" : "error", "album": name], id: id, to: connection)

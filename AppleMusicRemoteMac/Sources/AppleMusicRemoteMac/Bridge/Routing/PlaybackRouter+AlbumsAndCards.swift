@@ -19,7 +19,7 @@ extension PlaybackRouter {
         return await playSearchResults(tracks: tracks, startIndex: validIdx, shuffle: shuffle, queueName: qName)
     }
 
-    public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false) async -> Bool {
+    public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false, source: String? = nil) async -> Bool {
         _ = AppleScriptExecutor.shared.execute("tell application \"Music\" to stop")
         BitPerfectLogMonitor.shared.resetTrackState()
         let expectedGen: UInt64 = PlaybackStateStore.shared.withLock {
@@ -38,11 +38,17 @@ extension PlaybackRouter {
 
         let primaryStorefront = MusicKitManager.shared.getUserStorefront()
         let trimmedAlbumId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedSource = (source ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isCatalogAlbumId = (Int(trimmedAlbumId) ?? 0) >= 10_000_000
         var album: AlbumInfo? = nil
         var albumTracks: [TrackInfo] = []
+        let localLibraryTracks: [TrackInfo] = (!name.isEmpty && !isTestingEnvironment)
+            ? LibraryService.shared.getLibraryAlbumTracks(album: name, artist: artist)
+            : []
+
         if trimmedAlbumId.hasPrefix("l.") {
             albumTracks = await MusicKitManager.shared.getLibraryAlbumTracksById(libraryAlbumId: trimmedAlbumId)
-        } else if !trimmedAlbumId.isEmpty {
+        } else if isCatalogAlbumId {
             album = await CloudCatalogService.shared.getAlbumDetails(albumId: trimmedAlbumId, country: primaryStorefront)
             if (album == nil || (album?.tracks?.isEmpty ?? true)) && primaryStorefront != "us" {
                 album = await CloudCatalogService.shared.getAlbumDetails(albumId: trimmedAlbumId, country: "us")
@@ -50,16 +56,51 @@ extension PlaybackRouter {
             albumTracks = album?.tracks ?? []
         }
 
+        if albumTracks.isEmpty && !localLibraryTracks.isEmpty {
+            albumTracks = localLibraryTracks
+        }
         if albumTracks.isEmpty && !name.isEmpty {
-            let localAlbumTracks = LibraryService.shared.getLibraryAlbumTracks(album: name, artist: artist)
-            if !localAlbumTracks.isEmpty {
-                albumTracks = localAlbumTracks
+            let fallbackLocal = LibraryService.shared.getLibraryAlbumTracks(album: name, artist: artist)
+            if !fallbackLocal.isEmpty {
+                albumTracks = fallbackLocal
             }
         }
-        if albumTracks.isEmpty && (!name.isEmpty || !artist.isEmpty) {
-            albumTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: primaryStorefront)
-            if albumTracks.isEmpty && primaryStorefront != "us" {
-                albumTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: "us")
+        if (albumTracks.isEmpty || (requestedSource != "library" && !isCatalogAlbumId)) && (!name.isEmpty || !artist.isEmpty) {
+            var catTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: primaryStorefront)
+            if catTracks.isEmpty && primaryStorefront != "us" {
+                catTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: "us")
+            }
+            if !catTracks.isEmpty && (albumTracks.isEmpty || localLibraryTracks.count >= catTracks.count) {
+                albumTracks = catTracks
+            }
+        } else if requestedSource == "library",
+                  !localLibraryTracks.isEmpty,
+                  localLibraryTracks.contains(where: { $0.catalogId == nil && (Int($0.id) ?? 0) < 10_000_000 }),
+                  MusicKitManager.shared.hasUserToken {
+            // Enrich cloud-saved library album tracks with catalog IDs so native gapless multi-track queueing & repeat work seamlessly
+            var catTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: primaryStorefront)
+            if catTracks.isEmpty && primaryStorefront != "us" {
+                catTracks = await MusicKitManager.shared.getAlbumTracks(album: name, artist: artist, storefront: "us")
+            }
+            if !catTracks.isEmpty {
+                if localLibraryTracks.count >= catTracks.count {
+                    albumTracks = catTracks
+                } else {
+                    var enriched = localLibraryTracks
+                    for i in enriched.indices {
+                        let normTitle = QueueManager.shared.normalizeTrackTitle(enriched[i].name)
+                        if let match = catTracks.first(where: { QueueManager.shared.normalizeTrackTitle($0.name) == normTitle }) {
+                            if enriched[i].catalogId == nil {
+                                enriched[i].catalogId = match.catalogId ?? (AppleSoundCheckService.isValidCatalogId(match.id) ? match.id : nil)
+                            }
+                            if enriched[i].artworkUrl.isEmpty && !match.artworkUrl.isEmpty {
+                                enriched[i].artworkUrl = match.artworkUrl
+                                enriched[i].hasArtwork = true
+                            }
+                        }
+                    }
+                    albumTracks = enriched
+                }
             }
         }
 
@@ -71,7 +112,7 @@ extension PlaybackRouter {
         let pinnedStartIdx = (startIndex >= 0 && startIndex < albumTracks.count) ? startIndex : -1
         let searchStartIdx = shuffle ? pinnedStartIdx : max(0, pinnedStartIdx)
 
-        if !albumTracks.isEmpty && MusicKitManager.shared.hasUserToken {
+        if !albumTracks.isEmpty && (MusicKitManager.shared.hasUserToken || albumTracks.contains(where: { $0.isLocal == true })) {
             return await playSearchResults(tracks: albumTracks, startIndex: searchStartIdx, shuffle: shuffle, queueName: qName, incrementGeneration: false)
         }
 
@@ -82,7 +123,7 @@ extension PlaybackRouter {
             validIdx = 0
         }
 
-        let safeAlbumId = trimmedAlbumId.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" }) ? trimmedAlbumId : ""
+        let safeAlbumId = (isCatalogAlbumId || urlOpener != nil) && trimmedAlbumId.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_" }) ? trimmedAlbumId : ""
         var targetUrl = !safeAlbumId.isEmpty ? "music://music.apple.com/album/\(safeAlbumId)" : ""
         if !targetUrl.isEmpty && (validIdx > 0 || shuffle) && validIdx < albumTracks.count {
             let startTrack = albumTracks[validIdx]

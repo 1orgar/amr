@@ -612,6 +612,14 @@ body.standby-landscape-open:not(.keyboard-open) .station-animated-bg {
   position: relative;
 }
 
+.standby-repeat-btn.active,
+.standby-shuffle-btn.active {
+  color: #ffffff;
+  background: rgba(250, 45, 72, 0.26);
+  border-color: rgba(250, 45, 72, 0.58);
+  box-shadow: 0 0 14px rgba(250, 45, 72, 0.24);
+}
+
 .standby-repeat-btn.active svg,
 .standby-shuffle-btn.active svg,
 .standby-ai-vibe-btn.active svg,

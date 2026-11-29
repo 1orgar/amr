@@ -535,9 +535,10 @@
         send({
           action: 'play_album',
           params: {
-            id: alb.id || '',
+            id: alb.catalog_album_id || alb.catalogAlbumId || alb.id || '',
             name: albName,
             artist: albArtist,
+            source: 'library',
             shuffle: false
           }
         });

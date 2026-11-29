@@ -384,12 +384,11 @@
       case 'repeat': {
         if (data && (data.repeat !== undefined || data.repeatMode !== undefined || data.repeat_mode !== undefined)) {
           const ackRepeat = normalizeRepeatMode(data.repeat || data.repeat_mode || data.repeatMode);
-          if (!state.pendingRepeatUntil || Date.now() >= state.pendingRepeatUntil) {
+          state.pendingRepeatUntil = 0;
+          if (state.repeatMode !== ackRepeat) {
             state.repeatMode = ackRepeat;
-            renderNowPlaying();
-          } else if (ackRepeat === state.repeatMode) {
-            state.pendingRepeatUntil = 0;
           }
+          renderNowPlaying();
         }
         break;
       }
@@ -398,12 +397,11 @@
       case 'shuffle': {
         if (data && data.shuffle !== undefined) {
           const ackShuf = Boolean(data.shuffle);
-          if (!state.pendingShuffleUntil || Date.now() >= state.pendingShuffleUntil) {
+          state.pendingShuffleUntil = 0;
+          if (state.shuffle !== ackShuf) {
             state.shuffle = ackShuf;
-            renderNowPlaying();
-          } else if (ackShuf === state.shuffle) {
-            state.pendingShuffleUntil = 0;
           }
+          renderNowPlaying();
         }
         break;
       }

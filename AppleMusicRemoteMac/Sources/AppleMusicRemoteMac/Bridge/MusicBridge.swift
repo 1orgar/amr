@@ -233,8 +233,8 @@ public final class MusicBridge: @unchecked Sendable {
         await PlaybackRouter.shared.playAlbumWithTracks(tracks: tracks, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
     }
 
-    public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false) async -> Bool {
-        await PlaybackRouter.shared.playAlbum(id: id, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
+    public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false, source: String? = nil) async -> Bool {
+        await PlaybackRouter.shared.playAlbum(id: id, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle, source: source)
     }
 
     public func playHeroCard(index: Int, name: String, artist: String? = nil, cardId: String?, url: String?, type: String? = nil) async -> Bool {
