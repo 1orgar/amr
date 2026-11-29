@@ -50,18 +50,19 @@ extension AudioProcessTapService {
         return status
     }
 
-    /// Requests a low-latency (~5.3 ms) IOProc buffer frame size on the private tap aggregate device
-    /// instead of macOS's default 4096-frame (~93 ms) virtual tap buffer, eliminating ~90 ms capture lag
-    /// and 10 Hz chunkiness in WLED DDP audio-reactive lighting and DSP ring buffers.
+    /// Requests a DSP-tile-aligned (~10.6 ms) IOProc buffer frame size on the private tap aggregate device
+    /// (`512` @ <=48 kHz, `1024` @ <=96 kHz, `2048` @ >96 kHz — exact multiples of `AudioEngineController`'s
+    /// 512-frame SDM/NOS tile!) instead of macOS's default 4096-frame (~93 ms) virtual tap buffer.
+    /// Eliminates ~82 ms capture lag for 60 FPS WLED DDP while keeping 100% 512-frame tile alignment for DSD/SDM & DSP.
     internal func configureOptimalTapBufferSize(_ deviceID: AudioObjectID, sampleRate: Int) {
         guard !isTestingEnv, deviceID != 0 else { return }
         let desiredFrames: UInt32
         if sampleRate > 96_000 {
-            desiredFrames = 1024
+            desiredFrames = 2048
         } else if sampleRate > 48_000 {
-            desiredFrames = 512
+            desiredFrames = 1024
         } else {
-            desiredFrames = 256
+            desiredFrames = 512
         }
 
         for scope in [kAudioObjectPropertyScopeGlobal, kAudioDevicePropertyScopeInput] {

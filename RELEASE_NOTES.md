@@ -54,7 +54,7 @@
 
 ## ☁️ 5. iCloud Drive Sync, Zero-Keychain Vault & Apple Notarized Universal DMG
 * **Two-Way iCloud Drive Sync (`CloudSettingsSyncService`), Low-Latency `60 FPS` WLED DDP & Smart Idle Auto-Off**:
-  * Automatically syncs DSP presets, Room `Auto-PEQ` profiles, Late-Night DRC preferences, and `SoundCheck / DR / LUFS` caches across Macs via `NSFileCoordinator` + `NSMetadataQuery`, plus ultra-low-latency **`60 FPS` WLED DDP Ambilight** (`~5.3 ms` CoreAudio tap buffer + WMM Voice QoS + `.latencyCritical` App Nap immunity + configurable **Idle Auto-Off** on pause/stop with instant wake on Play), per-device PWA capability toggles (`DAC`, `DSP`, `Room EQ`, `Late-Night DRC`), and `< 50 ms` hardware volume control for `BluOS` and `DLNA`.
+  * Automatically syncs DSP presets, Room `Auto-PEQ` profiles, Late-Night DRC preferences, and `SoundCheck / DR / LUFS` caches across Macs via `NSFileCoordinator` + `NSMetadataQuery`, plus ultra-low-latency **`60 FPS` WLED DDP Ambilight** (`512`-frame DSP-tile-aligned tap buffer + `~5.3 ms` sub-slicing + WMM Voice QoS + `.latencyCritical` App Nap immunity + configurable **Idle Auto-Off** on pause/stop with instant wake on Play), per-device PWA capability toggles (`DAC`, `DSP`, `Room EQ`, `Late-Night DRC`), and `< 50 ms` hardware volume control for `BluOS` and `DLNA`.
 * **Signed, Apple Notarized & Zero-Keychain Security**:
   * Signed with **Apple Developer ID** and **Notarized & Stapled by Apple** for frictionless installation on macOS Sonoma & Sequoia.
   * Replaced legacy macOS Keychain calls with a dedicated local `CryptoKit` **`AES-256-GCM`** encrypted vault (`0700`/`0600`) — eliminating intrusive macOS Keychain password dialogs on launch and upgrade.

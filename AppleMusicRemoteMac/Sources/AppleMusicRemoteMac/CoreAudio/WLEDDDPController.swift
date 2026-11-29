@@ -114,7 +114,8 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var rtSpinLock = os_unfair_lock_s()
     internal var rtFilterSpinLock = os_unfair_lock_s()
 
-    internal let ddpQueue = DispatchQueue(label: "org.ksholokhov.amr.wled.ddp", qos: .userInteractive)
+    // `.userInitiated` keeps 60 FPS DDP strictly below `AudioEngineController` / `SDM` (`.userInteractive` & Mach RT) so lighting never preempts DSP/DSD
+    internal let ddpQueue = DispatchQueue(label: "org.ksholokhov.amr.wled.ddp", qos: .userInitiated)
     internal var timer: DispatchSourceTimer?
     internal var timerIntervalMs: Int = 0
     internal var udpSocket: Int32 = -1

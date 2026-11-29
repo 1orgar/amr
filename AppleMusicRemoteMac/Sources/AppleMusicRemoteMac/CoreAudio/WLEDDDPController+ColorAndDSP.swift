@@ -291,7 +291,8 @@ extension WLEDDDPController {
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
-        let maxSubFrames = 256
+        // Sample-rate-scaled ~5.3 ms sub-windows (`256` @ <=48k, `512` @ <=96k, `1024` @ >96k) keep RT IOProc overhead tiny (< 1 us) at 192 kHz SDM
+        let maxSubFrames = sr > 96_000 ? 1024 : (sr > 48_000 ? 512 : 256)
         var offset = 0
         while offset < frameCount {
             let chunkFrames = min(maxSubFrames, frameCount - offset)
@@ -368,7 +369,8 @@ extension WLEDDDPController {
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
-        let maxSubFrames = 256
+        // Sample-rate-scaled ~5.3 ms sub-windows (`256` @ <=48k, `512` @ <=96k, `1024` @ >96k) keep RT IOProc overhead tiny (< 1 us) at 192 kHz SDM
+        let maxSubFrames = sr > 96_000 ? 1024 : (sr > 48_000 ? 512 : 256)
         var offset = 0
         while offset < frameCount {
             let chunkFrames = min(maxSubFrames, frameCount - offset)
