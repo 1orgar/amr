@@ -123,12 +123,19 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var cachedIPString: String = ""
     internal var lastProbedIP: String = ""
     internal var isProbingDeviceInfo: Bool = false
+    internal var wifiSleepCheckedIPs: Set<String> = []
     internal var lastSyncedPaletteTrackKey: String = ""
     internal var sequenceNumber: UInt8 = 1
     internal var offHeartbeatTickCount: Int = 0
 
     internal var isTapSubscribed: Bool = false
     internal var activeStreamActivityToken: NSObjectProtocol?
+    internal var rfKeepAwakeSession: URLSession?
+    internal var rfKeepAwakeTask: URLSessionWebSocketTask?
+    internal var rfKeepAwakeIP: String = ""
+    internal var isRfPingInFlight: Bool = false
+    internal var lastRfPingMono: Double = -1.0e9
+    internal var lastRfConnectAttemptMono: Double = -1.0e9
 
     // Persisted settings (synchronized via `lock`)
     internal var _isEnabled: Bool
@@ -637,6 +644,9 @@ public final class WLEDDDPController: @unchecked Sendable {
                 return
             }
             let clamped = min(max(count, 1), 480)
+            let arch = (json["arch"] as? String) ?? "esp"
+            let ver = (json["ver"] as? String) ?? "?"
+            let sig = ((json["wifi"] as? [String: Any])?["signal"] as? Int) ?? -1
             var changed = false
             var callback: (@Sendable () -> Void)? = nil
             self.lock.withLock {
@@ -648,11 +658,77 @@ public final class WLEDDDPController: @unchecked Sendable {
                     callback = self._onSettingsChanged
                 }
             }
+            NSLog("[WLEDDDPController] 🔍 WLED discovered at %@: arch=%@, ver=%@, leds=%d, wifiSignal=%d%%", cleanIp, arch, ver, clamped, sig)
             if changed {
-                NSLog("[WLEDDDPController] 🔍 Auto-detected WLED strip length: %d LEDs at %@", clamped, cleanIp)
                 callback?()
                 WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: self.getSettingsDictionary())
             }
+            self.ensureWledWifiSleepDisabledIfNeeded(ip: cleanIp)
+        }.resume()
+    }
+
+    /// Inspects WLED `/json/cfg` and automatically disables ESP8266/ESP32 Wi-Fi Modem Sleep (`{"wifi":{"sleep":false}}`),
+    /// which otherwise causes Wi-Fi routers to buffer one-way UDP DDP frames until 307.2 ms DTIM3 beacons (~3.25 FPS stutter).
+    internal func ensureWledWifiSleepDisabledIfNeeded(ip: String) {
+        guard !PlaybackRouter.shared.isTestingEnvironment,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+              let valid = Self.validatedUnicastPrivateOrLoopbackIPv4(ip) else {
+            return
+        }
+        let cleanIp = valid.ipString
+        let shouldCheck: Bool = lock.withLock {
+            if wifiSleepCheckedIPs.contains(cleanIp) { return false }
+            wifiSleepCheckedIPs.insert(cleanIp)
+            return true
+        }
+        guard shouldCheck, let cfgURL = URL(string: "http://\(cleanIp)/json/cfg") else { return }
+        var getReq = URLRequest(url: cfgURL)
+        getReq.timeoutInterval = 2.5
+
+        URLSession.shared.dataTask(with: getReq) { [weak self] data, resp, _ in
+            guard let self = self,
+                  let data = data,
+                  let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let cfg = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let wifiObj = cfg["wifi"] as? [String: Any],
+                  let isSleepEnabled = wifiObj["sleep"] as? Bool else {
+                return
+            }
+            NSLog("[WLEDDDPController] 📡 WLED %@ Wi-Fi sleep state: %@", cleanIp, isSleepEnabled ? "ENABLED (307ms DTIM stutter risk)" : "DISABLED (low-latency active)")
+            guard isSleepEnabled else { return }
+
+            var postCfg = URLRequest(url: cfgURL)
+            postCfg.httpMethod = "POST"
+            postCfg.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            postCfg.timeoutInterval = 2.5
+            postCfg.httpBody = try? JSONSerialization.data(withJSONObject: ["wifi": ["sleep": false]])
+
+            URLSession.shared.dataTask(with: postCfg) { [weak self] _, postResp, _ in
+                guard let self = self,
+                      let pHttp = postResp as? HTTPURLResponse, (200...299).contains(pHttp.statusCode) else {
+                    return
+                }
+                NSLog("[WLEDDDPController] ⚡️ Applied {\"wifi\":{\"sleep\":false}} on WLED %@; rebooting controller (~1s) to activate continuous Wi-Fi RX...", cleanIp)
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                    guard let self = self, let stateURL = URL(string: "http://\(cleanIp)/json/state") else { return }
+                    var rbReq = URLRequest(url: stateURL)
+                    rbReq.httpMethod = "POST"
+                    rbReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    rbReq.timeoutInterval = 1.5
+                    rbReq.httpBody = try? JSONSerialization.data(withJSONObject: ["rb": true])
+                    URLSession.shared.dataTask(with: rbReq) { _, _, _ in }.resume()
+
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.4) { [weak self] in
+                        guard let self = self else { return }
+                        if self.isActivelyStreaming {
+                            self.sendWledHttpPowerState(ip: cleanIp, on: true)
+                        }
+                        self.ddpQueue.async { [weak self] in
+                            self?.stopRfKeepAwakeSocketOnQueue()
+                        }
+                    }
+                }
+            }.resume()
         }.resume()
     }
 

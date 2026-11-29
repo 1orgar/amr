@@ -144,6 +144,7 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate),
            let rawDepth = Int(message[depthRange]) {
+            wasLastAuthoritativeStreamLossless = true
             let depth = rawDepth > 0 ? rawDepth : (rate >= 48000.0 ? 24 : 16)
             sampleRateDetected(rate, bitDepth: depth, isAuthoritative: true, isLossless: true, reason: "ALACDecoder: \(message)")
             return
@@ -162,9 +163,11 @@ extension BitPerfectLogMonitor {
                 if isFormatLockedForCurrentTrack && currentIsLossless {
                     return
                 }
+                wasLastAuthoritativeStreamLossless = false
                 sampleRateDetected(rate, bitDepth: 16, isAuthoritative: false, isLossless: false, reason: "FigPlaybackReport(AAC): \(message)")
                 return
             }
+            wasLastAuthoritativeStreamLossless = true
             // Ignore preliminary 0-bit / 16-bit FigStreamPlayer reports if already locked on 24-bit ALAC, or normalize 0-bit reports
             if rawDepth <= 0 {
                 if isFormatLockedForCurrentTrack {
@@ -181,13 +184,21 @@ extension BitPerfectLogMonitor {
             return
         }
 
-        // 4. CoreMedia AudioQueue build (generic preliminary)
+        // 4. CoreMedia AudioQueue build (ALAC / qlac / LPCM / AAC)
         if let match = Self.audioQueueBuildPattern.firstMatch(in: message, options: [], range: fullRange),
            match.numberOfRanges > 1,
            let rateRange = Range(match.range(at: 1), in: message),
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
-            let isAAC = lower.contains("aac")
+            let isAAC = lower.contains("'aac") || lower.contains("format:aac") || lower.contains("qaac")
+            if isAAC {
+                wasLastAuthoritativeStreamLossless = false
+                if isFormatLockedForCurrentTrack && currentIsLossless {
+                    return
+                }
+            } else {
+                wasLastAuthoritativeStreamLossless = true
+            }
             let depth = isAAC ? 16 : ((rate >= 48000.0) ? 24 : 16)
             sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: !isAAC, reason: "subaq_buildCAAudioQueue: \(message)")
             return
@@ -200,19 +211,23 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
             let depth = (rate >= 48000.0) ? 24 : 16
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: true, reason: "subaq_performStartupSync: \(message)")
+            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: wasLastAuthoritativeStreamLossless, reason: "subaq_performStartupSync: \(message)")
             return
         }
 
-        // 6. Generic decoder (AAC, MP3, etc. - preliminary)
+        // 6. Generic decoder (AAC, MP3, ALAC, qlac)
         if let match = Self.genericDecoderPattern.firstMatch(in: message, options: [], range: fullRange),
            match.numberOfRanges > 1,
            let rateRange = Range(match.range(at: 1), in: message),
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
             let isLossy = lower.contains("aac") || lower.contains("mp3")
+            wasLastAuthoritativeStreamLossless = !isLossy
+            if isLossy && isFormatLockedForCurrentTrack && currentIsLossless {
+                return
+            }
             let depth = isLossy ? 16 : ((rate >= 48000.0) ? 24 : 16)
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: !isLossy, reason: "GenericDecoder: \(message)")
+            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: !isLossy, isLossless: !isLossy, reason: "GenericDecoder: \(message)")
             return
         }
     }

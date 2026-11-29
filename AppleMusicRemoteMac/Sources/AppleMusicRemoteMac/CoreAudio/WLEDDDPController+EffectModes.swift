@@ -39,8 +39,8 @@ extension WLEDDDPController {
         }
 
         // Advance active concentric rings from center (0.0) outward to both strip ends (1.0), wall-clock dt-invariant
-        let speed = (1.55 + smoothedBass * 0.98) * clampedDt
-        let ringDecay = exp(-clampedDt / 0.76)
+        let speed = (2.10 + smoothedBass * 1.35) * clampedDt
+        let ringDecay = exp(-clampedDt / 0.62)
         for idx in shockwaveRings.indices {
             shockwaveRings[idx].pos += speed
             shockwaveRings[idx].energy *= ringDecay

@@ -12,9 +12,88 @@ import os
 
 extension WLEDDDPController {
 
-    internal static let activeFrameIntervalMs: Int = 17 // ~58.8 FPS (60 FPS nominal, safely under WLED 16.67 ms strip cap)
+    internal static let activeFrameIntervalMs: Int = 20 // 50.0 FPS (rock-solid for both ESP8266 42-50 FPS & ESP32 60 FPS lwIP budgets)
 
-    // MARK: - Engine Lifecycle, App Nap Guard & Off-State Heartbeat
+    // MARK: - Engine Lifecycle, 802.11 RF Keep-Awake, App Nap Guard & Off-State Heartbeat
+
+    /// Maintains a lightweight RFC 6455 WebSocket 2-byte Ping (`55 ms` cadence) to `ws://<ip>/ws` while actively streaming DDP.
+    /// Forces the ESP8266/ESP32 TCP stack to emit an outbound `ACK + Pong` frame every 55 ms, physically preventing
+    /// Espressif `WIFI_PS_MIN_MODEM` and home Wi-Fi APs from buffering UDP DDP packets across 102.4 ms / 307.2 ms DTIM beacons!
+    internal func pulseRfKeepAwakeOnQueue(ip: String, nowMono: Double) {
+        guard !PlaybackRouter.shared.isTestingEnvironment,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            return
+        }
+        if rfKeepAwakeTask == nil || rfKeepAwakeIP != ip {
+            guard (nowMono - lastRfConnectAttemptMono) >= 5.0 else { return }
+            stopRfKeepAwakeSocketOnQueue()
+            lastRfConnectAttemptMono = nowMono
+            guard let wsURL = URL(string: "ws://\(ip)/ws") else { return }
+            let session: URLSession
+            if let existing = rfKeepAwakeSession {
+                session = existing
+            } else {
+                let cfg = URLSessionConfiguration.ephemeral
+                cfg.timeoutIntervalForRequest = 3.0
+                cfg.waitsForConnectivity = false
+                let created = URLSession(configuration: cfg)
+                rfKeepAwakeSession = created
+                session = created
+            }
+            let task = session.webSocketTask(with: wsURL)
+            rfKeepAwakeTask = task
+            rfKeepAwakeIP = ip
+            isRfPingInFlight = false
+            lastRfPingMono = nowMono
+            task.resume()
+            drainRfWebSocketMessages(task)
+            return
+        }
+
+        if isRfPingInFlight {
+            if (nowMono - lastRfPingMono) > 1.5 {
+                stopRfKeepAwakeSocketOnQueue()
+            }
+            return
+        }
+
+        guard (nowMono - lastRfPingMono) >= 0.055, let task = rfKeepAwakeTask else { return }
+        isRfPingInFlight = true
+        lastRfPingMono = nowMono
+        task.sendPing { [weak self, weak task] err in
+            self?.ddpQueue.async { [weak self] in
+                guard let self = self else { return }
+                self.isRfPingInFlight = false
+                if err != nil, let t = task, self.rfKeepAwakeTask === t {
+                    self.stopRfKeepAwakeSocketOnQueue()
+                }
+            }
+        }
+    }
+
+    private func drainRfWebSocketMessages(_ task: URLSessionWebSocketTask) {
+        task.receive { [weak self, weak task] result in
+            guard let self = self, let task = task else { return }
+            switch result {
+            case .success:
+                self.drainRfWebSocketMessages(task)
+            case .failure:
+                self.ddpQueue.async { [weak self] in
+                    guard let self = self, self.rfKeepAwakeTask === task else { return }
+                    self.stopRfKeepAwakeSocketOnQueue()
+                }
+            }
+        }
+    }
+
+    internal func stopRfKeepAwakeSocketOnQueue() {
+        isRfPingInFlight = false
+        rfKeepAwakeIP = ""
+        if let task = rfKeepAwakeTask {
+            rfKeepAwakeTask = nil
+            task.cancel(with: .goingAway, reason: nil)
+        }
+    }
 
     internal func setLatencyCriticalActivityActiveOnQueue(_ active: Bool) {
         guard !PlaybackRouter.shared.isTestingEnvironment,
@@ -77,6 +156,8 @@ extension WLEDDDPController {
         os_unfair_lock_lock(&rtSpinLock)
         rtAudioHookActive = false
         os_unfair_lock_unlock(&rtSpinLock)
+
+        stopRfKeepAwakeSocketOnQueue()
 
         if isTapSubscribed {
             isTapSubscribed = false
@@ -319,6 +400,7 @@ extension WLEDDDPController {
 
     internal func stopTimerAndSocket() {
         setLatencyCriticalActivityActiveOnQueue(false)
+        stopRfKeepAwakeSocketOnQueue()
         timer?.cancel()
         timer = nil
         timerIntervalMs = 0
@@ -348,12 +430,6 @@ extension WLEDDDPController {
                 _ = Darwin.ioctl(fd, 0x8004667e /* FIONBIO */, &nonBlocking)
                 var noSigPipe: Int32 = 1
                 _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-                var netServiceVo: Int32 = Int32(NET_SERVICE_TYPE_VO)
-                _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_NET_SERVICE_TYPE, &netServiceVo, socklen_t(MemoryLayout<Int32>.size))
-                var tosEf: Int32 = 0xB8 // DSCP EF (Expedited Forwarding) -> 802.11e WMM Voice low-jitter Wi-Fi queue
-                _ = Darwin.setsockopt(fd, IPPROTO_IP, IP_TOS, &tosEf, socklen_t(MemoryLayout<Int32>.size))
-                var sndBuf: Int32 = 16_384
-                _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndBuf, socklen_t(MemoryLayout<Int32>.size))
                 udpSocket = fd
             }
         }
@@ -486,11 +562,14 @@ extension WLEDDDPController {
             probeWledDeviceInfoIfNeeded(ip: ip)
         }
 
+        // Keep ESP8266/ESP32 802.11 Wi-Fi radio continuously awake in PM=0 Active mode (defeats 307.2 ms DTIM3 sleep buffering!)
+        pulseRfKeepAwakeOnQueue(ip: ip, nowMono: nowMono)
+
         ensureSocket(for: ip)
         guard udpSocket >= 0, var addr = cachedSockAddr else { return }
 
-        // Responsive cover palette transition (~0.35s silk crossfade, wall-clock dt-invariant)
-        let zoneLerp = 1.0 - exp(-dt / 0.16)
+        // Responsive cover palette transition (~0.30s silk crossfade, wall-clock dt-invariant)
+        let zoneLerp = 1.0 - exp(-dt / 0.14)
         for i in 0..<min(currentZones.count, targetZ.count) {
             currentZones[i].r += (targetZ[i].r - currentZones[i].r) * zoneLerp
             currentZones[i].g += (targetZ[i].g - currentZones[i].g) * zoneLerp
@@ -510,7 +589,7 @@ extension WLEDDDPController {
         let dimTau: Double
         if isPlaying {
             targetDim = 1.0
-            dimTau = 0.08
+            dimTau = 0.07
         } else if isManualPreview {
             targetDim = 0.65 * idleState.idleFadeScale
             dimTau = 0.10
@@ -520,12 +599,12 @@ extension WLEDDDPController {
         }
         playbackDimFactor += (targetDim - playbackDimFactor) * (1.0 - exp(-dt / dimTau))
 
-        // Wall-clock dt-invariant audio envelopes: near-instant attack (~7 ms) for zero-lag beat lock, smooth ~65 ms release
-        let envAttack = 1.0 - exp(-dt / 0.007)
-        let beatAttack = 1.0 - exp(-dt / 0.005)
-        let envRelease = 1.0 - exp(-dt / 0.065)
-        let idleDecay = 1.0 - exp(-dt / 0.120)
-        let previewLerp = 1.0 - exp(-dt / 0.140)
+        // Wall-clock dt-invariant audio envelopes: near-instant attack (~5 ms) for zero-lag beat lock, crisp ~45 ms release
+        let envAttack = 1.0 - exp(-dt / 0.005)
+        let beatAttack = 1.0 - exp(-dt / 0.004)
+        let envRelease = 1.0 - exp(-dt / 0.045)
+        let idleDecay = 1.0 - exp(-dt / 0.110)
+        let previewLerp = 1.0 - exp(-dt / 0.130)
 
         if !isPlaying {
             if isManualPreview {
@@ -562,8 +641,8 @@ extension WLEDDDPController {
         }
 
         if isPlaying || isManualPreview {
-            phase += (0.72 + smoothedMid * 0.48) * dt
-            beatPhase += (0.80 + smoothedBeat * 2.60) * dt
+            phase += (1.05 + smoothedMid * 0.85) * dt
+            beatPhase += (1.15 + smoothedBeat * 3.40) * dt
             if phase > Double.pi * 400.0 { phase -= Double.pi * 400.0 }
             if beatPhase > Double.pi * 400.0 { beatPhase -= Double.pi * 400.0 }
         }
@@ -607,8 +686,8 @@ extension WLEDDDPController {
         let highEnergy = min(1.0, smoothedHigh)
         let beatPunch  = min(1.0, smoothedBeat)
 
-        let pixelAttack = 1.0 - exp(-dt / 0.008)
-        let pixelRelease = 1.0 - exp(-dt / 0.050)
+        let pixelAttack = 1.0 - exp(-dt / 0.005)
+        let pixelRelease = 1.0 - exp(-dt / 0.032)
 
         for i in 0..<count {
             let normPos = count > 1 ? Double(i) / Double(count - 1) : 0.0

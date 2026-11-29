@@ -609,4 +609,73 @@ final class BitPerfectLogMonitorFullTests: XCTestCase {
         XCTAssertEqual(status.track?.bitDepth, 24)
         XCTAssertEqual(status.audioQuality, "Hi-Res Lossless (ALAC 24-bit/96kHz)")
     }
+
+    func testEarlyGaplessALACPrebufferAndNoMidTrackHardwareSwitchOrFalseAACFallback() {
+        let monitor = BitPerfectLogMonitor.shared
+
+        // 1. Track 1 locks at 48.0 kHz / 24-bit ALAC; simulate playback at pos=40s of a 220s track (180s before EOF — far earlier than 55s!)
+        monitor.resetTrackStateSyncForTesting(trackKey: "artist:previous 48k track")
+        monitor.processLogMessageForTesting("ACAppleLosslessDecoder.cpp:680   Input format:  2 ch,  48000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet")
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48000.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isUserPaused = false
+            PlaybackStateStore.shared.lastSeekCommandTime = .distantPast
+            PlaybackStateStore.shared.lastKnownPosition = 40.0
+            let dummyStatus = PlayerStatus(
+                playerState: "playing",
+                position: 40.0,
+                duration: 220.0,
+                volume: 100,
+                shuffle: false,
+                repeatMode: "off",
+                playlist: "AutoPlay",
+                isRadio: false,
+                audioQuality: "Lossless (ALAC 24-bit/48kHz)",
+                track: TrackInfo(id: "1", name: "Previous 48k Track", artist: "Artist", album: "Album", duration: 220.0, isLocal: false)
+            )
+            PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), dummyStatus)
+        }
+        defer {
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastPlayerStatusCache = nil
+                PlaybackStateStore.shared.lastKnownPosition = 0.0
+            }
+        }
+
+        // Music.app gaplessly pre-buffers `keina suda:veil` (44.1 kHz / 16-bit ALAC) 180s before Track 1 ends!
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-40.0)
+        }
+        monitor.processLogMessageForTesting("ACAppleLosslessDecoder.cpp:680   Input format:  2 ch,  44100 Hz, alac (0x00000001) from 16-bit source, 4096 frames/packet")
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48000.0, "Active 48 kHz track must stay untouched during early prebuffer")
+        XCTAssertEqual(monitor.pendingNextTrackFormat?.sampleRate, 44100.0, "Early ALAC prebuffer >55s before EOF must NOT be discarded")
+        XCTAssertEqual(monitor.pendingNextTrackFormat?.bitDepth, 16)
+
+        // 2. At 0:00 of `keina suda:veil`, pre-buffered 44.1 kHz / 16-bit ALAC locks immediately at track start (never AAC!)
+        monitor.resetTrackStateSyncForTesting(trackKey: "keina suda:veil")
+        XCTAssertTrue(monitor.isFormatLockedForCurrentTrack)
+        XCTAssertTrue(monitor.currentIsLossless, "ALAC track must never falsely report AAC 256 kbps")
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 44100.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 16)
+        XCTAssertTrue(monitor.currentQualityDescription.contains("Lossless"))
+
+        // 3. Silent-decoder continuation guard (`allowHardwareSwitch: false`) must NEVER switch hardware DAC mid-song
+        monitor.resetTrackStateSyncForTesting(trackKey: "keina suda:unlogged continuation")
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 0)
+        monitor.queue.sync {
+            monitor.isFormatLockedForCurrentTrack = true
+            monitor.confirmSampleRate(
+                44100.0,
+                bitDepth: 16,
+                isLossless: monitor.wasLastAuthoritativeStreamLossless,
+                reason: "SilentDecoderContinuationGuard(NoMidTrackDACSwitch)",
+                allowHardwareSwitch: false
+            )
+        }
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 0, "Mid-song continuation guard must never invoke hardware DAC format switch")
+        XCTAssertTrue(monitor.currentIsLossless, "Continuation after ALAC stream must preserve Lossless state")
+    }
 }

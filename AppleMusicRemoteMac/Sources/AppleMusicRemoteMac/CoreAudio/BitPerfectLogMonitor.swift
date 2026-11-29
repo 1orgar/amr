@@ -54,6 +54,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
     private var _currentLockedCatalogId: String?
     private var _pendingNextTrackFormat: (sampleRate: Double, bitDepth: Int, timestamp: Date)?
     private var _formatSwitchCountForCurrentTrack: Int = 0
+    internal var wasLastAuthoritativeStreamLossless: Bool = true
     internal var lockTimestamp: Date = .distantPast
     internal var lastResetTimestamp: Date = .distantPast
     internal var isSuppressingTeardownLogs: Bool = false
@@ -513,72 +514,76 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             self.pendingNextTrackFormat = nil
             NSLog("[BitPerfectLogMonitor] 🔄 Track state reset with pre-inspected format: %.1f kHz, %d-bit [Format Locked]", norm / 1000.0, depth)
             self.confirmSampleRate(norm, bitDepth: depth, isLossless: true, reason: "PreInspectedTrackFormat")
-        } else if !clearPrebuffer, let key = cleanKey, !key.isEmpty, let prebuffered = self.pendingNextTrackFormat, Date().timeIntervalSince(prebuffered.timestamp) < 120.0 {
-            // Apply Gapless Pre-buffered Format strictly at the start of the new track
+        } else if !clearPrebuffer, let key = cleanKey, !key.isEmpty, let prebuffered = self.pendingNextTrackFormat, Date().timeIntervalSince(prebuffered.timestamp) < 600.0 {
+            // Apply Gapless Pre-buffered Format strictly at the start of the new track (0.0s boundary)
             self.pendingNextTrackFormat = nil
             self.isFormatLockedForCurrentTrack = true
             self.isAuthoritativelyLocked = true
+            self.wasLastAuthoritativeStreamLossless = true
             self.lockTimestamp = Date()
             NSLog("[BitPerfectLogMonitor] ⚡️ Applying gapless pre-buffered format on new track start: %.1f kHz, %d-bit", prebuffered.sampleRate / 1000.0, prebuffered.bitDepth)
             self.confirmSampleRate(prebuffered.sampleRate, bitDepth: prebuffered.bitDepth, isLossless: true, reason: "PendingNextTrackPrebuffer")
         } else {
             if clearPrebuffer || cleanKey != nil {
                 self.pendingNextTrackFormat = nil
-            } else if let prebuffered = self.pendingNextTrackFormat, Date().timeIntervalSince(prebuffered.timestamp) >= 120.0 {
+            } else if let prebuffered = self.pendingNextTrackFormat, Date().timeIntervalSince(prebuffered.timestamp) >= 600.0 {
                 self.pendingNextTrackFormat = nil
             }
             self.currentDetectedSampleRate = nil
             self.currentDetectedBitDepth = nil
-            self.currentIsLossless = false
+            self.currentIsLossless = self.wasLastAuthoritativeStreamLossless
             self.isFormatLockedForCurrentTrack = false
             self.isAuthoritativelyLocked = false
             self.lockTimestamp = .distantPast
             NSLog("[BitPerfectLogMonitor] 🔄 Track state reset on track change (Format lock released)")
 
-            // If playing a lossy AAC stream that emits no ALAC decoder log, fall back to standard 44.1 kHz / 16-bit PCM
-            // ONLY after Music.app has genuinely started rendering audio frames (prevents false AAC lock during cloud buffering / CDN stalls).
+            // Silent-decoder continuation safety net:
+            // If Music.app reuses an already-open AudioQueue across tracks (or AMR attaches mid-track) without emitting a new
+            // decoder log line, NEVER switch the hardware DAC mid-song and NEVER falsely downgrade ALAC Lossless to AAC 256!
             if !PlaybackRouter.shared.isTestingEnvironment, let key = cleanKey, !key.isEmpty {
-                var activeAudioDetectedAt: Date? = nil
-                func scheduleLossyFallbackCheck(attempt: Int, delay: TimeInterval) {
-                    let checkItem = DispatchWorkItem { [weak self] in
-                        guard let self = self else { return }
-                        guard !self.isFormatLockedForCurrentTrack, !self.currentIsLossless, self.currentLockedTrackKey == key else { return }
-                        let (stillTransitioning, cachedState, cachedPos) = PlaybackStateStore.shared.withLock {
-                            (
-                                PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack,
-                                PlaybackStateStore.shared.lastPlayerStatusCache?.status.playerState ?? "stopped",
-                                PlaybackStateStore.shared.lastPlayerStatusCache?.status.position ?? 0.0
-                            )
-                        }
-                        let hasAudioStarted = !stillTransitioning && (
-                            (cachedState == "playing" && cachedPos > 0.15) ||
-                            AudioProcessTapService.isMusicAppRunningAudioOutput()
+                let checkItem = DispatchWorkItem { [weak self] in
+                    guard let self = self else { return }
+                    guard !self.isFormatLockedForCurrentTrack, self.currentLockedTrackKey == key else { return }
+                    let (stillTransitioning, cachedState, cachedPos, cachedQual) = PlaybackStateStore.shared.withLock {
+                        (
+                            PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack,
+                            PlaybackStateStore.shared.lastPlayerStatusCache?.status.playerState ?? "stopped",
+                            PlaybackStateStore.shared.lastPlayerStatusCache?.status.position ?? 0.0,
+                            PlaybackStateStore.shared.lastPlayerStatusCache?.status.audioQuality ?? ""
                         )
-                        if !hasAudioStarted {
-                            activeAudioDetectedAt = nil
-                            if attempt < 24 {
-                                scheduleLossyFallbackCheck(attempt: attempt + 1, delay: 2.5)
-                            }
-                            return
-                        }
-                        let now = Date()
-                        if activeAudioDetectedAt == nil {
-                            activeAudioDetectedAt = now
-                        }
-                        // Ensure at least 2.2s of genuine audio output elapsed so delayed ALACDecoder log lines are never raced
-                        if let started = activeAudioDetectedAt, attempt > 0, now.timeIntervalSince(started) < 2.2 {
-                            scheduleLossyFallbackCheck(attempt: attempt + 1, delay: 2.2)
-                            return
-                        }
-                        self.isFormatLockedForCurrentTrack = true
-                        self.isAuthoritativelyLocked = false
-                        self.lockTimestamp = now
-                        self.confirmSampleRate(44100.0, bitDepth: 16, isLossless: false, reason: "AACStreamDefault16Bit44kHz")
                     }
-                    self.lossyFallbackWorkItem = checkItem
-                    self.queue.asyncAfter(deadline: .now() + delay, execute: checkItem)
+                    let hasAudioStarted = !stillTransitioning && (
+                        (cachedState == "playing" && cachedPos > 0.25) ||
+                        AudioProcessTapService.isMusicAppRunningAudioOutput()
+                    )
+                    guard hasAudioStarted else { return }
+
+                    var activeHwRate = 44100.0
+                    var activeHwDepth = 16
+                    if let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(), defID != 0 {
+                        let hw = HALDeviceManager.nominalSampleRate(deviceID: defID)
+                        if let normHw = self.normalizeRate(hw), normHw >= 44100.0 {
+                            activeHwRate = normHw
+                        }
+                        if activeHwRate >= 48000.0 {
+                            activeHwDepth = 24
+                        }
+                    }
+                    let explicitLossyMeta = cachedQual.contains("AAC") || cachedQual.contains("MP3")
+                    let inferredLossless = explicitLossyMeta ? false : self.wasLastAuthoritativeStreamLossless
+                    self.isFormatLockedForCurrentTrack = true
+                    self.isAuthoritativelyLocked = false
+                    self.lockTimestamp = Date()
+                    self.confirmSampleRate(
+                        activeHwRate,
+                        bitDepth: inferredLossless ? activeHwDepth : 16,
+                        isLossless: inferredLossless,
+                        reason: "SilentDecoderContinuationGuard(NoMidTrackDACSwitch)",
+                        allowHardwareSwitch: false
+                    )
                 }
-                scheduleLossyFallbackCheck(attempt: 0, delay: 3.6)
+                self.lossyFallbackWorkItem = checkItem
+                self.queue.asyncAfter(deadline: .now() + 3.6, execute: checkItem)
             }
         }
     }
@@ -674,9 +679,9 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/log")
 
-        // Focused predicate on Music process to minimize CPU overhead, capture lossless ALAC stream rates,
+        // Focused predicate on Music process to minimize CPU overhead, capture all ALAC / qlac / AAC decoder & AudioQueue lines,
         // and observe MediaPlaybackCore Smart Transition / Dead-Air cutoff timestamps before AutoPlay bleed.
-        let predicate = #"(process == "Music" OR subsystem == "com.apple.Music") AND (eventMessage CONTAINS[c] "sample" OR eventMessage CONTAINS[c] "lossless" OR eventMessage CONTAINS[c] "asbd" OR eventMessage CONTAINS[c] "kHz" OR eventMessage CONTAINS "Observe transition start:" OR eventMessage CONTAINS "overlapStartSourceTime:" OR eventMessage CONTAINS "smartTransitionWillBegin" OR eventMessage CONTAINS "overlappedPlaybackWillBegin")"#
+        let predicate = #"(process == "Music" OR subsystem == "com.apple.Music") AND (eventMessage CONTAINS[c] "sample" OR eventMessage CONTAINS[c] "lossless" OR eventMessage CONTAINS[c] "alac" OR eventMessage CONTAINS[c] "qlac" OR eventMessage CONTAINS[c] "Input format" OR eventMessage CONTAINS[c] "AudioQueue" OR eventMessage CONTAINS[c] "asbd" OR eventMessage CONTAINS[c] "kHz" OR eventMessage CONTAINS "Observe transition start:" OR eventMessage CONTAINS "overlapStartSourceTime:" OR eventMessage CONTAINS "smartTransitionWillBegin" OR eventMessage CONTAINS "overlappedPlaybackWillBegin")"#
 
         proc.arguments = [
             "stream",
@@ -816,24 +821,14 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                     confirmSampleRate(rate, bitDepth: validDepth, isLossless: isLossless, reason: reason)
                     return
                 }
-                // Gapless Pre-buffering Isolation: store pre-buffered next track format ONLY during genuine pre-buffering
-                // (never on pause, never within 4.5s of a seek, and never far before EOF on long tracks!)
+                // Gapless Pre-buffering Isolation: store pre-buffered next track format during genuine pre-buffering
+                // (never on pause and never within 4.5s of a seek; Note: Music.app routinely pre-buffers ALAC 60–240s before EOF!)
                 if isLossless {
-                    let (isPaused, sinceSeek, estPos, trackDur) = PlaybackStateStore.shared.withLock { () -> (Bool, TimeInterval, Double, Double) in
-                        let now = Date()
-                        let seekAge = now.timeIntervalSince(PlaybackStateStore.shared.lastSeekCommandTime)
-                        var pos = PlaybackStateStore.shared.lastKnownPosition
-                        var dur = 0.0
-                        if let cached = PlaybackStateStore.shared.lastPlayerStatusCache {
-                            dur = cached.status.duration
-                            let cacheAge = max(0.0, now.timeIntervalSince(cached.timestamp))
-                            let interp = cached.status.playerState == "playing" ? cached.status.position + cacheAge : cached.status.position
-                            pos = max(pos, interp)
-                        }
-                        return (PlaybackStateStore.shared.isUserPaused, seekAge, pos, dur)
+                    let (isPaused, sinceSeek) = PlaybackStateStore.shared.withLock { () -> (Bool, TimeInterval) in
+                        let seekAge = Date().timeIntervalSince(PlaybackStateStore.shared.lastSeekCommandTime)
+                        return (PlaybackStateStore.shared.isUserPaused, seekAge)
                     }
-                    let isNearTrackEnd = PlaybackRouter.shared.isTestingEnvironment || trackDur <= 55.0 || estPos >= trackDur - 55.0
-                    guard !isPaused, sinceSeek >= 4.5, isNearTrackEnd else {
+                    guard !isPaused, sinceSeek >= 4.5 else {
                         return
                     }
                     pendingNextTrackFormat = (sampleRate: rate, bitDepth: validDepth, timestamp: Date())
@@ -884,7 +879,13 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 0.6, execute: item)
     }
 
-    internal func confirmSampleRate(_ rate: Double, bitDepth: Int, isLossless: Bool = true, reason: String) {
+    internal func confirmSampleRate(
+        _ rate: Double,
+        bitDepth: Int,
+        isLossless: Bool = true,
+        reason: String,
+        allowHardwareSwitch: Bool = true
+    ) {
         lossyFallbackWorkItem?.cancel()
         lossyFallbackWorkItem = nil
 
@@ -907,19 +908,45 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
 
         NSLog("[BitPerfectLogMonitor] 🎯 Locked track format: %.1f kHz, %d-бит (%@) [Trigger: %@]", rate / 1000.0, validDepth, desc, reason)
 
-        formatSwitchCountForCurrentTrack += 1
+        // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track)!
+        var canSwitchHardware = allowHardwareSwitch
+        if canSwitchHardware && !PlaybackRouter.shared.isTestingEnvironment {
+            let sinceReset = Date().timeIntervalSince(self.lastResetTimestamp)
+            if sinceReset > 2.4 {
+                let (stillTransitioning, isPlayingNow, curPos) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, Double) in
+                    let trans = PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack
+                    var pos = PlaybackStateStore.shared.lastKnownPosition
+                    var playing = false
+                    if let cached = PlaybackStateStore.shared.lastPlayerStatusCache {
+                        playing = (cached.status.playerState == "playing")
+                        let age = max(0.0, Date().timeIntervalSince(cached.timestamp))
+                        let interp = playing ? cached.status.position + age : cached.status.position
+                        pos = max(pos, interp)
+                    }
+                    return (trans, playing, pos)
+                }
+                if !stillTransitioning && isPlayingNow && curPos > 2.2 {
+                    canSwitchHardware = false
+                    NSLog("[BitPerfectLogMonitor] 🛡 Suppressed mid-playback hardware DAC switch at pos=%.1fs (%.1f kHz, %d-bit cached for next play)", curPos, rate / 1000.0, validDepth)
+                }
+            }
+        }
+
         let enabled = self.isEnabled
         let dspActive = AudioEngineController.shared.isActivePipelineHook
         let dspConfigured = AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
         let dlnaActive = DLNADiscoveryManager.shared.hasActiveRenderer
-        if dspActive {
-            let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
-            AudioProcessTapService.shared.setFormat(sampleRate: effectiveTapRate, bitDepth: validDepth)
-            Task {
-                await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+        if canSwitchHardware {
+            formatSwitchCountForCurrentTrack += 1
+            if dspActive {
+                let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
+                AudioProcessTapService.shared.setFormat(sampleRate: effectiveTapRate, bitDepth: validDepth)
+                Task {
+                    await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+                }
+            } else if enabled || (dspConfigured && dlnaActive) {
+                applyFormat(rate: rate, bitDepth: validDepth)
             }
-        } else if enabled || (dspConfigured && dlnaActive) {
-            applyFormat(rate: rate, bitDepth: validDepth)
         }
 
         let callback = self.onFormatChanged
