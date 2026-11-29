@@ -2,8 +2,8 @@
 //  WLEDDDPController+DDPRenderer.swift
 //  AppleMusicRemoteMac
 //
-//  60 FPS Low-Latency Multi-Zone DDP Packet Renderer, Temporal Hysteresis Quantizer,
-//  Zero-IPC Playback State Detector, Off-State Heartbeat & WMM Voice Non-Blocking UDP Socket Lifecycle.
+//  Low-Latency Multi-Zone WLED Native DRGB Packet Renderer (~36 FPS / 28 ms),
+//  Temporal Hysteresis Quantizer, Delta-Skip Keepalive & Non-Blocking UDP Socket Lifecycle.
 //
 
 import Foundation
@@ -12,88 +12,10 @@ import os
 
 extension WLEDDDPController {
 
-    internal static let activeFrameIntervalMs: Int = 20 // 50.0 FPS (rock-solid for both ESP8266 42-50 FPS & ESP32 60 FPS lwIP budgets)
+    // 28 ms (~35.7 FPS) matches WLED's hardware strip budget (`hw.led.fps = 42`) with zero queue buildup or packet loss
+    internal static let activeFrameIntervalMs: Int = 28
 
-    // MARK: - Engine Lifecycle, 802.11 RF Keep-Awake, App Nap Guard & Off-State Heartbeat
-
-    /// Maintains a lightweight RFC 6455 WebSocket 2-byte Ping (`55 ms` cadence) to `ws://<ip>/ws` while actively streaming DDP.
-    /// Forces the ESP8266/ESP32 TCP stack to emit an outbound `ACK + Pong` frame every 55 ms, physically preventing
-    /// Espressif `WIFI_PS_MIN_MODEM` and home Wi-Fi APs from buffering UDP DDP packets across 102.4 ms / 307.2 ms DTIM beacons!
-    internal func pulseRfKeepAwakeOnQueue(ip: String, nowMono: Double) {
-        guard !PlaybackRouter.shared.isTestingEnvironment,
-              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
-            return
-        }
-        if rfKeepAwakeTask == nil || rfKeepAwakeIP != ip {
-            guard (nowMono - lastRfConnectAttemptMono) >= 5.0 else { return }
-            stopRfKeepAwakeSocketOnQueue()
-            lastRfConnectAttemptMono = nowMono
-            guard let wsURL = URL(string: "ws://\(ip)/ws") else { return }
-            let session: URLSession
-            if let existing = rfKeepAwakeSession {
-                session = existing
-            } else {
-                let cfg = URLSessionConfiguration.ephemeral
-                cfg.timeoutIntervalForRequest = 3.0
-                cfg.waitsForConnectivity = false
-                let created = URLSession(configuration: cfg)
-                rfKeepAwakeSession = created
-                session = created
-            }
-            let task = session.webSocketTask(with: wsURL)
-            rfKeepAwakeTask = task
-            rfKeepAwakeIP = ip
-            isRfPingInFlight = false
-            lastRfPingMono = nowMono
-            task.resume()
-            drainRfWebSocketMessages(task)
-            return
-        }
-
-        if isRfPingInFlight {
-            if (nowMono - lastRfPingMono) > 1.5 {
-                stopRfKeepAwakeSocketOnQueue()
-            }
-            return
-        }
-
-        guard (nowMono - lastRfPingMono) >= 0.055, let task = rfKeepAwakeTask else { return }
-        isRfPingInFlight = true
-        lastRfPingMono = nowMono
-        task.sendPing { [weak self, weak task] err in
-            self?.ddpQueue.async { [weak self] in
-                guard let self = self else { return }
-                self.isRfPingInFlight = false
-                if err != nil, let t = task, self.rfKeepAwakeTask === t {
-                    self.stopRfKeepAwakeSocketOnQueue()
-                }
-            }
-        }
-    }
-
-    private func drainRfWebSocketMessages(_ task: URLSessionWebSocketTask) {
-        task.receive { [weak self, weak task] result in
-            guard let self = self, let task = task else { return }
-            switch result {
-            case .success:
-                self.drainRfWebSocketMessages(task)
-            case .failure:
-                self.ddpQueue.async { [weak self] in
-                    guard let self = self, self.rfKeepAwakeTask === task else { return }
-                    self.stopRfKeepAwakeSocketOnQueue()
-                }
-            }
-        }
-    }
-
-    internal func stopRfKeepAwakeSocketOnQueue() {
-        isRfPingInFlight = false
-        rfKeepAwakeIP = ""
-        if let task = rfKeepAwakeTask {
-            rfKeepAwakeTask = nil
-            task.cancel(with: .goingAway, reason: nil)
-        }
-    }
+    // MARK: - Engine Lifecycle, App Nap Guard & Off-State Heartbeat
 
     internal func setLatencyCriticalActivityActiveOnQueue(_ active: Bool) {
         guard !PlaybackRouter.shared.isTestingEnvironment,
@@ -104,7 +26,7 @@ extension WLEDDDPController {
             if activeStreamActivityToken == nil {
                 activeStreamActivityToken = ProcessInfo.processInfo.beginActivity(
                     options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
-                    reason: "AMR WLED 60 FPS Real-Time DDP Ambilight"
+                    reason: "AMR WLED Real-Time DRGB Ambilight"
                 )
             }
         } else if let token = activeStreamActivityToken {
@@ -157,7 +79,7 @@ extension WLEDDDPController {
         rtAudioHookActive = false
         os_unfair_lock_unlock(&rtSpinLock)
 
-        stopRfKeepAwakeSocketOnQueue()
+        lastSentRGBPayload.removeAll(keepingCapacity: true)
 
         if isTapSubscribed {
             isTapSubscribed = false
@@ -218,9 +140,10 @@ extension WLEDDDPController {
         }
 
         if !ip.isEmpty {
+            let portSnap = lock.withLock { self._udpPort }
             sendWledHttpPowerState(ip: ip, on: true)
             bootstrapCurrentTrackPaletteAsync()
-            NSLog("[WLEDDDPController] ☀️ Woke WLED strip at %@ on playback resume (60 FPS DDP active)", ip)
+            NSLog("[WLEDDDPController] ☀️ Woke WLED strip at %@:%u on playback resume (DRGB Realtime active)", ip, portSnap)
         }
 
         let settingsSnap = getSettingsDictionary()
@@ -267,11 +190,6 @@ extension WLEDDDPController {
         if idleElapsed >= timeout {
             if !currentlySleeping {
                 enterIdleSleepOnQueue(ip: ip, nowMono: nowMono)
-            } else if idleSleepHeartbeatCount < 2 && (nowMono - lastIdleHeartbeatMono) >= 1.25 {
-                idleSleepHeartbeatCount += 1
-                lastIdleHeartbeatMono = nowMono
-                dispatchBlackoutPacketSync(ip: ip)
-                sendWledHttpPowerState(ip: ip, on: false)
             }
             return (true, 0.0)
         }
@@ -285,8 +203,8 @@ extension WLEDDDPController {
     internal func reconfigureEngine(sendOffSignalIfInactive: Bool = false) {
         ddpQueue.async { [weak self] in
             guard let self = self else { return }
-            let (enabled, ip, currentMode, idleTimeoutSec, currentlySleeping) = self.lock.withLock {
-                (self._isEnabled, self._ipAddress, self._mode, self._idleAutoOffSeconds, self._isIdleSleeping)
+            let (enabled, ip, udpPort, currentMode, idleTimeoutSec, currentlySleeping) = self.lock.withLock {
+                (self._isEnabled, self._ipAddress, self._udpPort, self._mode, self._idleAutoOffSeconds, self._isIdleSleeping)
             }
             let hasValidIP = Self.validatedUnicastPrivateOrLoopbackIPv4(ip) != nil
             let active = enabled && hasValidIP && currentMode != "off"
@@ -303,7 +221,7 @@ extension WLEDDDPController {
                     allowBlockingBootstrapCheck: true
                 )
                 if !playingAtLaunch {
-                    self.ensureSocket(for: ip)
+                    self.ensureSocket(for: ip, port: udpPort)
                     self.lastActivePlaybackMono = nowMono - Double(idleTimeoutSec) - 1.0
                     self.scheduleFrameTimerOnQueue(intervalMs: 400)
                     self.enterIdleSleepOnQueue(ip: ip, nowMono: nowMono)
@@ -333,7 +251,7 @@ extension WLEDDDPController {
                 return
             }
 
-            self.ensureSocket(for: ip)
+            self.ensureSocket(for: ip, port: udpPort)
 
             if active {
                 if currentlySleeping {
@@ -342,45 +260,15 @@ extension WLEDDDPController {
                     self.scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
                     self.sendWledHttpPowerState(ip: ip, on: true)
                     self.bootstrapCurrentTrackPaletteAsync()
-                    NSLog("[WLEDDDPController] 💡 Started 16-Zone 60 FPS DDP Ambilight stream -> %@:4048 (mode=%@)", ip, currentMode)
+                    NSLog("[WLEDDDPController] 💡 Started 16-Zone DRGB Realtime Ambilight stream -> %@:%u (mode=%@, interval=%dms)", ip, udpPort, currentMode, Self.activeFrameIntervalMs)
                 }
             } else if sendOffSignalIfInactive {
                 self.setLatencyCriticalActivityActiveOnQueue(false)
-                self.offHeartbeatTickCount = 0
                 self.dispatchBlackoutPacketSync(ip: ip)
                 self.sendWledHttpPowerState(ip: ip, on: false)
-
-                if self.timer == nil || self.timerIntervalMs != 1500 {
-                    self.timer?.cancel()
-                    self.timer = nil
-                    let t = DispatchSource.makeTimerSource(queue: self.ddpQueue)
-                    t.schedule(deadline: .now() + .milliseconds(1500), repeating: .milliseconds(1500), leeway: .milliseconds(100))
-                    t.setEventHandler { [weak self] in
-                        self?.tickOffStateHeartbeat()
-                    }
-                    t.resume()
-                    self.timer = t
-                    self.timerIntervalMs = 1500
-                    NSLog("[WLEDDDPController] 🌙 WLED Off-State Heartbeat active for %@ (keeping strip off)", ip)
-                }
+                self.stopTimerAndSocket()
+                NSLog("[WLEDDDPController] 🌙 WLED powered off cleanly -> %@", ip)
             }
-        }
-    }
-
-    internal func tickOffStateHeartbeat() {
-        let (enabled, ip, currentMode) = lock.withLock {
-            (self._isEnabled, self._ipAddress, self._mode)
-        }
-        guard Self.validatedUnicastPrivateOrLoopbackIPv4(ip) != nil,
-              !(enabled && currentMode != "off") else {
-            stopTimerAndSocket()
-            return
-        }
-        dispatchBlackoutPacketSync(ip: ip)
-        offHeartbeatTickCount += 1
-        if offHeartbeatTickCount >= 2 {
-            sendWledHttpPowerState(ip: ip, on: false)
-            stopTimerAndSocket()
         }
     }
 
@@ -400,23 +288,25 @@ extension WLEDDDPController {
 
     internal func stopTimerAndSocket() {
         setLatencyCriticalActivityActiveOnQueue(false)
-        stopRfKeepAwakeSocketOnQueue()
         timer?.cancel()
         timer = nil
         timerIntervalMs = 0
         lastFrameMono = -1.0e9
+        lastSentRGBPayload.removeAll(keepingCapacity: false)
         if udpSocket >= 0 {
             Darwin.close(udpSocket)
             udpSocket = -1
         }
         cachedSockAddr = nil
         cachedIPString = ""
+        cachedUDPPort = 0
     }
 
-    internal func ensureSocket(for ip: String) {
+    internal func ensureSocket(for ip: String, port: UInt16 = 21324) {
         guard let valid = Self.validatedUnicastPrivateOrLoopbackIPv4(ip) else {
             cachedSockAddr = nil
             cachedIPString = ""
+            cachedUDPPort = 0
             if udpSocket >= 0 {
                 Darwin.close(udpSocket)
                 udpSocket = -1
@@ -433,14 +323,16 @@ extension WLEDDDPController {
                 udpSocket = fd
             }
         }
-        if valid.ipString != cachedIPString || cachedSockAddr == nil {
+        let targetPort: UInt16 = port > 0 ? port : 21324
+        if valid.ipString != cachedIPString || targetPort != cachedUDPPort || cachedSockAddr == nil {
             var addr = sockaddr_in()
             addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             addr.sin_family = sa_family_t(AF_INET)
-            addr.sin_port = UInt16(4048).bigEndian
+            addr.sin_port = targetPort.bigEndian
             addr.sin_addr = valid.addr
             cachedSockAddr = addr
             cachedIPString = valid.ipString
+            cachedUDPPort = targetPort
         }
     }
 
@@ -503,15 +395,26 @@ extension WLEDDDPController {
         return nowMono < playingHoldUntilMono
     }
 
-    // MARK: - 60 FPS Multi-Zone Frame Generator & Flicker-Free DDP Packet Dispatch
+    // MARK: - Low-Latency Multi-Zone Frame Generator & Native DRGB Packet Dispatch
+
+    internal static func buildDRGBPacket(rgbPayload: [UInt8], timeoutSeconds: UInt8 = 2) -> [UInt8] {
+        var packet = [UInt8](repeating: 0, count: 2 + rgbPayload.count)
+        packet[0] = 0x02 // WLED Native Realtime DRGB protocol (zero AsyncUDP contention on ESP32/ESP8266)
+        packet[1] = timeoutSeconds
+        if !rgbPayload.isEmpty {
+            packet.replaceSubrange(2..<(2 + rgbPayload.count), with: rgbPayload)
+        }
+        return packet
+    }
 
     internal func tickFrame() {
         let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
 
-        let (active, ip, currentMode, count, baseBri, idleTimeoutSec, targetZ, targetA, needsAutoProbe) = lock.withLock {
+        let (active, ip, udpPort, currentMode, count, baseBri, idleTimeoutSec, targetZ, targetA, needsAutoProbe) = lock.withLock {
             (
                 self._isEnabled && !self._ipAddress.isEmpty && self._mode != "off",
                 self._ipAddress,
+                self._udpPort,
                 self._mode,
                 self._ledCount,
                 self._brightness,
@@ -562,10 +465,7 @@ extension WLEDDDPController {
             probeWledDeviceInfoIfNeeded(ip: ip)
         }
 
-        // Keep ESP8266/ESP32 802.11 Wi-Fi radio continuously awake in PM=0 Active mode (defeats 307.2 ms DTIM3 sleep buffering!)
-        pulseRfKeepAwakeOnQueue(ip: ip, nowMono: nowMono)
-
-        ensureSocket(for: ip)
+        ensureSocket(for: ip, port: udpPort)
         guard udpSocket >= 0, var addr = cachedSockAddr else { return }
 
         // Responsive cover palette transition (~0.30s silk crossfade, wall-clock dt-invariant)
@@ -660,20 +560,8 @@ extension WLEDDDPController {
         if renderedLinearRGB.count != count {
             renderedLinearRGB = Array(repeating: (0.0, 0.0, 0.0), count: count)
             lastQuantizedRGB = Array(repeating: 0, count: count * 3)
+            lastSentRGBPayload.removeAll(keepingCapacity: true)
         }
-
-        let payloadByteCount = count * 3
-        var packet = [UInt8](repeating: 0, count: 10 + payloadByteCount)
-
-        // DDP 10-byte Header
-        packet[0] = 0x41 // Version 1 + PUSH flag
-        packet[1] = sequenceNumber
-        sequenceNumber = (sequenceNumber % 15) + 1
-        packet[2] = 0x01 // RGB 8-bit
-        packet[3] = 0x01 // Default destination ID
-        let lenBE = UInt16(payloadByteCount).bigEndian
-        packet[8] = UInt8(lenBE & 0xFF)
-        packet[9] = UInt8((lenBE >> 8) & 0xFF)
 
         let zCount = Double(Self.zoneCount)
         let zonesSnapshot = currentZones
@@ -725,13 +613,16 @@ extension WLEDDDPController {
             lastQuantizedRGB[outOffset]     = qR
             lastQuantizedRGB[outOffset + 1] = qG
             lastQuantizedRGB[outOffset + 2] = qB
-
-            let baseIdx = 10 + outOffset
-            packet[baseIdx]     = qR
-            packet[baseIdx + 1] = qG
-            packet[baseIdx + 2] = qB
         }
 
+        // Delta-Skip Keepalive: when quantized RGB bytes are identical (static/paused glow), refresh WLED's 2s lock only every 0.75s
+        if lastSentRGBPayload == lastQuantizedRGB && (nowMono - lastUdpSendMono) < 0.75 {
+            return
+        }
+        lastSentRGBPayload = lastQuantizedRGB
+        lastUdpSendMono = nowMono
+
+        let packet = Self.buildDRGBPacket(rgbPayload: lastQuantizedRGB, timeoutSeconds: 2)
         packet.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.baseAddress else { return }
             withUnsafePointer(to: &addr) { addrPtr in
@@ -759,22 +650,13 @@ extension WLEDDDPController {
               Self.validatedUnicastPrivateOrLoopbackIPv4(ip) != nil else {
             return
         }
-        let count = lock.withLock { self._ledCount }
+        let (count, udpPort) = lock.withLock { (self._ledCount, self._udpPort) }
         guard count > 0 else { return }
-        ensureSocket(for: ip)
+        ensureSocket(for: ip, port: udpPort)
         guard udpSocket >= 0, var addr = self.cachedSockAddr else { return }
 
-        let payloadByteCount = count * 3
-        var packet = [UInt8](repeating: 0, count: 10 + payloadByteCount)
-        packet[0] = 0x41
-        packet[1] = sequenceNumber
-        sequenceNumber = (sequenceNumber % 15) + 1
-        packet[2] = 0x01
-        packet[3] = 0x01
-        let lenBE = UInt16(payloadByteCount).bigEndian
-        packet[8] = UInt8(lenBE & 0xFF)
-        packet[9] = UInt8((lenBE >> 8) & 0xFF)
-
+        lastSentRGBPayload.removeAll(keepingCapacity: true)
+        let packet = Self.buildDRGBPacket(rgbPayload: [UInt8](repeating: 0, count: count * 3), timeoutSeconds: 1)
         packet.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.baseAddress else { return }
             withUnsafePointer(to: &addr) { addrPtr in

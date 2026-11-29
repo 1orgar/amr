@@ -279,8 +279,8 @@ extension SettingsWindow {
                     category: isEn ? "Lighting:" : "Подсветка:",
                     checkbox: enableWLEDSwitch,
                     subtitle: isEn
-                        ? "Stream real-time 60 FPS album artwork colors and audio spectrum over UDP DDP (port 4048)."
-                        : "Передача палитры обложки и аудиоспектра 60 FPS в реальном времени по протоколу UDP DDP (порт 4048)."
+                        ? "Stream real-time album artwork colors and audio spectrum over WLED Native UDP DRGB (port 21324)."
+                        : "Передача палитры обложки и аудиоспектра без задержек по нативному протоколу WLED UDP DRGB (порт 21324)."
                 )
             ],
             [

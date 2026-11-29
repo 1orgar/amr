@@ -443,4 +443,17 @@ final class WLEDDDPControllerTests: XCTestCase {
             XCTAssertTrue(wled.isActivelyStreaming)
         }
     }
+
+    func testNativeDRGBPacketFramingAndControllerPacingBudget() {
+        XCTAssertEqual(WLEDDDPController.activeFrameIntervalMs, 28, "28 ms (~35.7 FPS) stays safely within WLED 42 FPS strip budget with zero AsyncUDP packet loss")
+        let rgb: [UInt8] = [255, 40, 60, 12, 180, 240]
+        let packet = WLEDDDPController.buildDRGBPacket(rgbPayload: rgb, timeoutSeconds: 2)
+        XCTAssertEqual(packet.count, 8)
+        XCTAssertEqual(packet[0], 0x02, "Byte 0 must select WLED Native DRGB protocol (2)")
+        XCTAssertEqual(packet[1], 0x02, "Byte 1 must set 2s realtime override timeout")
+        XCTAssertEqual(Array(packet.dropFirst(2)), rgb)
+
+        let snap = WLEDDDPController.shared.getSettingsDictionary()
+        XCTAssertEqual(snap["udp_port"] as? Int, 21324)
+    }
 }

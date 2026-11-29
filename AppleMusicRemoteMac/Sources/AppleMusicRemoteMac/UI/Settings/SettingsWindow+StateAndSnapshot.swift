@@ -436,8 +436,8 @@ extension SettingsWindow {
                 wledStatusLabel.textColor = .secondaryLabelColor
             } else {
                 wledStatusLabel.stringValue = isEn
-                    ? "🟢 Active: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 zones • 60 FPS (Gamma 2.0)"
-                    : "🟢 Активен: UDP \(wled.ipAddress):4048 • \(wled.ledCount) LED • 16 зон • 60 FPS (Gamma 2.0)"
+                    ? "🟢 Active: UDP \(wled.ipAddress):\(wled.udpPort) • \(wled.ledCount) LED • 16 zones • DRGB Realtime (Gamma 2.0)"
+                    : "🟢 Активен: UDP \(wled.ipAddress):\(wled.udpPort) • \(wled.ledCount) LED • 16 зон • DRGB Realtime (Gamma 2.0)"
                 wledStatusLabel.textColor = .systemGreen
             }
         } else if wled.isEnabled && wled.ipAddress.isEmpty {
