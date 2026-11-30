@@ -1,7 +1,7 @@
 #!/usr/bin/env swift
 //
 //  configure_dmg_dsstore.swift
-//  AppleMusicRemoteMac
+//  AMRMac
 //
 //  Deterministic, headless-CI-safe `.DS_Store` (Bud1 B-tree) generator for macOS DMG installers.
 //  Writes exact Finder window geometry, dark OLED background color, Retina `.background/background.tiff`

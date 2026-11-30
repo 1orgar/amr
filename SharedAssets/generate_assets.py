@@ -22,117 +22,44 @@ os.makedirs(XC_ASSETS_DIR, exist_ok=True)
 APP_ICON_MASTER_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#111521"/>
-      <stop offset="55%" stop-color="#0a0d14"/>
-      <stop offset="100%" stop-color="#06080d"/>
+      <stop offset="0%" stop-color="#161618"/>
+      <stop offset="100%" stop-color="#000000"/>
     </linearGradient>
-    <radialGradient id="emeraldGlow" cx="30%" cy="32%" r="42%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="cyanGlow" cx="72%" cy="48%" r="44%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20"/>
-      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="violetGlow" cx="55%" cy="74%" r="40%">
-      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="dialGrad" x1="12%" y1="84%" x2="88%" y2="38%">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="30%" stop-color="#22d3ee"/>
-      <stop offset="58%" stop-color="#60a5fa"/>
-      <stop offset="82%" stop-color="#a855f7"/>
-      <stop offset="100%" stop-color="#fb7185"/>
-    </linearGradient>
-    <linearGradient id="medGrad" x1="25%" y1="0%" x2="75%" y2="100%">
-      <stop offset="0%" stop-color="#1a2133"/>
-      <stop offset="58%" stop-color="#0e121c"/>
-      <stop offset="100%" stop-color="#090c13"/>
-    </linearGradient>
-    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
-    </linearGradient>
-    <filter id="arcGlow" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="14" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="medShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.65"/>
-    </filter>
   </defs>
 
   <rect width="1024" height="1024" fill="url(#bgGrad)"/>
-  <rect width="1024" height="1024" fill="url(#emeraldGlow)"/>
-  <rect width="1024" height="1024" fill="url(#cyanGlow)"/>
-  <rect width="1024" height="1024" fill="url(#violetGlow)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
 
-  <circle cx="512" cy="512" r="422" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2.5"/>
-
-  <!-- 270-degree DAC Attenuator Track & Illuminated Spectrum Arc -->
-  <path d="M 268.8 755.2 A 344 344 0 1 1 755.2 755.2" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="20" stroke-linecap="round"/>
-  <path d="M 268.8 755.2 A 344 344 0 1 1 855.5 494.0" fill="none" stroke="url(#dialGrad)" stroke-width="20" stroke-linecap="round" filter="url(#arcGlow)"/>
-  <circle cx="855.5" cy="494.0" r="9.5" fill="#ffffff"/>
-
-  <!-- Central Brushed Obsidian Studio Medallion -->
-  <circle cx="512" cy="512" r="292" fill="url(#medGrad)" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.5" filter="url(#medShadow)"/>
-
-  <!-- Wireless Remote Broadcast Waves -->
-  <path d="M 464.0 299.5 A 128 128 0 0 1 560.0 299.5" fill="none" stroke="#38bdf8" stroke-opacity="0.90" stroke-width="8.5" stroke-linecap="round"/>
-  <path d="M 437.5 273.8 A 164 164 0 0 1 586.5 273.8" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
-
-  <!-- Signature 7-Bar Symmetric AMR Acoustic Waveform -->
-  <g fill="url(#barGrad)">
-    <rect x="322" y="482" width="32" height="96" rx="16"/>
-    <rect x="380" y="439" width="32" height="182" rx="16"/>
-    <rect x="438" y="396" width="32" height="268" rx="16"/>
-    <rect x="496" y="356" width="32" height="348" rx="16"/>
-    <rect x="554" y="396" width="32" height="268" rx="16"/>
-    <rect x="612" y="439" width="32" height="182" rx="16"/>
-    <rect x="670" y="482" width="32" height="96" rx="16"/>
+  <g fill="#ffffff">
+    <rect x="172" y="432" width="40" height="160" rx="20"/>
+    <rect x="252" y="352" width="40" height="320" rx="20"/>
+    <rect x="332" y="256" width="40" height="512" rx="20"/>
+    <rect x="412" y="400" width="40" height="224" rx="20"/>
+    <rect x="492" y="192" width="40" height="640" rx="20"/>
+    <rect x="572" y="320" width="40" height="384" rx="20"/>
+    <rect x="652" y="240" width="40" height="544" rx="20"/>
+    <rect x="732" y="384" width="40" height="256" rx="20"/>
+    <rect x="812" y="464" width="40" height="96" rx="20"/>
   </g>
-
-  <!-- Bit-Perfect Status LED -->
-  <circle cx="512" cy="856" r="8.5" fill="#34d399" filter="url(#arcGlow)"/>
 </svg>"""
 
 APP_ICON_MAC_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <filter id="macSquircleShadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000000" flood-opacity="0.52"/>
+      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000000" flood-opacity="0.55"/>
     </filter>
     <linearGradient id="macBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#111521"/>
-      <stop offset="55%" stop-color="#0a0d14"/>
-      <stop offset="100%" stop-color="#06080d"/>
+      <stop offset="0%" stop-color="#161618"/>
+      <stop offset="100%" stop-color="#000000"/>
     </linearGradient>
-    <linearGradient id="macDialGrad" x1="12%" y1="84%" x2="88%" y2="38%">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="30%" stop-color="#22d3ee"/>
-      <stop offset="58%" stop-color="#60a5fa"/>
-      <stop offset="82%" stop-color="#a855f7"/>
-      <stop offset="100%" stop-color="#fb7185"/>
-    </linearGradient>
-    <linearGradient id="macMedGrad" x1="25%" y1="0%" x2="75%" y2="100%">
-      <stop offset="0%" stop-color="#1a2133"/>
-      <stop offset="58%" stop-color="#0e121c"/>
-      <stop offset="100%" stop-color="#090c13"/>
-    </linearGradient>
-    <linearGradient id="macBarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
-    </linearGradient>
-    <filter id="macArcGlow" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="11" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
+    <radialGradient id="macGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
     <clipPath id="squircleClip">
       <rect x="100" y="100" width="824" height="824" rx="185"/>
     </clipPath>
@@ -141,26 +68,19 @@ APP_ICON_MAC_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#macBgGrad)" filter="url(#macSquircleShadow)"/>
 
   <g clip-path="url(#squircleClip)">
-    <g transform="translate(512 512) scale(0.8047) translate(-512 -512)">
-      <circle cx="512" cy="512" r="422" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2.5"/>
-      <path d="M 268.8 755.2 A 344 344 0 1 1 755.2 755.2" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="20" stroke-linecap="round"/>
-      <path d="M 268.8 755.2 A 344 344 0 1 1 855.5 494.0" fill="none" stroke="url(#macDialGrad)" stroke-width="20" stroke-linecap="round" filter="url(#macArcGlow)"/>
-      <circle cx="855.5" cy="494.0" r="9.5" fill="#ffffff"/>
-      <circle cx="512" cy="512" r="292" fill="url(#macMedGrad)" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.5"/>
-      <path d="M 464.0 299.5 A 128 128 0 0 1 560.0 299.5" fill="none" stroke="#38bdf8" stroke-opacity="0.90" stroke-width="8.5" stroke-linecap="round"/>
-      <path d="M 437.5 273.8 A 164 164 0 0 1 586.5 273.8" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
-      <g fill="url(#macBarGrad)">
-        <rect x="322" y="482" width="32" height="96" rx="16"/>
-        <rect x="380" y="439" width="32" height="182" rx="16"/>
-        <rect x="438" y="396" width="32" height="268" rx="16"/>
-        <rect x="496" y="356" width="32" height="348" rx="16"/>
-        <rect x="554" y="396" width="32" height="268" rx="16"/>
-        <rect x="612" y="439" width="32" height="182" rx="16"/>
-        <rect x="670" y="482" width="32" height="96" rx="16"/>
-      </g>
-      <circle cx="512" cy="856" r="8.5" fill="#34d399" filter="url(#macArcGlow)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#macGlow)"/>
+    <g transform="translate(512 512) scale(0.8047) translate(-512 -512)" fill="#ffffff">
+      <rect x="172" y="432" width="40" height="160" rx="20"/>
+      <rect x="252" y="352" width="40" height="320" rx="20"/>
+      <rect x="332" y="256" width="40" height="512" rx="20"/>
+      <rect x="412" y="400" width="40" height="224" rx="20"/>
+      <rect x="492" y="192" width="40" height="640" rx="20"/>
+      <rect x="572" y="320" width="40" height="384" rx="20"/>
+      <rect x="652" y="240" width="40" height="544" rx="20"/>
+      <rect x="732" y="384" width="40" height="256" rx="20"/>
+      <rect x="812" y="464" width="40" height="96" rx="20"/>
     </g>
-    <rect x="101" y="101" width="822" height="822" rx="184" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.18"/>
+    <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="#2a2a2e" stroke-width="4"/>
   </g>
 </svg>"""
 

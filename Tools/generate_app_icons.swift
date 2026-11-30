@@ -4,7 +4,7 @@
 //  AMR — Audio & Music Remote
 //
 //  Generates cross-platform App Icons (macOS Big Sur+ squircle .icns, iOS opaque App Store PNGs,
-//  Xcode Assets.xcassets, and Web PWA apple-touch-icons) using CoreGraphics vector rendering.
+//  Xcode Assets.xcassets, and Web PWA apple-touch-icons) from the minimalist B&W PWA soundwave design.
 //
 
 import AppKit
@@ -30,40 +30,9 @@ struct RGBAColor {
         let b = CGFloat(hex & 0xFF) / 255.0
         return RGBAColor(r: r, g: g, b: b, a: alpha)
     }
-
-    static func lerp(_ a: RGBAColor, _ b: RGBAColor, _ t: CGFloat) -> RGBAColor {
-        let c = max(0, min(1, t))
-        return RGBAColor(
-            r: a.r + (b.r - a.r) * c,
-            g: a.g + (b.g - a.g) * c,
-            b: a.b + (b.b - a.b) * c,
-            a: a.a + (b.a - a.a) * c
-        )
-    }
 }
 
-func dialSpectrumColor(at progress: CGFloat, alpha: CGFloat = 1.0) -> RGBAColor {
-    let stops: [(CGFloat, RGBAColor)] = [
-        (0.00, .hex(0x10B981, alpha: alpha)), // Bit-Perfect Emerald
-        (0.30, .hex(0x22D3EE, alpha: alpha)), // NOS Cyan
-        (0.58, .hex(0x60A5FA, alpha: alpha)), // Studio Cobalt
-        (0.82, .hex(0xA855F7, alpha: alpha)), // Mastering Violet
-        (1.00, .hex(0xFB7185, alpha: alpha))  // SDM Warm Rose
-    ]
-    let t = max(0, min(1, progress))
-    for i in 0..<(stops.count - 1) {
-        let (t0, c0) = stops[i]
-        let (t1, c1) = stops[i + 1]
-        if t >= t0 && t <= t1 {
-            let localT = (t - t0) / (t1 - t0)
-            return RGBAColor.lerp(c0, c1, localT)
-        }
-    }
-    return stops.last!.1
-}
-
-/// Apple continuous superellipse ("squircle") path inside `rect` with corner radius `cornerRadius`.
-func makeContinuousRoundedRectPath(in rect: CGRect, cornerRadius r: CGFloat) -> CGPath {
+func makeRoundedSquirclePath(in rect: CGRect, cornerRadius r: CGFloat) -> CGPath {
     let path = CGMutablePath()
     let rad = min(r, min(rect.width, rect.height) * 0.5)
     path.addRoundedRect(in: rect, cornerWidth: rad, cornerHeight: rad)
@@ -71,14 +40,11 @@ func makeContinuousRoundedRectPath(in rect: CGRect, cornerRadius r: CGFloat) -> 
 }
 
 enum IconStyle {
-    case fullBleedOpaque   // iOS App Store & Web Touch Icon (opaque 1024x1024, no alpha)
+    case fullBleedOpaque   // iOS App Store & Web Touch Icon (opaque sRGB, no alpha channel)
     case macOSSquircle     // macOS Big Sur+ 824x824 squircle inside 1024x1024 transparent canvas
 }
 
-/// Renders the master 1024x1024 design (or supersampled canvas) and scales down cleanly.
 func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
-    // Always render on a high-res virtual 1024x1024 coordinate space; for tiny icons (<256),
-    // render at 4x pixelSize (minimum 512) then Lanczos/High-interpolation downsample for crisp edges.
     let renderDim = max(pixelSize * (pixelSize < 256 ? 4 : 2), pixelSize)
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     let bitmapInfo: UInt32 = (style == .fullBleedOpaque)
@@ -99,7 +65,6 @@ func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
     ctx.setAllowsAntialiasing(true)
     ctx.setShouldAntialias(true)
 
-    // Flip Y so (0, 0) is top-left on a 1024x1024 logical canvas
     let scale = CGFloat(renderDim) / 1024.0
     ctx.translateBy(x: 0, y: CGFloat(renderDim))
     ctx.scaleBy(x: scale, y: -scale)
@@ -116,15 +81,14 @@ func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
         bodyRect = CGRect(x: 100, y: 100, width: 824, height: 824)
         bodyScale = 824.0 / 1024.0
 
-        // Authentic macOS squircle drop shadow
-        let squirclePath = makeContinuousRoundedRectPath(in: bodyRect, cornerRadius: 185.0)
+        let squirclePath = makeRoundedSquirclePath(in: bodyRect, cornerRadius: 185.0)
         ctx.saveGState()
         ctx.setShadow(
-            offset: CGSize(width: 0, height: -24.0 * scale), // Note: CG shadow offset is in device/unflipped Y direction on macOS
-            blur: 32.0 * scale,
-            color: RGBAColor.hex(0x000000, alpha: 0.52).cgColor(colorSpace)
+            offset: CGSize(width: 0, height: -24.0 * scale),
+            blur: 30.0 * scale,
+            color: RGBAColor.hex(0x000000, alpha: 0.55).cgColor(colorSpace)
         )
-        ctx.setFillColor(RGBAColor.hex(0x090B10).cgColor(colorSpace))
+        ctx.setFillColor(RGBAColor.hex(0x000000).cgColor(colorSpace))
         ctx.addPath(squirclePath)
         ctx.fillPath()
         ctx.restoreGState()
@@ -133,14 +97,13 @@ func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
         ctx.clip()
     }
 
-    // 1. Deep Obsidian-Titanium Background Gradient
+    // 1. Minimalist Monochrome Background (#141416 -> #000000) matching PWA icon
     do {
         let bgColors = [
-            RGBAColor.hex(0x111521).cgColor(colorSpace),
-            RGBAColor.hex(0x0A0D14).cgColor(colorSpace),
-            RGBAColor.hex(0x06080D).cgColor(colorSpace)
+            RGBAColor.hex(0x161618).cgColor(colorSpace),
+            RGBAColor.hex(0x000000).cgColor(colorSpace)
         ] as CFArray
-        let locs: [CGFloat] = [0.0, 0.55, 1.0]
+        let locs: [CGFloat] = [0.0, 1.0]
         let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: locs)!
         ctx.drawLinearGradient(
             grad,
@@ -150,284 +113,76 @@ func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
         )
     }
 
-    // Helper to map coordinates from 1024 center (512,512) scaled by bodyScale
+    // 2. Subtle Monochrome Center Glow (#ffffff @ 8% -> 0%)
     let cx: CGFloat = 512.0
     let cy: CGFloat = 512.0
     func s(_ v: CGFloat) -> CGFloat { v * bodyScale }
 
-    // 2. Subtle Ambient Studio Glows (Emerald top-left, Cyan right, Violet bottom)
-    func drawRadialGlow(center: CGPoint, radius: CGFloat, hex: UInt32, alpha: CGFloat) {
-        let colors = [
-            RGBAColor.hex(hex, alpha: alpha).cgColor(colorSpace),
-            RGBAColor.hex(hex, alpha: 0.0).cgColor(colorSpace)
+    do {
+        let glowColors = [
+            RGBAColor.hex(0xFFFFFF, alpha: 0.08).cgColor(colorSpace),
+            RGBAColor.hex(0xFFFFFF, alpha: 0.0).cgColor(colorSpace)
         ] as CFArray
-        let locs: [CGFloat] = [0.0, 1.0]
-        let grad = CGGradient(colorsSpace: colorSpace, colors: colors, locations: locs)!
+        let grad = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: [0.0, 1.0])!
         ctx.drawRadialGradient(
             grad,
-            startCenter: center,
+            startCenter: CGPoint(x: cx, y: cy),
             startRadius: 0,
-            endCenter: center,
-            endRadius: radius,
+            endCenter: CGPoint(x: cx, y: cy),
+            endRadius: s(480),
             options: []
         )
     }
-    drawRadialGlow(center: CGPoint(x: cx - s(200), y: cy - s(190)), radius: s(390), hex: 0x10B981, alpha: 0.16)
-    drawRadialGlow(center: CGPoint(x: cx + s(210), y: cy - s(20)),  radius: s(410), hex: 0x38BDF8, alpha: 0.18)
-    drawRadialGlow(center: CGPoint(x: cx + s(40),  y: cy + s(220)), radius: s(380), hex: 0xA855F7, alpha: 0.15)
 
-    // 3. Recessed Machined Outer Chassis Ring
-    let outerChassisR = s(422)
-    ctx.saveGState()
-    ctx.setStrokeColor(RGBAColor.hex(0xFFFFFF, alpha: 0.055).cgColor(colorSpace))
-    ctx.setLineWidth(s(2.5))
-    ctx.strokeEllipse(in: CGRect(x: cx - outerChassisR, y: cy - outerChassisR, width: outerChassisR * 2, height: outerChassisR * 2))
-    ctx.restoreGState()
-
-    // 4. Precision dB Scale Ticks around the 270° DAC Attenuator (135° -> 405°)
-    let tickCount = 21
-    let startDeg: CGFloat = 135.0
-    let sweepDeg: CGFloat = 270.0
-    let activeSweepDeg: CGFloat = 222.0 // Sweeps up to ~357° (+0.0 dBFS Studio Reference)
-
-    if pixelSize >= 32 {
-        for i in 0..<tickCount {
-            let frac = CGFloat(i) / CGFloat(tickCount - 1)
-            let deg = startDeg + sweepDeg * frac
-            let rad = deg * .pi / 180.0
-            let isMajor = (i % 5 == 0)
-            let rInner = s(isMajor ? 382 : 387)
-            let rOuter = s(isMajor ? 406 : 400)
-
-            let p0 = CGPoint(x: cx + cos(rad) * rInner, y: cy + sin(rad) * rInner)
-            let p1 = CGPoint(x: cx + cos(rad) * rOuter, y: cy + sin(rad) * rOuter)
-
-            ctx.saveGState()
-            let isLit = (deg <= startDeg + activeSweepDeg + 1.0)
-            if isLit {
-                let c = dialSpectrumColor(at: min(1.0, (deg - startDeg) / activeSweepDeg), alpha: isMajor ? 0.90 : 0.48)
-                ctx.setStrokeColor(c.cgColor(colorSpace))
-            } else {
-                ctx.setStrokeColor(RGBAColor.hex(0xFFFFFF, alpha: isMajor ? 0.28 : 0.13).cgColor(colorSpace))
-            }
-            ctx.setLineWidth(s(isMajor ? 5.5 : 3.5))
-            ctx.setLineCap(.round)
-            ctx.move(to: p0)
-            ctx.addLine(to: p1)
-            ctx.strokePath()
-            ctx.restoreGState()
-        }
-    }
-
-    // 5. 270° DAC Attenuator Track & Illuminated Multi-Stop Spectrum Arc
-    let arcRadius = s(344)
-    let arcWidth = s(pixelSize <= 32 ? 26.0 : 20.0)
-    let startRad = startDeg * .pi / 180.0
-    let endTrackRad = (startDeg + sweepDeg) * .pi / 180.0
-
-    // Inactive dark groove
-    ctx.saveGState()
-    ctx.setStrokeColor(RGBAColor.hex(0xFFFFFF, alpha: 0.09).cgColor(colorSpace))
-    ctx.setLineWidth(arcWidth)
-    ctx.setLineCap(.round)
-    ctx.addArc(center: CGPoint(x: cx, y: cy), radius: arcRadius, startAngle: startRad, endAngle: endTrackRad, clockwise: false)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // Soft outer glow under active arc (rendered in transparency layer so overlapping segments never accumulate alpha)
-    let segments = 240
-    ctx.saveGState()
-    ctx.setAlpha(0.26)
-    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-    for i in 0..<segments {
-        let t0 = CGFloat(i) / CGFloat(segments)
-        let t1 = CGFloat(i + 1) / CGFloat(segments)
-        let a0 = (startDeg + activeSweepDeg * t0) * .pi / 180.0
-        let a1 = (startDeg + activeSweepDeg * min(1.0, t1 + 0.004)) * .pi / 180.0
-        let glowColor = dialSpectrumColor(at: (t0 + t1) * 0.5, alpha: 1.0)
-        ctx.setStrokeColor(glowColor.cgColor(colorSpace))
-        ctx.setLineWidth(arcWidth * 2.15)
-        ctx.setLineCap(i == 0 || i == segments - 1 ? .round : .butt)
-        ctx.addArc(center: CGPoint(x: cx, y: cy), radius: arcRadius, startAngle: a0, endAngle: a1, clockwise: false)
-        ctx.strokePath()
-    }
-    ctx.endTransparencyLayer()
-    ctx.restoreGState()
-
-    // Crisp active spectrum arc
-    ctx.saveGState()
-    for i in 0..<segments {
-        let t0 = CGFloat(i) / CGFloat(segments)
-        let t1 = CGFloat(i + 1) / CGFloat(segments)
-        let a0 = (startDeg + activeSweepDeg * t0) * .pi / 180.0
-        let a1 = (startDeg + activeSweepDeg * min(1.0, t1 + 0.004)) * .pi / 180.0
-        let segColor = dialSpectrumColor(at: (t0 + t1) * 0.5, alpha: 1.0)
-        ctx.setStrokeColor(segColor.cgColor(colorSpace))
-        ctx.setLineWidth(arcWidth)
-        ctx.setLineCap(i == 0 || i == segments - 1 ? .round : .butt)
-        ctx.addArc(center: CGPoint(x: cx, y: cy), radius: arcRadius, startAngle: a0, endAngle: a1, clockwise: false)
-        ctx.strokePath()
-    }
-    ctx.restoreGState()
-
-    // Glowing tip indicator jewel at active end of dial
-    let tipRad = (startDeg + activeSweepDeg) * .pi / 180.0
-    let tipPt = CGPoint(x: cx + cos(tipRad) * arcRadius, y: cy + sin(tipRad) * arcRadius)
-    drawRadialGlow(center: tipPt, radius: s(38), hex: 0xFB7185, alpha: 0.55)
-    ctx.saveGState()
-    ctx.setFillColor(RGBAColor.hex(0xFFFFFF, alpha: 0.98).cgColor(colorSpace))
-    let tipR = s(pixelSize <= 32 ? 12.0 : 9.5)
-    ctx.fillEllipse(in: CGRect(x: tipPt.x - tipR, y: tipPt.y - tipR, width: tipR * 2, height: tipR * 2))
-    ctx.restoreGState()
-
-    // 6. Central Brushed Obsidian Studio Medallion
-    let medR = s(292)
-    let medRect = CGRect(x: cx - medR, y: cy - medR, width: medR * 2, height: medR * 2)
-    ctx.saveGState()
-    ctx.setShadow(
-        offset: CGSize(width: 0, height: -14.0 * scale),
-        blur: 24.0 * scale,
-        color: RGBAColor.hex(0x000000, alpha: 0.65).cgColor(colorSpace)
-    )
-    ctx.setFillColor(RGBAColor.hex(0x0D111A).cgColor(colorSpace))
-    ctx.fillEllipse(in: medRect)
-    ctx.restoreGState()
-
-    ctx.saveGState()
-    ctx.addEllipse(in: medRect)
-    ctx.clip()
-    do {
-        let medColors = [
-            RGBAColor.hex(0x1A2133).cgColor(colorSpace),
-            RGBAColor.hex(0x0E121C).cgColor(colorSpace),
-            RGBAColor.hex(0x090C13).cgColor(colorSpace)
-        ] as CFArray
-        let locs: [CGFloat] = [0.0, 0.58, 1.0]
-        let grad = CGGradient(colorsSpace: colorSpace, colors: medColors, locations: locs)!
-        ctx.drawLinearGradient(
-            grad,
-            start: CGPoint(x: cx - medR * 0.6, y: cy - medR),
-            end: CGPoint(x: cx + medR * 0.6, y: cy + medR),
-            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-        )
-    }
-    // Top specular glass sheen on medallion
-    ctx.setFillColor(RGBAColor.hex(0xFFFFFF, alpha: 0.035).cgColor(colorSpace))
-    ctx.fillEllipse(in: CGRect(x: cx - medR * 0.92, y: cy - medR * 1.15, width: medR * 1.84, height: medR * 1.15))
-    ctx.restoreGState()
-
-    // Medallion machined titanium bezel
-    ctx.saveGState()
-    ctx.setStrokeColor(RGBAColor.hex(0xFFFFFF, alpha: 0.15).cgColor(colorSpace))
-    ctx.setLineWidth(s(2.5))
-    ctx.strokeEllipse(in: medRect)
-    ctx.restoreGState()
-
-    // 7. Wireless Remote Broadcast Waves inside upper medallion (12 o'clock)
-    if pixelSize >= 29 {
-        let waveCenter = CGPoint(x: cx, y: cy - s(92))
-        let waveSpecs: [(r: CGFloat, spanDeg: CGFloat, width: CGFloat, alpha: CGFloat)] = [
-            (s(128), 44.0, s(8.5), 0.90),
-            (s(164), 54.0, s(7.0), 0.55)
-        ]
-        for spec in waveSpecs {
-            let a0 = (270.0 - spec.spanDeg * 0.5) * .pi / 180.0
-            let a1 = (270.0 + spec.spanDeg * 0.5) * .pi / 180.0
-            ctx.saveGState()
-            ctx.setStrokeColor(RGBAColor.hex(0x38BDF8, alpha: spec.alpha).cgColor(colorSpace))
-            ctx.setLineWidth(spec.width)
-            ctx.setLineCap(.round)
-            ctx.addArc(center: waveCenter, radius: spec.r, startAngle: a0, endAngle: a1, clockwise: false)
-            ctx.strokePath()
-            ctx.restoreGState()
-        }
-    }
-
-    // 8. Signature 7-Bar Symmetric AMR Acoustic Waveform (Zero musical notes!)
-    let waveCenterY = cy + s(18)
-    let barSpecs: [(dx: CGFloat, height: CGFloat)]
+    // 3. Minimalist Pure-White Soundwave Bars (exact PWA 9-bar rhythm centered on 1024x1024)
     let barWidth: CGFloat
+    let barSpecs: [(dx: CGFloat, height: CGFloat)]
 
     if pixelSize <= 20 {
-        // Ultra-crisp 5-bar variant for 16x16 & 20x20 so every bar snaps cleanly without merging
-        barWidth = s(44)
+        // Clean 5-bar downsample for tiny 16x16 / 20x20 icons so bars remain razor-sharp
+        barWidth = s(52)
         barSpecs = [
-            (-s(156), s(130)),
-            (-s(78),  s(236)),
-            (0,       s(336)),
-            (s(78),   s(236)),
-            (s(156),  s(130))
+            (-s(216), s(240)),
+            (-s(108), s(440)),
+            (0,       s(610)),
+            (s(108),  s(480)),
+            (s(216),  s(200))
         ]
     } else {
-        // Signature 7-bar studio waveform matching amr-social-preview.png
-        barWidth = s(32)
+        // Exact 9-bar PWA soundwave proportions (scaled 2x from 512 -> 1024 and dead-centered on X=512, Y=512)
+        barWidth = s(40)
         barSpecs = [
-            (-s(174), s(96)),
-            (-s(116), s(182)),
-            (-s(58),  s(268)),
-            (0,       s(348)),
-            (s(58),   s(268)),
-            (s(116),  s(182)),
-            (s(174),  s(96))
+            (-s(320), s(160)),
+            (-s(240), s(320)),
+            (-s(160), s(512)),
+            (-s(80),  s(224)),
+            (0,       s(640)),
+            (s(80),   s(384)),
+            (s(160),  s(544)),
+            (s(240),  s(256)),
+            (s(320),  s(96))
         ]
     }
 
-    for (idx, bar) in barSpecs.enumerated() {
-        let bx = cx + bar.dx - barWidth * 0.5
-        let by = waveCenterY - bar.height * 0.5
-        let bRect = CGRect(x: bx, y: by, width: barWidth, height: bar.height)
-        let bPath = CGPath(roundedRect: bRect, cornerWidth: barWidth * 0.5, cornerHeight: barWidth * 0.5, transform: nil)
-
-        // Drop shadow behind each bar
-        ctx.saveGState()
-        ctx.setShadow(
-            offset: CGSize(width: 0, height: -8.0 * scale),
-            blur: 16.0 * scale,
-            color: RGBAColor.hex(0x000000, alpha: 0.60).cgColor(colorSpace)
-        )
-        ctx.setFillColor(RGBAColor.hex(0xFFFFFF).cgColor(colorSpace))
-        ctx.addPath(bPath)
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        // Brushed Platinum-White vertical gradient on bar
-        ctx.saveGState()
-        ctx.addPath(bPath)
-        ctx.clip()
-        let isCenterBar = (bar.dx == 0)
-        let topCol = isCenterBar ? RGBAColor.hex(0xFFFFFF) : RGBAColor.hex(0xF8FAFC)
-        let botCol = isCenterBar ? RGBAColor.hex(0xE2E8F0) : RGBAColor.hex(0xCBD5E1)
-        let barGrad = CGGradient(
-            colorsSpace: colorSpace,
-            colors: [topCol.cgColor(colorSpace), botCol.cgColor(colorSpace)] as CFArray,
-            locations: [0.0, 1.0]
-        )!
-        ctx.drawLinearGradient(
-            barGrad,
-            start: CGPoint(x: bx, y: by),
-            end: CGPoint(x: bx, y: by + bar.height),
-            options: []
-        )
-        _ = idx
-        ctx.restoreGState()
-    }
-
-    // 9. Bottom 6-o'clock Bit-Perfect Emerald Status LED
-    let ledCenter = CGPoint(x: cx, y: cy + s(344))
-    drawRadialGlow(center: ledCenter, radius: s(34), hex: 0x10B981, alpha: 0.55)
     ctx.saveGState()
-    let ledR = s(pixelSize <= 32 ? 11.0 : 8.5)
-    ctx.setFillColor(RGBAColor.hex(0x34D399).cgColor(colorSpace))
-    ctx.fillEllipse(in: CGRect(x: ledCenter.x - ledR, y: ledCenter.y - ledR, width: ledR * 2, height: ledR * 2))
+    ctx.setFillColor(RGBAColor.hex(0xFFFFFF).cgColor(colorSpace))
+    for bar in barSpecs {
+        let bx = cx + bar.dx - barWidth * 0.5
+        let by = cy - bar.height * 0.5
+        let rect = CGRect(x: bx, y: by, width: barWidth, height: bar.height)
+        let path = CGPath(roundedRect: rect, cornerWidth: barWidth * 0.5, cornerHeight: barWidth * 0.5, transform: nil)
+        ctx.addPath(path)
+        ctx.fillPath()
+    }
     ctx.restoreGState()
 
-    // 10. Outer specular rim on macOS squircle
+    // 4. Subtle #262628 border on macOS squircle
     if style == .macOSSquircle {
-        let rimRect = bodyRect.insetBy(dx: 1.0, dy: 1.0)
-        let rimPath = makeContinuousRoundedRectPath(in: rimRect, cornerRadius: 184.0)
+        let rimRect = bodyRect.insetBy(dx: 2.0, dy: 2.0)
+        let rimPath = makeRoundedSquirclePath(in: rimRect, cornerRadius: 183.0)
         ctx.saveGState()
-        ctx.setStrokeColor(RGBAColor.hex(0xFFFFFF, alpha: 0.18).cgColor(colorSpace))
-        ctx.setLineWidth(2.0)
+        ctx.setStrokeColor(RGBAColor.hex(0x2A2A2E, alpha: 0.95).cgColor(colorSpace))
+        ctx.setLineWidth(4.0)
         ctx.addPath(rimPath)
         ctx.strokePath()
         ctx.restoreGState()
@@ -438,7 +193,6 @@ func renderIconBitmap(pixelSize: Int, style: IconStyle) -> CGImage {
         return hiResImage
     }
 
-    // High-quality downsample to exact target pixelSize
     let outCtx = CGContext(
         data: nil,
         width: pixelSize,
@@ -478,11 +232,10 @@ let iosDir = "\(iconsDir)/iOS"
 let macDir = "\(iconsDir)/macOS"
 let iconsetDir = "\(macDir)/AppIcon.iconset"
 let xcAppIconDir = "\(sharedDir)/Assets.xcassets/AppIcon.appiconset"
-let webDir = "\(rootDir)/AppleMusicRemoteMac/Web"
+let webDir = "\(rootDir)/AMRMac/Web"
 
-print("🎨 Generating AMR Studio App Icons in \(rootDir)...")
+print("🎨 Generating minimalist B&W AMR App Icons in \(rootDir)...")
 
-// 1. Master 1024x1024 full-bleed & iOS App Store icons (opaque sRGB — zero alpha channel!)
 let iosSpecs: [(String, Int)] = [
     ("icon_1024pt@1x.png", 1024),
     ("icon_20pt@1x.png", 20),
@@ -517,7 +270,6 @@ for (filename, px) in iosSpecs {
     try savePNG(img, to: "\(xcAppIconDir)/\(filename)")
 }
 
-// 2. macOS Big Sur+ squircle icons (transparent outer margin + drop shadow) & AppIcon.icns
 let macSpecs: [(String, Int)] = [
     ("icon_16x16.png", 16),
     ("icon_16x16@2x.png", 32),
@@ -556,10 +308,9 @@ guard icnsProc.terminationStatus == 0 else {
     fatalError("iconutil failed with status \(icnsProc.terminationStatus)")
 }
 
-// 3. Web PWA Touch Icons (512, 192, 180)
 try savePNG(cachedOpaque(512), to: "\(webDir)/apple-touch-icon.png")
 try savePNG(cachedOpaque(512), to: "\(webDir)/apple-touch-icon-512.png")
 try savePNG(cachedOpaque(192), to: "\(webDir)/apple-touch-icon-192.png")
 try savePNG(cachedOpaque(180), to: "\(webDir)/apple-touch-icon-180.png")
 
-print("✅ Generated iOS, macOS (AppIcon.icns), Xcode Asset Catalog, and Web PWA icons successfully.")
+print("✅ Generated minimalist B&W iOS, macOS (AppIcon.icns), Xcode Asset Catalog, and Web PWA icons.")

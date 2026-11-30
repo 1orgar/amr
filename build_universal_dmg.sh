@@ -6,7 +6,7 @@ set -euo pipefail
 # ==============================================================================
 
 ROOT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-MAC_DIR="$ROOT_DIR/AppleMusicRemoteMac"
+MAC_DIR="$ROOT_DIR/AMRMac"
 BUILD_DIR="$MAC_DIR/build"
 APP_NAME="Audio & Music Remote"
 BIN_STEM="amr-universal"
@@ -45,8 +45,8 @@ export DEVELOPER_DIR
 SDK_PATH="$(xcrun --show-sdk-path)"
 
 echo "🔄 Assembling Web/* assets..."
-if [ -f "$ROOT_DIR/AppleMusicRemoteMac/Tools/sync_web_ui.py" ]; then
-    python3 "$ROOT_DIR/AppleMusicRemoteMac/Tools/sync_web_ui.py"
+if [ -f "$MAC_DIR/Tools/sync_web_ui.py" ]; then
+    python3 "$MAC_DIR/Tools/sync_web_ui.py"
 elif [ -f "$ROOT_DIR/Tools/sync_web_ui.py" ]; then
     python3 "$ROOT_DIR/Tools/sync_web_ui.py"
 fi
@@ -54,7 +54,7 @@ fi
 SWIFT_SOURCES=()
 while IFS= read -r -d '' file; do
     SWIFT_SOURCES+=("$file")
-done < <(find "$MAC_DIR/Sources/AppleMusicRemoteMac" -name "*.swift" -print0)
+done < <(find "$MAC_DIR/Sources/AMRMac" -name "*.swift" -print0)
 
 
 FRAMEWORKS=(
@@ -146,7 +146,7 @@ elif [ -f "$ROOT_DIR/SharedAssets/Assets.xcassets/AppIcon.appiconset/mac_icon_25
     cp "$ROOT_DIR/SharedAssets/Assets.xcassets/AppIcon.appiconset/mac_icon_256x256.png" "$RESOURCES_DIR/icon.png"
 fi
 rm -f "$RESOURCES_DIR"/AuthKey_*.p8
-rm -f "$HOME/Library/Application Support/AppleMusicRemoteMac/AuthKey_MJHWRCSZHH.p8"
+rm -f "$HOME/Library/Application Support/AMR/AuthKey_MJHWRCSZHH.p8" "$HOME/Library/Application Support/AppleMusicRemoteMac/AuthKey_MJHWRCSZHH.p8"
 if [ -f "$ROOT_DIR/AuthKey_MJHWRCSZHH.p8" ]; then
     echo "🎟️ Minting pre-signed public MusicKit Developer JWT into Resources/musickit_dev_token.jwt..."
     xcrun swift -module-cache-path "$MODULE_CACHE" - "$ROOT_DIR/AuthKey_MJHWRCSZHH.p8" "$RESOURCES_DIR/musickit_dev_token.jwt" << 'SWIFTEOF'

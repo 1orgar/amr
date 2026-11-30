@@ -16,18 +16,18 @@ Thank you for your interest in contributing to **AMR — Audio & Music Remote**!
 
 ```bash
 # Run the full unit & DSP verification suite (410+ tests)
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path AppleMusicRemoteMac --parallel
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path AMRMac --parallel
 
-# If you modified Web PWA sources under AppleMusicRemoteMac/Web/src/{html,css,js}/:
-python3 AppleMusicRemoteMac/Tools/sync_web_ui.py
+# If you modified Web PWA sources under AMRMac/Web/src/{html,css,js}/:
+python3 AMRMac/Tools/sync_web_ui.py
 
 # Verify Universal 2 compilation (arm64 + x86_64)
-xcrun swift build --package-path AppleMusicRemoteMac --triple arm64-apple-macosx14.0
-xcrun swift build --package-path AppleMusicRemoteMac --triple x86_64-apple-macosx14.0
+xcrun swift build --package-path AMRMac --triple arm64-apple-macosx14.0
+xcrun swift build --package-path AMRMac --triple x86_64-apple-macosx14.0
 ```
 
 ## Submitting Pull Requests
 
 1. Open an issue or discussion first for major architectural or DSP changes.
-2. Add or update unit tests under `AppleMusicRemoteMac/Tests/AppleMusicRemoteMacTests/` for any new DSP, networking, or queue behavior.
+2. Add or update unit tests under `AMRMac/Tests/AMRMacTests/` for any new DSP, networking, or queue behavior.
 3. Ensure both `EN` and `RU` UI strings remain localized and synchronized.

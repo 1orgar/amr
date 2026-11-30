@@ -43,11 +43,11 @@ jobs:
 
       - name: Run Swift Unit Tests (Parallel)
         run: |
-          xcrun swift test --package-path AppleMusicRemoteMac --parallel
+          xcrun swift test --package-path AMRMac --parallel
 
       - name: Verify Universal Binary Compilation
         run: |
           echo "Verifying arm64 build..."
-          xcrun swift build --package-path AppleMusicRemoteMac --triple arm64-apple-macosx14.0
+          xcrun swift build --package-path AMRMac --triple arm64-apple-macosx14.0
           echo "Verifying x86_64 build..."
-          xcrun swift build --package-path AppleMusicRemoteMac --triple x86_64-apple-macosx14.0
+          xcrun swift build --package-path AMRMac --triple x86_64-apple-macosx14.0

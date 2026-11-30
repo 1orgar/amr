@@ -11,7 +11,10 @@ set -euo pipefail
 
 ROOT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 CER_FILE="$ROOT_DIR/developerID_application.cer"
-KEY_FILE="$HOME/Library/Application Support/AppleMusicRemoteMac/signing/developer_id_rsa.key"
+KEY_FILE="$HOME/Library/Application Support/AMR/signing/developer_id_rsa.key"
+if [ ! -f "$KEY_FILE" ]; then
+    KEY_FILE="$HOME/Library/Application Support/AppleMusicRemoteMac/signing/developer_id_rsa.key"
+fi
 DEFAULT_APPLE_ID="${APPLE_NOTARIZE_APPLE_ID:-}"
 DEFAULT_TEAM_ID="${APPLE_NOTARIZE_TEAM_ID:-886CSW93R8}"
 SIGN_IDENTITY="${APPLE_SIGN_IDENTITY:-Developer ID Application}"

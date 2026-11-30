@@ -1,7 +1,7 @@
 #!/usr/bin/env swift
 //
 //  generate_dmg_background.swift
-//  AppleMusicRemoteMac
+//  AMRMac
 //
 //  Generates crisp @1x (72 DPI) and @2x Retina (144 DPI) DMG installer background PNGs
 //  styled in the AMR 3.0 "Wagner" OLED & Studio Signal Path aesthetic.

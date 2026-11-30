@@ -27,10 +27,11 @@ DEV_ID_CERT="$(security find-identity -v -p codesigning 2>/dev/null | grep "Deve
 
 # Auto-import downloaded developerID_application.cer from ~/Downloads or project root if present
 if [ -z "$DEV_ID_CERT" ]; then
-    SIGN_KEY_FILE="$HOME/Library/Application Support/AppleMusicRemoteMac/signing/developer_id_rsa.key"
-    if [ -f "$SIGN_KEY_FILE" ]; then
-        security import "$SIGN_KEY_FILE" -k "$HOME/Library/Keychains/login.keychain-db" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productsign >/dev/null 2>&1 || true
-    fi
+    for SIGN_KEY_FILE in "$HOME/Library/Application Support/AMR/signing/developer_id_rsa.key" "$HOME/Library/Application Support/AppleMusicRemoteMac/signing/developer_id_rsa.key"; do
+        if [ -f "$SIGN_KEY_FILE" ]; then
+            security import "$SIGN_KEY_FILE" -k "$HOME/Library/Keychains/login.keychain-db" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productsign >/dev/null 2>&1 || true
+        fi
+    done
     for candidate_cer in "$ROOT_DIR"/developerID_application*.cer "$HOME/Downloads"/developerID_application*.cer "$ROOT_DIR"/*.cer; do
         if [ -f "$candidate_cer" ]; then
             echo "📥 Импортирую скачанный сертификат $(basename "$candidate_cer") в Связку ключей..."
@@ -127,8 +128,8 @@ if [ "$SKIP_BUILD" = "1" ] && [ -f "$ROOT_DIR/AMR-Universal.dmg" ]; then
     echo "📎 Приклеиваю тикет нотаризации Apple (stapler)..."
     xcrun stapler staple "$DMG_OUTPUT"
     xcrun stapler validate "$DMG_OUTPUT"
-    if [ -d "$ROOT_DIR/AppleMusicRemoteMac/build/Audio & Music Remote.app" ]; then
-        xcrun stapler staple "$ROOT_DIR/AppleMusicRemoteMac/build/Audio & Music Remote.app" >/dev/null 2>&1 || true
+    if [ -d "$ROOT_DIR/AMRMac/build/Audio & Music Remote.app" ]; then
+        xcrun stapler staple "$ROOT_DIR/AMRMac/build/Audio & Music Remote.app" >/dev/null 2>&1 || true
     fi
     echo "🛡️ Проверяю Gatekeeper (spctl)..."
     spctl -a -t open --context context:primary-signature -v "$DMG_OUTPUT" || true

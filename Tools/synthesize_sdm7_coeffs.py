@@ -872,7 +872,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("AppleMusicRemoteMac/Sources/AppleMusicRemoteMac/DSP/ModulatorSDM7/SDM7Coefficients.swift"),
+        default=Path("AMRMac/Sources/AMRMac/DSP/ModulatorSDM7/SDM7Coefficients.swift"),
         help="Path to generated Swift file",
     )
     args = parser.parse_args()

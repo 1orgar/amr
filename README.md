@@ -160,19 +160,19 @@ git clone https://github.com/1orgar/amr.git
 cd amr
 
 # Run all 410+ Swift unit & DSP verification tests
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path AppleMusicRemoteMac --parallel
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path AMRMac --parallel
 ```
 
 ### Build Application Bundle or Universal 2 DMG
 ```bash
-# Build native .app for current architecture -> AppleMusicRemoteMac/build/Audio & Music Remote.app
-./AppleMusicRemoteMac/build_app.sh
+# Build native .app for current architecture -> AMRMac/build/Audio & Music Remote.app
+./AMRMac/build_app.sh
 
 # Build Universal 2 (arm64 + x86_64) disk image -> AMR-Universal.dmg
 ./build_universal_dmg.sh
 ```
 
-> If modifying modular Web PWA sources under `AppleMusicRemoteMac/Web/src/{html,css,js}/`, run `python3 AppleMusicRemoteMac/Tools/sync_web_ui.py` to assemble hashed assets and synchronize embedded Swift fallbacks.
+> If modifying modular Web PWA sources under `AMRMac/Web/src/{html,css,js}/`, run `python3 AMRMac/Tools/sync_web_ui.py` to assemble hashed assets and synchronize embedded Swift fallbacks.
 
 ---
 

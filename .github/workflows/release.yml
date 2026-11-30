@@ -38,7 +38,7 @@ jobs:
 
       - name: Run Swift Unit Tests (Parallel)
         run: |
-          xcrun swift test --package-path AppleMusicRemoteMac --parallel
+          xcrun swift test --package-path AMRMac --parallel
 
   build-and-release:
     name: Build Universal DMG & Publish Release
