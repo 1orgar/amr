@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png" alt="AMR — Audio & Music Remote 3.0 — Wagner" width="100%">
+  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png?v=3" alt="AMR — Audio & Music Remote 3.0 — Wagner" width="100%">
 </div>
 
 # AMR — Audio & Music Remote 3.0.0 — "Wagner"
