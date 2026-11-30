@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Apple Music Remote (AMR) - Ultra-Clean Monochrome Production Design
+   AMR — Audio & Music Remote - Ultra-Clean Monochrome Production Design
    Color Palette:
      - Pure OLED Black: #000000
      - Deep Surfaces: #0e0e0e, #161616, #1c1c1e, #1f1f21
@@ -371,6 +371,7 @@ html.ios-standalone .app-layout {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: nowrap;
     gap: 12px;
     padding: calc(var(--safe-top) + 20px) 32px 16px 32px;
     background: var(--surface-base);
@@ -378,12 +379,20 @@ html.ios-standalone .app-layout {
     z-index: 5;
   }
 
+  @media (max-width: 1180px) {
+    .desktop-nav-header {
+      padding: calc(var(--safe-top) + 16px) 18px 14px 18px;
+      gap: 10px;
+    }
+  }
+
   .desktop-nav-tabs {
     display: flex;
     align-items: center;
+    flex: 1 1 auto;
     gap: 6px;
     min-width: 0;
-    overflow-x: auto;
+    overflow-x: hidden;
     scrollbar-width: none;
   }
 
@@ -405,6 +414,7 @@ html.ios-standalone .app-layout {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     border-radius: 20px;
     font-size: 13.5px;
     font-weight: 500;
@@ -413,6 +423,39 @@ html.ios-standalone .app-layout {
     white-space: nowrap;
     flex-shrink: 0;
     transition: all var(--transition-fast);
+  }
+
+  .nav-tab-btn .nav-tab-icon {
+    display: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .desktop-nav-header.compact-nav-actions .desktop-nav-tabs {
+    gap: 4px;
+  }
+
+  .desktop-nav-header.compact-nav-actions .nav-tab-btn {
+    padding: 7px 11px;
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn {
+    width: 42px;
+    min-width: 42px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn .nav-tab-label {
+    display: none !important;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn .nav-tab-icon {
+    display: block;
   }
 
   .nav-tab-btn:hover {

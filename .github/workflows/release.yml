@@ -134,6 +134,8 @@ jobs:
         run: |
           chmod +x ./build_universal_dmg.sh
           ./build_universal_dmg.sh
+          cp -p AppleMusicRemoteMac-Universal.dmg AMR-Universal.dmg
+          shasum -a 256 AMR-Universal.dmg > AMR-Universal.dmg.sha256
           shasum -a 256 AppleMusicRemoteMac-Universal.dmg > AppleMusicRemoteMac-Universal.dmg.sha256
 
       - name: Cleanup Temporary Signing Keychain & API Key
@@ -170,6 +172,8 @@ jobs:
           name: ${{ steps.release_meta.outputs.release_name }}
           body_path: ${{ steps.release_meta.outputs.body_path }}
           files: |
+            AMR-Universal.dmg
+            AMR-Universal.dmg.sha256
             AppleMusicRemoteMac-Universal.dmg
             AppleMusicRemoteMac-Universal.dmg.sha256
           draft: false

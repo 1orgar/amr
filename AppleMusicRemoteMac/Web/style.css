@@ -2,7 +2,7 @@
 
 /* === MODULE: 01-tokens-reset-and-layout.css === */
 /* ==========================================================================
-   Apple Music Remote (AMR) - Ultra-Clean Monochrome Production Design
+   AMR — Audio & Music Remote - Ultra-Clean Monochrome Production Design
    Color Palette:
      - Pure OLED Black: #000000
      - Deep Surfaces: #0e0e0e, #161616, #1c1c1e, #1f1f21
@@ -374,6 +374,7 @@ html.ios-standalone .app-layout {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: nowrap;
     gap: 12px;
     padding: calc(var(--safe-top) + 20px) 32px 16px 32px;
     background: var(--surface-base);
@@ -381,12 +382,20 @@ html.ios-standalone .app-layout {
     z-index: 5;
   }
 
+  @media (max-width: 1180px) {
+    .desktop-nav-header {
+      padding: calc(var(--safe-top) + 16px) 18px 14px 18px;
+      gap: 10px;
+    }
+  }
+
   .desktop-nav-tabs {
     display: flex;
     align-items: center;
+    flex: 1 1 auto;
     gap: 6px;
     min-width: 0;
-    overflow-x: auto;
+    overflow-x: hidden;
     scrollbar-width: none;
   }
 
@@ -408,6 +417,7 @@ html.ios-standalone .app-layout {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     border-radius: 20px;
     font-size: 13.5px;
     font-weight: 500;
@@ -416,6 +426,39 @@ html.ios-standalone .app-layout {
     white-space: nowrap;
     flex-shrink: 0;
     transition: all var(--transition-fast);
+  }
+
+  .nav-tab-btn .nav-tab-icon {
+    display: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .desktop-nav-header.compact-nav-actions .desktop-nav-tabs {
+    gap: 4px;
+  }
+
+  .desktop-nav-header.compact-nav-actions .nav-tab-btn {
+    padding: 7px 11px;
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn {
+    width: 42px;
+    min-width: 42px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn .nav-tab-label {
+    display: none !important;
+  }
+
+  .desktop-nav-header.icon-only-nav-tabs .nav-tab-btn .nav-tab-icon {
+    display: block;
   }
 
   .nav-tab-btn:hover {
@@ -4155,6 +4198,307 @@ body.ui-blocked #busy-overlay {
   line-height: 1.35;
 }
 
+/* Prominent Original Track Resolution & Bitrate Pills (especially when NOS / DSD is active) */
+.signal-source-origin-specs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px 0;
+}
+
+.signal-source-origin-specs:empty {
+  display: none;
+}
+
+.signal-origin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+  white-space: nowrap;
+}
+
+.signal-origin-pill.lossless {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.13);
+  border-color: rgba(52, 211, 153, 0.34);
+}
+
+.signal-origin-pill.lossy {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.36);
+}
+
+.signal-origin-pill.res {
+  color: #ffffff;
+  background: rgba(56, 189, 248, 0.13);
+  border-color: rgba(56, 189, 248, 0.32);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.signal-origin-pill.bitrate {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.signal-origin-pill.dsp-arrow {
+  color: #c084fc;
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.34);
+}
+
+#signal-node-source.dsp-origin-highlight {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.09) 0%, rgba(20, 20, 24, 0.98) 100%);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+#signal-node-source.dsp-origin-highlight .signal-origin-pill {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+#signal-node-source.dsp-origin-highlight .signal-node-meta {
+  color: #c8cbd4;
+  font-size: 12.5px;
+}
+
+/* StandBy / TV Mode Largecouch-Readable Signal Path Inspector Scaling */
+body.tv-mode-open #quality-modal .signal-path-card,
+body.standby-landscape-open #quality-modal .signal-path-card {
+  max-width: min(1360px, 95vw);
+  width: 95vw;
+  max-height: 92vh;
+  border-radius: 24px;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+body.tv-mode-open #quality-modal .modal-header,
+body.standby-landscape-open #quality-modal .modal-header {
+  padding: 20px 26px;
+}
+
+body.tv-mode-open #quality-modal .modal-title,
+body.standby-landscape-open #quality-modal .modal-title {
+  font-size: 23px;
+  font-weight: 700;
+}
+
+body.tv-mode-open #quality-modal .modal-tag,
+body.standby-landscape-open #quality-modal .modal-tag {
+  font-size: 13px;
+  padding: 4px 11px;
+  border-radius: 8px;
+}
+
+body.tv-mode-open #quality-modal .modal-close,
+body.standby-landscape-open #quality-modal .modal-close {
+  width: 40px;
+  height: 40px;
+  font-size: 26px;
+}
+
+body.tv-mode-open #quality-modal .signal-path-body,
+body.standby-landscape-open #quality-modal .signal-path-body {
+  padding: 22px 26px 26px 26px;
+  gap: 22px;
+}
+
+@media (min-width: 900px) {
+  body.tv-mode-open #quality-modal .signal-path-body,
+  body.standby-landscape-open #quality-modal .signal-path-body {
+    grid-template-columns: minmax(380px, 0.96fr) minmax(420px, 1.04fr);
+  }
+}
+
+body.tv-mode-open #quality-modal .signal-split-col,
+body.standby-landscape-open #quality-modal .signal-split-col {
+  gap: 16px;
+}
+
+body.tv-mode-open #quality-modal .signal-verified-card,
+body.standby-landscape-open #quality-modal .signal-verified-card {
+  padding: 15px 18px;
+  border-radius: 15px;
+  gap: 14px;
+}
+
+body.tv-mode-open #quality-modal .signal-verified-title,
+body.standby-landscape-open #quality-modal .signal-verified-title {
+  font-size: 16.5px;
+}
+
+body.tv-mode-open #quality-modal .signal-verified-desc,
+body.standby-landscape-open #quality-modal .signal-verified-desc {
+  font-size: 13.5px;
+  color: #c7c7d1;
+  line-height: 1.4;
+}
+
+body.tv-mode-open #quality-modal .signal-node,
+body.standby-landscape-open #quality-modal .signal-node {
+  padding: 18px 20px;
+  border-radius: 16px;
+  gap: 15px;
+}
+
+body.tv-mode-open #quality-modal .signal-node-dot,
+body.standby-landscape-open #quality-modal .signal-node-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+}
+
+body.tv-mode-open #quality-modal .signal-node-main,
+body.standby-landscape-open #quality-modal .signal-node-main {
+  gap: 6px;
+}
+
+body.tv-mode-open #quality-modal .signal-node-badge,
+body.standby-landscape-open #quality-modal .signal-node-badge {
+  font-size: 12px;
+  letter-spacing: 0.7px;
+  color: #b8b8c2;
+}
+
+body.tv-mode-open #quality-modal .signal-node-format,
+body.standby-landscape-open #quality-modal .signal-node-format {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 8px;
+}
+
+body.tv-mode-open #quality-modal .signal-node-name,
+body.standby-landscape-open #quality-modal .signal-node-name {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+body.tv-mode-open #quality-modal .signal-node-meta,
+body.standby-landscape-open #quality-modal .signal-node-meta {
+  font-size: 14.5px;
+  color: #cfd2dc;
+  line-height: 1.45;
+}
+
+body.tv-mode-open #quality-modal .signal-origin-pill,
+body.standby-landscape-open #quality-modal .signal-origin-pill,
+body.tv-mode-open #quality-modal #signal-node-source.dsp-origin-highlight .signal-origin-pill,
+body.standby-landscape-open #quality-modal #signal-node-source.dsp-origin-highlight .signal-origin-pill {
+  font-size: 15px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+
+body.tv-mode-open #quality-modal .signal-dsp-label,
+body.standby-landscape-open #quality-modal .signal-dsp-label {
+  font-size: 12.5px;
+  color: #c2c5d0;
+}
+
+body.tv-mode-open #quality-modal .signal-dsp-select,
+body.standby-landscape-open #quality-modal .signal-dsp-select,
+body.tv-mode-open #quality-modal .room-profile-select,
+body.standby-landscape-open #quality-modal .room-profile-select {
+  min-height: 44px;
+  font-size: 15px;
+  padding: 8px 34px 8px 14px;
+  border-radius: 11px;
+}
+
+body.tv-mode-open #quality-modal .signal-dsp-preset-subtitle,
+body.standby-landscape-open #quality-modal .signal-dsp-preset-subtitle {
+  font-size: 13.5px;
+  color: #b4b8c5;
+  line-height: 1.4;
+}
+
+body.tv-mode-open #quality-modal .signal-drc-badge,
+body.standby-landscape-open #quality-modal .signal-drc-badge,
+body.tv-mode-open #quality-modal .spectral-verdict-badge,
+body.standby-landscape-open #quality-modal .spectral-verdict-badge {
+  font-size: 12.5px;
+  padding: 4px 10px;
+}
+
+body.tv-mode-open #quality-modal .signal-dsp-telemetry,
+body.standby-landscape-open #quality-modal .signal-dsp-telemetry {
+  font-size: 13.5px;
+  padding: 7px 12px;
+}
+
+body.tv-mode-open #quality-modal .btn-signal-action,
+body.standby-landscape-open #quality-modal .btn-signal-action {
+  font-size: 14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+}
+
+body.tv-mode-open #quality-modal .signal-spectral-card,
+body.standby-landscape-open #quality-modal .signal-spectral-card {
+  padding: 17px 19px;
+  border-radius: 16px;
+  gap: 12px;
+}
+
+body.tv-mode-open #quality-modal .signal-spectral-title,
+body.standby-landscape-open #quality-modal .signal-spectral-title {
+  font-size: 17px;
+}
+
+body.tv-mode-open #quality-modal .spectral-rta-wrap,
+body.standby-landscape-open #quality-modal .spectral-rta-wrap {
+  height: 84px;
+}
+
+body.tv-mode-open #quality-modal .spectral-rta-axis,
+body.standby-landscape-open #quality-modal .spectral-rta-axis {
+  font-size: 11.5px;
+}
+
+body.tv-mode-open #quality-modal .spectral-metric-pill,
+body.standby-landscape-open #quality-modal .spectral-metric-pill {
+  padding: 9px 11px;
+  border-radius: 10px;
+}
+
+body.tv-mode-open #quality-modal .spectral-metric-label,
+body.standby-landscape-open #quality-modal .spectral-metric-label {
+  font-size: 11px;
+  color: #a8aab6;
+}
+
+body.tv-mode-open #quality-modal .spectral-metric-val,
+body.standby-landscape-open #quality-modal .spectral-metric-val {
+  font-size: 14px;
+}
+
+body.tv-mode-open #quality-modal .signal-spectral-desc,
+body.standby-landscape-open #quality-modal .signal-spectral-desc {
+  font-size: 13.5px;
+  color: #c2c5d0;
+  line-height: 1.42;
+}
+
+body.tv-mode-open #quality-modal .phase-meter-label,
+body.standby-landscape-open #quality-modal .phase-meter-label,
+body.tv-mode-open #quality-modal .phase-meter-readout,
+body.standby-landscape-open #quality-modal .phase-meter-readout {
+  font-size: 13px;
+}
+
 /* Connector Between Nodes */
 .signal-connector {
   display: flex;
@@ -5243,6 +5587,30 @@ body.ui-blocked #busy-overlay {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.desktop-nav-header.compact-nav-actions .desktop-nav-actions {
+  gap: 6px;
+}
+
+.desktop-nav-header.compact-nav-actions .top-bar-pill-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  gap: 4px;
+}
+
+.desktop-nav-header.compact-nav-actions #btn-top-settings {
+  width: auto;
+  min-width: 40px;
+  padding: 0 9px;
+}
+
+.desktop-nav-header.compact-nav-actions .top-bar-pill-btn .top-bar-pill-label {
+  display: none !important;
 }
 
 .desktop-nav-header {

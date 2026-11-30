@@ -22,245 +22,145 @@ os.makedirs(XC_ASSETS_DIR, exist_ok=True)
 APP_ICON_MASTER_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0c0a18"/>
-      <stop offset="35%" stop-color="#150f28"/>
-      <stop offset="70%" stop-color="#1f1138"/>
-      <stop offset="100%" stop-color="#2a0f40"/>
+      <stop offset="0%" stop-color="#111521"/>
+      <stop offset="55%" stop-color="#0a0d14"/>
+      <stop offset="100%" stop-color="#06080d"/>
     </linearGradient>
-
-    <linearGradient id="glassFill" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.02"/>
+    <radialGradient id="emeraldGlow" cx="30%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="72%" cy="48%" r="44%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violetGlow" cx="55%" cy="74%" r="40%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dialGrad" x1="12%" y1="84%" x2="88%" y2="38%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="30%" stop-color="#22d3ee"/>
+      <stop offset="58%" stop-color="#60a5fa"/>
+      <stop offset="82%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#fb7185"/>
     </linearGradient>
-
-    <linearGradient id="glassBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="25%" stop-color="#ff2d55" stop-opacity="0.45"/>
-      <stop offset="70%" stop-color="#af52de" stop-opacity="0.40"/>
-      <stop offset="100%" stop-color="#00f2fe" stop-opacity="0.30"/>
+    <linearGradient id="medGrad" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#1a2133"/>
+      <stop offset="58%" stop-color="#0e121c"/>
+      <stop offset="100%" stop-color="#090c13"/>
     </linearGradient>
-
-    <linearGradient id="musicGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fa233b"/>
-      <stop offset="22%" stop-color="#ff2d55"/>
-      <stop offset="50%" stop-color="#c837ab"/>
-      <stop offset="75%" stop-color="#7928ca"/>
-      <stop offset="100%" stop-color="#00d2ff"/>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
     </linearGradient>
-
-    <linearGradient id="signalGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#fa233b"/>
-      <stop offset="45%" stop-color="#ff2d55"/>
-      <stop offset="100%" stop-color="#00f2fe"/>
-    </linearGradient>
-
-    <filter id="noteShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#fa233b" flood-opacity="0.55"/>
-      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#000000" flood-opacity="0.6"/>
-    </filter>
-
-    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
+    <filter id="arcGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
       <feMerge>
         <feMergeNode in="blur"/>
         <feMergeNode in="SourceGraphic"/>
       </feMerge>
     </filter>
-
-    <radialGradient id="redSpot" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fa233b" stop-opacity="0.4"/>
-      <stop offset="100%" stop-color="#fa233b" stop-opacity="0"/>
-    </radialGradient>
-
-    <radialGradient id="purpleSpot" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#7928ca" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#7928ca" stop-opacity="0"/>
-    </radialGradient>
+    <filter id="medShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
   </defs>
 
   <rect width="1024" height="1024" fill="url(#bgGrad)"/>
-  <circle cx="300" cy="320" r="340" fill="url(#redSpot)"/>
-  <circle cx="740" cy="460" r="360" fill="url(#purpleSpot)"/>
+  <rect width="1024" height="1024" fill="url(#emeraldGlow)"/>
+  <rect width="1024" height="1024" fill="url(#cyanGlow)"/>
+  <rect width="1024" height="1024" fill="url(#violetGlow)"/>
 
-  <!-- Background Acoustic Waveform Bars -->
-  <g opacity="0.16">
-    <rect x="200" y="450" width="8" height="124" rx="4" fill="#ffffff"/>
-    <rect x="230" y="400" width="8" height="224" rx="4" fill="#ffffff"/>
-    <rect x="260" y="360" width="8" height="304" rx="4" fill="#ffffff"/>
-    <rect x="290" y="420" width="8" height="184" rx="4" fill="#ffffff"/>
-    <rect x="730" y="430" width="8" height="164" rx="4" fill="#ffffff"/>
-    <rect x="760" y="370" width="8" height="284" rx="4" fill="#ffffff"/>
-    <rect x="790" y="330" width="8" height="364" rx="4" fill="#ffffff"/>
-    <rect x="820" y="410" width="8" height="204" rx="4" fill="#ffffff"/>
-  </g>
+  <circle cx="512" cy="512" r="422" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2.5"/>
 
-  <!-- Central Frosted Glass Shield -->
-  <rect x="144" y="144" width="736" height="736" rx="175" fill="url(#glassFill)" stroke="url(#glassBorder)" stroke-width="2.5"/>
+  <!-- 270-degree DAC Attenuator Track & Illuminated Spectrum Arc -->
+  <path d="M 268.8 755.2 A 344 344 0 1 1 755.2 755.2" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="20" stroke-linecap="round"/>
+  <path d="M 268.8 755.2 A 344 344 0 1 1 855.5 494.0" fill="none" stroke="url(#dialGrad)" stroke-width="20" stroke-linecap="round" filter="url(#arcGlow)"/>
+  <circle cx="855.5" cy="494.0" r="9.5" fill="#ffffff"/>
 
-  <!-- Specular Reflection -->
-  <path d="M 170 190 C 340 160, 684 160, 854 190 C 864 230, 868 310, 848 390 C 660 310, 364 310, 174 390 Z" fill="#ffffff" opacity="0.05"/>
+  <!-- Central Brushed Obsidian Studio Medallion -->
+  <circle cx="512" cy="512" r="292" fill="url(#medGrad)" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.5" filter="url(#medShadow)"/>
 
   <!-- Wireless Remote Broadcast Waves -->
-  <g fill="none" stroke-linecap="round">
-    <path d="M 650 330 A 230 230 0 0 1 750 430" stroke="url(#signalGrad)" stroke-width="13" opacity="0.95" filter="url(#softGlow)"/>
-    <path d="M 685 295 A 280 280 0 0 1 805 415" stroke="url(#signalGrad)" stroke-width="10" opacity="0.75" filter="url(#softGlow)"/>
-    <path d="M 720 260 A 330 330 0 0 1 860 400" stroke="url(#signalGrad)" stroke-width="7" opacity="0.5"/>
+  <path d="M 464.0 299.5 A 128 128 0 0 1 560.0 299.5" fill="none" stroke="#38bdf8" stroke-opacity="0.90" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 437.5 273.8 A 164 164 0 0 1 586.5 273.8" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Signature 7-Bar Symmetric AMR Acoustic Waveform -->
+  <g fill="url(#barGrad)">
+    <rect x="322" y="482" width="32" height="96" rx="16"/>
+    <rect x="380" y="439" width="32" height="182" rx="16"/>
+    <rect x="438" y="396" width="32" height="268" rx="16"/>
+    <rect x="496" y="356" width="32" height="348" rx="16"/>
+    <rect x="554" y="396" width="32" height="268" rx="16"/>
+    <rect x="612" y="439" width="32" height="182" rx="16"/>
+    <rect x="670" y="482" width="32" height="96" rx="16"/>
   </g>
 
-  <!-- Sound Equalizer Matrix in Glass Body -->
-  <g opacity="0.85" filter="url(#softGlow)">
-    <rect x="295" y="485" width="11" height="115" rx="5.5" fill="url(#musicGrad)"/>
-    <rect x="325" y="445" width="11" height="175" rx="5.5" fill="url(#musicGrad)"/>
-    <rect x="355" y="525" width="11" height="85" rx="5.5" fill="url(#musicGrad)"/>
-    
-    <rect x="645" y="465" width="11" height="145" rx="5.5" fill="url(#musicGrad)"/>
-    <rect x="675" y="425" width="11" height="205" rx="5.5" fill="url(#musicGrad)"/>
-    <rect x="705" y="505" width="11" height="105" rx="5.5" fill="url(#musicGrad)"/>
-  </g>
-
-  <!-- Double Eighth Note Glyph -->
-  <g filter="url(#noteShadow)">
-    <ellipse cx="388" cy="670" rx="76" ry="56" transform="rotate(-22 388 670)" fill="url(#musicGrad)"/>
-    <ellipse cx="638" cy="580" rx="76" ry="56" transform="rotate(-22 638 580)" fill="url(#musicGrad)"/>
-
-    <rect x="442" y="325" width="28" height="345" rx="4" fill="url(#musicGrad)"/>
-    <rect x="692" y="235" width="28" height="345" rx="4" fill="url(#musicGrad)"/>
-
-    <polygon points="442,325 720,235 720,298 442,388" fill="url(#musicGrad)"/>
-    <polygon points="442,410 720,320 720,358 442,448" fill="url(#musicGrad)" opacity="0.9"/>
-  </g>
-
-  <!-- Specular Highlights -->
-  <g fill="#ffffff" opacity="0.3">
-    <polygon points="444,327 718,237 718,247 444,337"/>
-    <ellipse cx="374" cy="658" rx="38" ry="22" transform="rotate(-22 374 658)" fill="#ffffff" opacity="0.25"/>
-    <ellipse cx="624" cy="568" rx="38" ry="22" transform="rotate(-22 624 568)" fill="#ffffff" opacity="0.25"/>
-  </g>
+  <!-- Bit-Perfect Status LED -->
+  <circle cx="512" cy="856" r="8.5" fill="#34d399" filter="url(#arcGlow)"/>
 </svg>"""
 
 APP_ICON_MAC_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <filter id="macSquircleShadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="28" stdDeviation="28" flood-color="#000000" flood-opacity="0.55"/>
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000000" flood-opacity="0.52"/>
     </filter>
-
     <linearGradient id="macBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0c0a18"/>
-      <stop offset="35%" stop-color="#150f28"/>
-      <stop offset="70%" stop-color="#1f1138"/>
-      <stop offset="100%" stop-color="#2a0f40"/>
+      <stop offset="0%" stop-color="#111521"/>
+      <stop offset="55%" stop-color="#0a0d14"/>
+      <stop offset="100%" stop-color="#06080d"/>
     </linearGradient>
-
-    <linearGradient id="macGlassFill" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.02"/>
+    <linearGradient id="macDialGrad" x1="12%" y1="84%" x2="88%" y2="38%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="30%" stop-color="#22d3ee"/>
+      <stop offset="58%" stop-color="#60a5fa"/>
+      <stop offset="82%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#fb7185"/>
     </linearGradient>
-
-    <linearGradient id="macGlassBorder" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="25%" stop-color="#ff2d55" stop-opacity="0.40"/>
-      <stop offset="70%" stop-color="#af52de" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#00f2fe" stop-opacity="0.25"/>
+    <linearGradient id="macMedGrad" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#1a2133"/>
+      <stop offset="58%" stop-color="#0e121c"/>
+      <stop offset="100%" stop-color="#090c13"/>
     </linearGradient>
-
-    <linearGradient id="macMusicGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fa233b"/>
-      <stop offset="22%" stop-color="#ff2d55"/>
-      <stop offset="50%" stop-color="#c837ab"/>
-      <stop offset="75%" stop-color="#7928ca"/>
-      <stop offset="100%" stop-color="#00d2ff"/>
+    <linearGradient id="macBarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
     </linearGradient>
-
-    <linearGradient id="macSignalGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#fa233b"/>
-      <stop offset="45%" stop-color="#ff2d55"/>
-      <stop offset="100%" stop-color="#00f2fe"/>
-    </linearGradient>
-
-    <filter id="macNoteShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#fa233b" flood-opacity="0.5"/>
-      <feDropShadow dx="0" dy="5" stdDeviation="10" flood-color="#000000" flood-opacity="0.6"/>
-    </filter>
-
-    <filter id="macSoftGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur"/>
+    <filter id="macArcGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="11" result="blur"/>
       <feMerge>
         <feMergeNode in="blur"/>
         <feMergeNode in="SourceGraphic"/>
       </feMerge>
     </filter>
-
-    <radialGradient id="macRedSpot" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fa233b" stop-opacity="0.4"/>
-      <stop offset="100%" stop-color="#fa233b" stop-opacity="0"/>
-    </radialGradient>
-
-    <radialGradient id="macPurpleSpot" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#7928ca" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#7928ca" stop-opacity="0"/>
-    </radialGradient>
-
     <clipPath id="squircleClip">
       <rect x="100" y="100" width="824" height="824" rx="185"/>
     </clipPath>
   </defs>
 
-  <!-- macOS App Squircle -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#macBgGrad)" filter="url(#macSquircleShadow)"/>
 
-  <!-- Inside Squircle -->
   <g clip-path="url(#squircleClip)">
-    <circle cx="320" cy="320" r="300" fill="url(#macRedSpot)"/>
-    <circle cx="720" cy="450" r="320" fill="url(#macPurpleSpot)"/>
-
-    <g opacity="0.16">
-      <rect x="210" y="440" width="8" height="144" rx="4" fill="#ffffff"/>
-      <rect x="240" y="400" width="8" height="224" rx="4" fill="#ffffff"/>
-      <rect x="270" y="360" width="8" height="304" rx="4" fill="#ffffff"/>
-      <rect x="300" y="420" width="8" height="184" rx="4" fill="#ffffff"/>
-      <rect x="720" y="430" width="8" height="164" rx="4" fill="#ffffff"/>
-      <rect x="750" y="370" width="8" height="284" rx="4" fill="#ffffff"/>
-      <rect x="780" y="330" width="8" height="364" rx="4" fill="#ffffff"/>
-      <rect x="810" y="410" width="8" height="204" rx="4" fill="#ffffff"/>
+    <g transform="translate(512 512) scale(0.8047) translate(-512 -512)">
+      <circle cx="512" cy="512" r="422" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2.5"/>
+      <path d="M 268.8 755.2 A 344 344 0 1 1 755.2 755.2" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="20" stroke-linecap="round"/>
+      <path d="M 268.8 755.2 A 344 344 0 1 1 855.5 494.0" fill="none" stroke="url(#macDialGrad)" stroke-width="20" stroke-linecap="round" filter="url(#macArcGlow)"/>
+      <circle cx="855.5" cy="494.0" r="9.5" fill="#ffffff"/>
+      <circle cx="512" cy="512" r="292" fill="url(#macMedGrad)" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.5"/>
+      <path d="M 464.0 299.5 A 128 128 0 0 1 560.0 299.5" fill="none" stroke="#38bdf8" stroke-opacity="0.90" stroke-width="8.5" stroke-linecap="round"/>
+      <path d="M 437.5 273.8 A 164 164 0 0 1 586.5 273.8" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+      <g fill="url(#macBarGrad)">
+        <rect x="322" y="482" width="32" height="96" rx="16"/>
+        <rect x="380" y="439" width="32" height="182" rx="16"/>
+        <rect x="438" y="396" width="32" height="268" rx="16"/>
+        <rect x="496" y="356" width="32" height="348" rx="16"/>
+        <rect x="554" y="396" width="32" height="268" rx="16"/>
+        <rect x="612" y="439" width="32" height="182" rx="16"/>
+        <rect x="670" y="482" width="32" height="96" rx="16"/>
+      </g>
+      <circle cx="512" cy="856" r="8.5" fill="#34d399" filter="url(#macArcGlow)"/>
     </g>
-
-    <rect x="180" y="180" width="664" height="664" rx="150" fill="url(#macGlassFill)" stroke="url(#macGlassBorder)" stroke-width="2"/>
-
-    <g fill="none" stroke-linecap="round">
-      <path d="M 640 340 A 220 220 0 0 1 735 435" stroke="url(#macSignalGrad)" stroke-width="12" opacity="0.95" filter="url(#macSoftGlow)"/>
-      <path d="M 672 308 A 265 265 0 0 1 785 420" stroke="url(#macSignalGrad)" stroke-width="9" opacity="0.75" filter="url(#macSoftGlow)"/>
-      <path d="M 704 275 A 310 310 0 0 1 835 405" stroke="url(#macSignalGrad)" stroke-width="6.5" opacity="0.5"/>
-    </g>
-
-    <g opacity="0.85" filter="url(#macSoftGlow)">
-      <rect x="310" y="480" width="11" height="110" rx="5.5" fill="url(#macMusicGrad)"/>
-      <rect x="338" y="445" width="11" height="165" rx="5.5" fill="url(#macMusicGrad)"/>
-      <rect x="366" y="520" width="11" height="85" rx="5.5" fill="url(#macMusicGrad)"/>
-      
-      <rect x="646" y="465" width="11" height="140" rx="5.5" fill="url(#macMusicGrad)"/>
-      <rect x="674" y="430" width="11" height="195" rx="5.5" fill="url(#macMusicGrad)"/>
-      <rect x="702" y="500" width="11" height="105" rx="5.5" fill="url(#macMusicGrad)"/>
-    </g>
-
-    <g filter="url(#macNoteShadow)">
-      <ellipse cx="395" cy="660" rx="72" ry="54" transform="rotate(-22 395 660)" fill="url(#macMusicGrad)"/>
-      <ellipse cx="630" cy="575" rx="72" ry="54" transform="rotate(-22 630 575)" fill="url(#macMusicGrad)"/>
-
-      <rect x="445" y="340" width="26" height="320" rx="3.5" fill="url(#macMusicGrad)"/>
-      <rect x="680" y="255" width="26" height="320" rx="3.5" fill="url(#macMusicGrad)"/>
-
-      <polygon points="445,340 706,255 706,315 445,400" fill="url(#macMusicGrad)"/>
-      <polygon points="445,420 706,335 706,370 445,455" fill="url(#macMusicGrad)" opacity="0.9"/>
-    </g>
-
-    <g fill="#ffffff" opacity="0.3">
-      <polygon points="447,342 704,257 704,267 447,352"/>
-      <ellipse cx="382" cy="648" rx="36" ry="22" transform="rotate(-22 382 648)" fill="#ffffff" opacity="0.25"/>
-      <ellipse cx="617" cy="563" rx="36" ry="22" transform="rotate(-22 617 563)" fill="#ffffff" opacity="0.25"/>
-    </g>
-
-    <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.2"/>
+    <rect x="101" y="101" width="822" height="822" rx="184" fill="none" stroke="#ffffff" stroke-width="2" stroke-opacity="0.18"/>
   </g>
 </svg>"""
 
@@ -860,3 +760,8 @@ for name, svg in STATION_SVGS.items():
     print(f"  -> {svg_path}")
 
 print("All SVGs created successfully.")
+
+icon_script = os.path.join(BASE_DIR, "Tools", "generate_app_icons.swift")
+if os.path.exists(icon_script):
+    print("Rendering raster App Icons & AppIcon.icns via Tools/generate_app_icons.swift...")
+    subprocess.run(["xcrun", "swift", icon_script, BASE_DIR], check=True)

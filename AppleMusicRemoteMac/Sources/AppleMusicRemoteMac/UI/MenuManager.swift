@@ -2,7 +2,7 @@
 //  MenuManager.swift
 //  AppleMusicRemoteMac
 //
-//  Menu Bar Status Item and quick menu for Apple Music Remote
+//  Menu Bar Status Item and quick menu for AMR — Audio & Music Remote
 //
 
 import AppKit
@@ -15,7 +15,7 @@ public final class MenuManager: NSObject {
 
     private var statusItem: NSStatusItem?
     private var animationFrame = 0
-    private let iconAnimationFrames = ["music.note", "music.quarternote.3", "music.note.list"]
+    private let iconAnimationFrames = ["waveform", "waveform.path.ecg", "dot.radiowaves.left.and.right"]
 
     private var clientCountItem: NSMenuItem?
     private var bitrateItem: NSMenuItem?
@@ -35,7 +35,7 @@ public final class MenuManager: NSObject {
     public func setup() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem?.button {
-            button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+            button.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "AMR — Audio & Music Remote")
             button.image?.isTemplate = true
         }
 
@@ -48,7 +48,7 @@ public final class MenuManager: NSObject {
         let isEn = isEnglishUI
 
         // 1. Header
-        let headerItem = NSMenuItem(title: "Apple Music Remote", action: nil, keyEquivalent: "")
+        let headerItem = NSMenuItem(title: "AMR — Audio & Music Remote", action: nil, keyEquivalent: "")
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
@@ -102,7 +102,7 @@ public final class MenuManager: NSObject {
         menu.addItem(NSMenuItem.separator())
 
         // 7. Quit
-        let quitItem = NSMenuItem(title: isEn ? "Quit Apple Music Remote" : "Завершить Apple Music Remote", action: #selector(quitClicked), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: isEn ? "Quit Audio & Music Remote" : "Завершить Audio & Music Remote", action: #selector(quitClicked), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -151,9 +151,9 @@ public final class MenuManager: NSObject {
             if isPlaying {
                 animationFrame = (animationFrame + 1) % iconAnimationFrames.count
                 let symbolName = iconAnimationFrames[animationFrame]
-                button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
+                button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "AMR — Audio & Music Remote")
             } else {
-                button.image = NSImage(systemSymbolName: "music.note", accessibilityDescription: nil)
+                button.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "AMR — Audio & Music Remote")
             }
             button.image?.isTemplate = true
             button.imagePosition = .imageLeading

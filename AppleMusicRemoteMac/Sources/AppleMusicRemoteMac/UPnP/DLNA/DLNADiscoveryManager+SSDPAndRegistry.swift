@@ -423,13 +423,16 @@ extension DLNADiscoveryManager {
 
         let lowerMan = manufacturer.lowercased()
         let lowerModel = modelName.lowercased()
-        if lowerMan.contains("apple music remote") || lowerModel == "amr-mediarenderer" {
+        if lowerMan.contains("audio & music remote")
+            || lowerMan.contains("audio &amp; music remote")
+            || lowerMan.hasPrefix("amr")
+            || lowerModel == "amr-mediarenderer" {
             return true
         }
 
         let selfName = SSDPService.shared.friendlyName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let trimmedFriendly = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !selfName.isEmpty && (trimmedFriendly == selfName || trimmedFriendly == "amr" || trimmedFriendly == "apple music remote (mac)") {
+        if !selfName.isEmpty && (trimmedFriendly == selfName || trimmedFriendly == "amr" || trimmedFriendly == "amr — audio & music remote (mac)" || trimmedFriendly == "audio & music remote (mac)") {
             return true
         }
         return false

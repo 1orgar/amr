@@ -2,13 +2,13 @@
 //  main.swift
 //  AppleMusicRemoteMac
 //
-//  Entry point for Apple Music Remote pure Swift daemon
+//  Entry point for AMR — Audio & Music Remote pure Swift daemon
 //
 
 import AppKit
 
 @main
-public struct AppleMusicRemoteApp {
+public struct AudioMusicRemoteApp {
     private static var strongDelegate: AppDelegate?
 
     public static func main() {

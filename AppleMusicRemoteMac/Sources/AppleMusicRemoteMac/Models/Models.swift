@@ -2,7 +2,7 @@
 //  Models.swift
 //  AppleMusicRemoteMac
 //
-//  Core player status and spectral analysis models for Apple Music Remote
+//  Core player status and spectral analysis models for AMR — Audio & Music Remote
 //
 
 import Foundation
@@ -226,6 +226,9 @@ public struct PlayerStatus: Codable, Sendable {
     public var isStreamStalled: Bool?
     public var isStagingBuffer: Bool?
     public var loadingStage: String?
+    public var sourceSampleRate: Int?
+    public var sourceBitDepth: Int?
+    public var sourceBitRate: Int?
 
     enum CodingKeys: String, CodingKey {
         case playerState = "player_state"
@@ -284,6 +287,9 @@ public struct PlayerStatus: Codable, Sendable {
         case isStreamStalled = "is_stream_stalled"
         case isStagingBuffer = "is_staging_buffer"
         case loadingStage = "loading_stage"
+        case sourceSampleRate = "source_sample_rate"
+        case sourceBitDepth = "source_bit_depth"
+        case sourceBitRate = "source_bit_rate"
     }
 
     public init(
@@ -342,7 +348,10 @@ public struct PlayerStatus: Codable, Sendable {
         isBuffering: Bool? = nil,
         isStreamStalled: Bool? = nil,
         isStagingBuffer: Bool? = nil,
-        loadingStage: String? = nil
+        loadingStage: String? = nil,
+        sourceSampleRate: Int? = nil,
+        sourceBitDepth: Int? = nil,
+        sourceBitRate: Int? = nil
     ) {
         self.playerState = playerState
         self.position = position
@@ -400,6 +409,9 @@ public struct PlayerStatus: Codable, Sendable {
         self.isStreamStalled = isStreamStalled
         self.isStagingBuffer = isStagingBuffer
         self.loadingStage = loadingStage
+        self.sourceSampleRate = sourceSampleRate
+        self.sourceBitDepth = sourceBitDepth
+        self.sourceBitRate = sourceBitRate
     }
 
     public init(from decoder: Decoder) throws {
@@ -460,6 +472,9 @@ public struct PlayerStatus: Codable, Sendable {
         self.isStreamStalled = try container.decodeIfPresent(Bool.self, forKey: .isStreamStalled)
         self.isStagingBuffer = try container.decodeIfPresent(Bool.self, forKey: .isStagingBuffer)
         self.loadingStage = try container.decodeIfPresent(String.self, forKey: .loadingStage)
+        self.sourceSampleRate = try container.decodeIfPresent(Int.self, forKey: .sourceSampleRate)
+        self.sourceBitDepth = try container.decodeIfPresent(Int.self, forKey: .sourceBitDepth)
+        self.sourceBitRate = try container.decodeIfPresent(Int.self, forKey: .sourceBitRate)
     }
 
     public var isPlaying: Bool {

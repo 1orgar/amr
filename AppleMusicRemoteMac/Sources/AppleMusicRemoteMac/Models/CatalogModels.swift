@@ -30,6 +30,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
     public var isCurrent: Bool?
     public var sampleRate: Int?
     public var bitDepth: Int?
+    public var bitRate: Int?
     public var catalogId: String?
     public var persistentId: String?
 
@@ -62,6 +63,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         case isCurrent = "is_current"
         case sampleRate = "sample_rate"
         case bitDepth = "bit_depth"
+        case bitRate = "bit_rate"
         case catalogId = "catalog_id"
         case persistentId = "persistent_id"
     }
@@ -87,6 +89,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         isCurrent: Bool? = nil,
         sampleRate: Int? = nil,
         bitDepth: Int? = nil,
+        bitRate: Int? = nil,
         catalogId: String? = nil,
         persistentId: String? = nil
     ) {
@@ -110,6 +113,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         self.isCurrent = isCurrent
         self.sampleRate = sampleRate
         self.bitDepth = bitDepth
+        self.bitRate = bitRate
         self.catalogId = catalogId
         self.persistentId = persistentId
     }
@@ -136,6 +140,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         self.isCurrent = try container.decodeIfPresent(Bool.self, forKey: .isCurrent)
         self.sampleRate = try container.decodeIfPresent(Int.self, forKey: .sampleRate)
         self.bitDepth = try container.decodeIfPresent(Int.self, forKey: .bitDepth)
+        self.bitRate = try container.decodeIfPresent(Int.self, forKey: .bitRate)
         self.catalogId = try container.decodeIfPresent(String.self, forKey: .catalogId)
         self.persistentId = try container.decodeIfPresent(String.self, forKey: .persistentId)
     }

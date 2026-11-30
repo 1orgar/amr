@@ -306,6 +306,30 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.desktop-nav-header.compact-nav-actions .desktop-nav-actions {
+  gap: 6px;
+}
+
+.desktop-nav-header.compact-nav-actions .top-bar-pill-btn {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  gap: 4px;
+}
+
+.desktop-nav-header.compact-nav-actions #btn-top-settings {
+  width: auto;
+  min-width: 40px;
+  padding: 0 9px;
+}
+
+.desktop-nav-header.compact-nav-actions .top-bar-pill-btn .top-bar-pill-label {
+  display: none !important;
 }
 
 .desktop-nav-header {

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Apple Music Remote (AMR) — One-Command Apple Notarization & Stapling Assistant
+# AMR — Audio & Music Remote — One-Command Apple Notarization & Stapling Assistant
 # ==============================================================================
 
 ROOT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -127,8 +127,8 @@ if [ "$SKIP_BUILD" = "1" ] && [ -f "$ROOT_DIR/AppleMusicRemoteMac-Universal.dmg"
     echo "📎 Приклеиваю тикет нотаризации Apple (stapler)..."
     xcrun stapler staple "$DMG_OUTPUT"
     xcrun stapler validate "$DMG_OUTPUT"
-    if [ -d "$ROOT_DIR/AppleMusicRemoteMac/build/AppleMusicRemoteMac.app" ]; then
-        xcrun stapler staple "$ROOT_DIR/AppleMusicRemoteMac/build/AppleMusicRemoteMac.app" >/dev/null 2>&1 || true
+    if [ -d "$ROOT_DIR/AppleMusicRemoteMac/build/Audio & Music Remote.app" ]; then
+        xcrun stapler staple "$ROOT_DIR/AppleMusicRemoteMac/build/Audio & Music Remote.app" >/dev/null 2>&1 || true
     fi
     echo "🛡️ Проверяю Gatekeeper (spctl)..."
     spctl -a -t open --context context:primary-signature -v "$DMG_OUTPUT" || true

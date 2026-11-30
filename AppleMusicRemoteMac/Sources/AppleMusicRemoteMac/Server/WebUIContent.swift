@@ -2,7 +2,7 @@
 //  WebUIContent.swift
 //  AppleMusicRemoteMac
 //
-//  Web UI metadata and diagnostic fallback for Apple Music Remote.
+//  Web UI metadata and diagnostic fallback for AMR — Audio & Music Remote.
 //  Primary HTML, CSS, and JS bundles are served directly from disk (Resources/Web or Web/).
 //
 
@@ -15,7 +15,7 @@ public enum WebUIContent {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Apple Music Remote — Diagnostic Mode</title>
+  <title>AMR — Audio &amp; Music Remote — Diagnostic Mode</title>
   <style>
     body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; display: grid; place-items: center; min-height: 100vh; }
     main { max-width: 520px; padding: 28px; border: 1px solid #262628; border-radius: 16px; background: #141416; }
@@ -25,7 +25,7 @@ public enum WebUIContent {
 </head>
 <body>
   <main>
-    <h1>Apple Music Remote Server</h1>
+    <h1>AMR — Audio &amp; Music Remote Server</h1>
     <p>Web UI resources (Resources/Web) were not found in the active bundle path. Rebuild the application bundle with build_app.sh or run Tools/sync_web_ui.py.</p>
   </main>
 </body>
@@ -46,9 +46,9 @@ public enum WebUIContent {
 
     public static let manifestJSON: String = #"""
 {
-  "name": "Apple Music Remote",
+  "name": "AMR — Audio & Music Remote",
   "short_name": "AMR",
-  "description": "Bit-Perfect High-Fidelity Remote for Apple Music on macOS",
+  "description": "Bit-Perfect CoreAudio, 64-Bit Studio DSP & Pure OLED Remote for macOS",
   "id": "/",
   "start_url": "/?pwa=1",
   "scope": "/",
@@ -114,8 +114,8 @@ public enum WebUIContent {
 """#
 
     public static let swJS: String = #"""
-// Apple Music Remote (AMR) - Service Worker for PWA
-const CACHE_NAME = 'amr-shell-5295cdab';
+// AMR — Audio & Music Remote - Service Worker for PWA
+const CACHE_NAME = 'amr-shell-690a6dc4';
 
 const SHELL_PATHS = new Set([
   '/',
@@ -294,47 +294,47 @@ self.addEventListener('fetch', (event) => {
 """#
 
     public static let appleTouchIconSVG: String = #"""
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="512" height="512">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#141416"/>
-      <stop offset="100%" stop-color="#000000"/>
+      <stop offset="0%" stop-color="#111521"/>
+      <stop offset="55%" stop-color="#0a0d14"/>
+      <stop offset="100%" stop-color="#06080d"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="dialGrad" x1="12%" y1="84%" x2="88%" y2="38%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="30%" stop-color="#22d3ee"/>
+      <stop offset="58%" stop-color="#60a5fa"/>
+      <stop offset="82%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="medGrad" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#1a2133"/>
+      <stop offset="58%" stop-color="#0e121c"/>
+      <stop offset="100%" stop-color="#090c13"/>
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
   </defs>
-  
-  <!-- Background with subtle border -->
-  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
-  <rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <rect x="2" y="2" width="508" height="508" rx="110" fill="none" stroke="#262628" stroke-width="4"/>
-
-  <!-- High-fidelity minimalist soundwave / audio core -->
-  <g fill="#ffffff">
-    <!-- Bar 1 -->
-    <rect x="96" y="216" width="20" height="80" rx="10"/>
-    <!-- Bar 2 -->
-    <rect x="136" y="176" width="20" height="160" rx="10"/>
-    <!-- Bar 3 -->
-    <rect x="176" y="128" width="20" height="256" rx="10"/>
-    <!-- Bar 4 -->
-    <rect x="216" y="200" width="20" height="112" rx="10"/>
-    <!-- Bar 5 -->
-    <rect x="256" y="96" width="20" height="320" rx="10"/>
-    <!-- Bar 6 -->
-    <rect x="296" y="160" width="20" height="192" rx="10"/>
-    <!-- Bar 7 -->
-    <rect x="336" y="120" width="20" height="272" rx="10"/>
-    <!-- Bar 8 -->
-    <rect x="376" y="192" width="20" height="128" rx="10"/>
-    <!-- Bar 9 -->
-    <rect x="416" y="232" width="20" height="48" rx="10"/>
+  <rect width="1024" height="1024" rx="224" fill="url(#bgGrad)"/>
+  <path d="M 268.8 755.2 A 344 344 0 1 1 755.2 755.2" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="20" stroke-linecap="round"/>
+  <path d="M 268.8 755.2 A 344 344 0 1 1 855.5 494.0" fill="none" stroke="url(#dialGrad)" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="855.5" cy="494.0" r="9.5" fill="#ffffff"/>
+  <circle cx="512" cy="512" r="292" fill="url(#medGrad)" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.5"/>
+  <path d="M 464.0 299.5 A 128 128 0 0 1 560.0 299.5" fill="none" stroke="#38bdf8" stroke-opacity="0.90" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 437.5 273.8 A 164 164 0 0 1 586.5 273.8" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+  <g fill="url(#barGrad)">
+    <rect x="322" y="482" width="32" height="96" rx="16"/>
+    <rect x="380" y="439" width="32" height="182" rx="16"/>
+    <rect x="438" y="396" width="32" height="268" rx="16"/>
+    <rect x="496" y="356" width="32" height="348" rx="16"/>
+    <rect x="554" y="396" width="32" height="268" rx="16"/>
+    <rect x="612" y="439" width="32" height="182" rx="16"/>
+    <rect x="670" y="482" width="32" height="96" rx="16"/>
   </g>
-
-  <!-- Bit-perfect badge text indicator at bottom center -->
-  <text x="256" y="455" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="22" font-weight="700" letter-spacing="5" fill="#8e8e93">BIT-PERFECT</text>
+  <circle cx="512" cy="856" r="8.5" fill="#34d399"/>
 </svg>
 """#
 }

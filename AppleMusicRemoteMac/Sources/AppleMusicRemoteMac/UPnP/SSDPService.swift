@@ -53,11 +53,11 @@ public final class SSDPService: @unchecked Sendable {
             if let saved = saved, !saved.isEmpty {
                 return saved
             }
-            return "Apple Music Remote (Mac)"
+            return "AMR — Audio & Music Remote (Mac)"
         }
         set {
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let val = trimmed.isEmpty ? "Apple Music Remote (Mac)" : trimmed
+            let val = trimmed.isEmpty ? "AMR — Audio & Music Remote (Mac)" : trimmed
             AppStorageProvider.shared.set(val, forKey: "UPnPFriendlyName")
         }
     }

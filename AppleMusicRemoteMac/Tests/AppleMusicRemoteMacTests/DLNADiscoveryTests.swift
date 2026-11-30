@@ -115,13 +115,14 @@ final class DLNADiscoveryTests: XCTestCase {
     func testSelfAMRInstanceIgnoredDuringParse() {
         let manager = DLNADiscoveryManager.shared
         let selfLocation = URL(string: "http://127.0.0.1:8090/description.xml")!
+        let escapedFriendly = SSDPService.shared.friendlyName.replacingOccurrences(of: "&", with: "&amp;")
         let selfXML = """
         <?xml version="1.0" encoding="utf-8"?>
         <root xmlns="urn:schemas-upnp-org:device-1-0">
           <device>
             <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
-            <friendlyName>\(SSDPService.shared.friendlyName)</friendlyName>
-            <manufacturer>Apple Music Remote</manufacturer>
+            <friendlyName>\(escapedFriendly)</friendlyName>
+            <manufacturer>AMR — Audio &amp; Music Remote</manufacturer>
             <modelName>AMR-UPnP</modelName>
             <UDN>\(SSDPService.shared.deviceUDN)</UDN>
           </device>

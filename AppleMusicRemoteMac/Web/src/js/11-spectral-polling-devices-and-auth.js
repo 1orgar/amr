@@ -486,7 +486,7 @@
         window.MusicKit.configure({
           developerToken: devToken,
           app: {
-            name: 'Apple Music Remote',
+            name: 'AMR — Audio & Music Remote',
             build: '3.0.0'
           }
         });

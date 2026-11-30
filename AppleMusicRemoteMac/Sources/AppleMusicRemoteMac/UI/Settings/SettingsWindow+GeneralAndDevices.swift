@@ -49,7 +49,7 @@ extension SettingsWindow {
         serverDescLabel.widthAnchor.constraint(equalTo: serverRightStack.widthAnchor).isActive = true
 
         launchAtLoginSwitch = makeCheckbox(
-            title: isEn ? "Launch Apple Music Remote at login" : "Запускать Apple Music Remote при входе в macOS",
+            title: isEn ? "Launch Audio & Music Remote at login" : "Запускать Audio & Music Remote при входе в macOS",
             action: #selector(launchAtLoginToggled(_:))
         )
         aiCuratorSwitch = makeCheckbox(
@@ -115,7 +115,7 @@ extension SettingsWindow {
         )
 
         let devicesRow = buildClientDevicesRow()
-        let versionSubcaption = makeMusicSubcaption("Apple Music Remote v3.0.0 • \(ClientDeviceManager.shared.gitCommitShort)")
+        let versionSubcaption = makeMusicSubcaption("AMR — Audio & Music Remote v3.0.0 • \(ClientDeviceManager.shared.gitCommitShort)")
         let musicRightStack = NSStackView(views: [musicStatusControls, versionSubcaption])
         musicRightStack.orientation = .vertical
         musicRightStack.alignment = .leading

@@ -399,6 +399,7 @@ extension PlayerStatusEngine {
                 isLocal: hasLoc,
                 sampleRate: effectiveTrackRate,
                 bitDepth: effectiveTrackDepth,
+                bitRate: bRate > 0 ? bRate : nil,
                 catalogId: resolvedCatalogId,
                 persistentId: persistentId.isEmpty ? nil : persistentId
             )

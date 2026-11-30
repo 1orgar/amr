@@ -207,6 +207,25 @@
     state.track = newTrack;
     state.currentTrackId = (newTrack && (newTrack.id || newTrack.persistent_id || newTrack.numeric_id)) || 0;
 
+    if (data.source_sample_rate !== undefined || data.sourceSampleRate !== undefined) {
+      state.sourceSampleRate = Number(data.source_sample_rate || data.sourceSampleRate) || null;
+    } else if (newTrack && (newTrack.sample_rate || newTrack.sampleRate)) {
+      state.sourceSampleRate = Number(newTrack.sample_rate || newTrack.sampleRate) || null;
+    }
+    if (data.source_bit_depth !== undefined || data.sourceBitDepth !== undefined) {
+      state.sourceBitDepth = Number(data.source_bit_depth || data.sourceBitDepth) || null;
+    } else if (newTrack && (newTrack.bit_depth || newTrack.bitDepth)) {
+      state.sourceBitDepth = Number(newTrack.bit_depth || newTrack.bitDepth) || null;
+    }
+    if (data.source_bit_rate !== undefined || data.sourceBitRate !== undefined) {
+      const rawSrcBr = data.source_bit_rate !== undefined ? data.source_bit_rate : data.sourceBitRate;
+      state.sourceBitRate = rawSrcBr ? Number(rawSrcBr) : null;
+    } else if (newTrack && (newTrack.bit_rate || newTrack.bitRate)) {
+      state.sourceBitRate = Number(newTrack.bit_rate || newTrack.bitRate) || null;
+    } else if (isNewTrack) {
+      state.sourceBitRate = null;
+    }
+
     if (data.audio_device_name !== undefined || data.audioDeviceName !== undefined) {
       state.audioDeviceName = data.audio_device_name || data.audioDeviceName || '';
     }

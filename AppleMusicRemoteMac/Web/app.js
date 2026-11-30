@@ -946,7 +946,7 @@
   if (IS_EN) {
     const authDescEl = document.querySelector('#device-auth-overlay .overlay-desc');
     if (authDescEl) {
-      authDescEl.innerHTML = 'Open <strong>Apple Music Remote Settings</strong> on your Mac ("General" tab) and click <strong>"Authorize"</strong> next to this device.';
+      authDescEl.innerHTML = 'Open <strong>Audio &amp; Music Remote Settings</strong> on your Mac ("General" tab) and click <strong>"Authorize"</strong> next to this device.';
     }
     localizeDomNode(document.body, false);
     let isApplyingI18n = false;
@@ -3097,6 +3097,25 @@
     state.track = newTrack;
     state.currentTrackId = (newTrack && (newTrack.id || newTrack.persistent_id || newTrack.numeric_id)) || 0;
 
+    if (data.source_sample_rate !== undefined || data.sourceSampleRate !== undefined) {
+      state.sourceSampleRate = Number(data.source_sample_rate || data.sourceSampleRate) || null;
+    } else if (newTrack && (newTrack.sample_rate || newTrack.sampleRate)) {
+      state.sourceSampleRate = Number(newTrack.sample_rate || newTrack.sampleRate) || null;
+    }
+    if (data.source_bit_depth !== undefined || data.sourceBitDepth !== undefined) {
+      state.sourceBitDepth = Number(data.source_bit_depth || data.sourceBitDepth) || null;
+    } else if (newTrack && (newTrack.bit_depth || newTrack.bitDepth)) {
+      state.sourceBitDepth = Number(newTrack.bit_depth || newTrack.bitDepth) || null;
+    }
+    if (data.source_bit_rate !== undefined || data.sourceBitRate !== undefined) {
+      const rawSrcBr = data.source_bit_rate !== undefined ? data.source_bit_rate : data.sourceBitRate;
+      state.sourceBitRate = rawSrcBr ? Number(rawSrcBr) : null;
+    } else if (newTrack && (newTrack.bit_rate || newTrack.bitRate)) {
+      state.sourceBitRate = Number(newTrack.bit_rate || newTrack.bitRate) || null;
+    } else if (isNewTrack) {
+      state.sourceBitRate = null;
+    }
+
     if (data.audio_device_name !== undefined || data.audioDeviceName !== undefined) {
       state.audioDeviceName = data.audio_device_name || data.audioDeviceName || '';
     }
@@ -4849,7 +4868,21 @@
       return IS_EN ? 'Detecting Format…' : 'Определение формата…';
     }
     if ((state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm') && state.dspBadge) {
-      return state.dspBadge;
+      const t = state.track;
+      const isLossySrc = up.includes('AAC') || up.includes('MP3');
+      if (isLossySrc) {
+        const br = Number(state.sourceBitRate || (t && (t.bit_rate || t.bitRate)) || 256);
+        const codec = up.includes('MP3') ? 'MP3' : 'AAC';
+        return `${state.dspBadge} · ${IS_EN ? 'src' : 'исх.'} ${codec} ${br}k`;
+      }
+      const rMatch = String(raw || '').match(/(\d+(?:\.\d+)?)\s*(?:kHz|кГц)/i);
+      const sRate = Number(state.sourceSampleRate || (rMatch ? Math.round(parseFloat(rMatch[1]) * 1000) : 0) || (t && (t.sample_rate || t.sampleRate)) || 44100);
+      const dMatch = String(raw || '').match(/(\d+)-(?:bit|бит)/i);
+      const sBits = Number(state.sourceBitDepth || (dMatch ? parseInt(dMatch[1], 10) : 0) || (t && (t.bit_depth || t.bitDepth)) || (sRate >= 48000 ? 24 : 16));
+      const sKhz = (sRate / 1000).toFixed(1).replace(/\.0$/, '');
+      const sBr = Number(state.sourceBitRate || (t && (t.bit_rate || t.bitRate)) || 0);
+      const brPart = sBr > 320 ? ` ${sBr}k` : '';
+      return `${state.dspBadge} · ${IS_EN ? 'src' : 'исх.'} ALAC ${sBits}/${sKhz}${brPart}`;
     }
     if (!raw) return 'Bit-Perfect DAC';
     if (up.includes('192')) return 'Bit-Perfect • 192 kHz / 24-bit';
@@ -5521,11 +5554,20 @@
       formatBadge = 'ALAC Lossless';
     }
 
-    // Parse source sample rate and bit depth for Bit-Perfect & DSP verification
+    // Parse source sample rate, bit depth, and bitrate for Bit-Perfect & DSP verification
     const rateMatch = quality.match(/(\d+(?:\.\d+)?)\s*(?:kHz|кГц)/i);
-    const sourceRateHz = rateMatch ? Math.round(parseFloat(rateMatch[1]) * 1000) : (t && (t.sample_rate || t.sampleRate) ? Number(t.sample_rate || t.sampleRate) : null);
+    const sourceRateHz = state.sourceSampleRate
+      || (rateMatch ? Math.round(parseFloat(rateMatch[1]) * 1000) : null)
+      || (t && (t.sample_rate || t.sampleRate) ? Number(t.sample_rate || t.sampleRate) : null);
     const depthMatch = quality.match(/(\d+)-(?:bit|бит)/i);
-    const sourceBitDepth = depthMatch ? parseInt(depthMatch[1], 10) : (t && (t.bit_depth || t.bitDepth) ? Number(t.bit_depth || t.bitDepth) : null);
+    const sourceBitDepth = state.sourceBitDepth
+      || (depthMatch ? parseInt(depthMatch[1], 10) : null)
+      || (t && (t.bit_depth || t.bitDepth) ? Number(t.bit_depth || t.bitDepth) : null);
+    const brMatch = quality.match(/(\d+)\s*(?:kbps|кбит\/с)/i);
+    const sourceBitRateKbps = state.sourceBitRate
+      || (brMatch ? parseInt(brMatch[1], 10) : null)
+      || (t && (t.bit_rate || t.bitRate) ? Number(t.bit_rate || t.bitRate) : null)
+      || (isLossy ? 256 : null);
 
     const activeDev = (state.audioDevices || []).find(d => d.name === state.audioDeviceName || d.isDefault || d.is_default);
     const isNetworkRenderer = Boolean(
@@ -5641,10 +5683,68 @@
       return;
     }
 
-    if (dom.signalSourceBadge) dom.signalSourceBadge.textContent = formatBadge;
+    const srcKhzFormatted = (srcRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+    const pcmKbps = Math.round((srcRateVal * srcBitsVal * 2) / 1000);
+    const formatKbps = (kbps) => {
+      const s = String(Math.round(kbps));
+      return s.length > 3 ? `${s.slice(0, -3)}\u202F${s.slice(-3)}` : s;
+    };
+    const kbpsUnit = IS_EN ? 'kbps' : 'кбит/с';
+    const bitUnit = IS_EN ? 'bit' : 'бит';
+    const khzUnit = IS_EN ? 'kHz' : 'кГц';
+
+    const signalNodeSourceEl = document.getElementById('signal-node-source');
+    if (signalNodeSourceEl) {
+      signalNodeSourceEl.classList.toggle('dsp-origin-highlight', Boolean(isLocalDspActive));
+    }
+
+    if (dom.signalSourceBadge) {
+      if (!isCdnStall && !isBufferingStream && isLocalDspActive) {
+        dom.signalSourceBadge.textContent = isLossy
+          ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
+          : `ALAC ${srcBitsVal}/${srcKhzFormatted}`;
+      } else {
+        dom.signalSourceBadge.textContent = formatBadge;
+      }
+    }
     if (dom.signalSourceTitle) {
       dom.signalSourceTitle.textContent = t ? `${t.name} — ${t.artist}` : 'Apple Music';
     }
+
+    const originSpecsEl = document.getElementById('signal-source-origin-specs');
+    if (originSpecsEl) {
+      originSpecsEl.textContent = '';
+      if (!isCdnStall && !isBufferingStream) {
+        const makePill = (cls, text) => {
+          const span = document.createElement('span');
+          span.className = `signal-origin-pill ${cls}`;
+          span.textContent = text;
+          return span;
+        };
+        const codecLabel = isLossy
+          ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
+          : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS');
+        originSpecsEl.appendChild(makePill(isLossy ? 'lossy' : 'lossless', codecLabel));
+        originSpecsEl.appendChild(makePill('res', `${srcBitsVal}-${bitUnit} / ${srcKhzFormatted} ${khzUnit}`));
+        if (isLossy) {
+          originSpecsEl.appendChild(makePill('bitrate', `${sourceBitRateKbps || 256} ${kbpsUnit}`));
+        } else if (sourceBitRateKbps && sourceBitRateKbps > 320) {
+          originSpecsEl.appendChild(makePill('bitrate', `${formatKbps(sourceBitRateKbps)} ${kbpsUnit} (PCM ${formatKbps(pcmKbps)})`));
+        } else {
+          originSpecsEl.appendChild(makePill('bitrate', `PCM ${formatKbps(pcmKbps)} ${kbpsUnit}`));
+        }
+        if (isLocalDspActive) {
+          if (state.dspMode === 'sdm_dop') {
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult}`));
+          } else {
+            const nosRate = Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
+            const mult = Math.max(1, Math.round(nosRate / srcRateVal));
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ ${mult}× NOS`));
+          }
+        }
+      }
+    }
+
     if (dom.signalSourceDetails) {
       if (isCdnStall) {
         dom.signalSourceDetails.textContent = IS_EN
@@ -5654,6 +5754,14 @@
         dom.signalSourceDetails.textContent = IS_EN
           ? 'Buffering Apple Music stream (waiting for decoder start)…'
           : 'Буферизация потока Apple Music (ожидание старта декодера)…';
+      } else if (isLocalDspActive) {
+        dom.signalSourceDetails.textContent = isLossy
+          ? (IS_EN
+            ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
+            : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
+          : (IS_EN
+            ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
+            : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`);
       } else {
         dom.signalSourceDetails.textContent = isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality;
       }
@@ -7124,7 +7232,7 @@
         window.MusicKit.configure({
           developerToken: devToken,
           app: {
-            name: 'Apple Music Remote',
+            name: 'AMR — Audio & Music Remote',
             build: '3.0.0'
           }
         });
@@ -14629,6 +14737,47 @@
     container.addEventListener('touchcancel', handleTouchEnd);
   }
 
+  // --- Tablet / Desktop Single-Row Navigation Auto-Fit (No Horizontal Tab Scroll) ---
+  function syncDesktopNavFit() {
+    const header = document.querySelector('.desktop-nav-header');
+    const tabs = header ? header.querySelector('.desktop-nav-tabs') : null;
+    if (!header || !tabs) return;
+    if (header.offsetParent === null || header.clientWidth <= 0) return;
+
+    header.classList.remove('compact-nav-actions', 'icon-only-nav-tabs');
+    if (tabs.scrollWidth > tabs.clientWidth + 1) {
+      // Stage 1: Make TV & WLED right-side buttons icon-only so all 5 section titles fit on one row
+      header.classList.add('compact-nav-actions');
+      if (tabs.scrollWidth > tabs.clientWidth + 1) {
+        // Stage 2: On narrow portrait tablets, switch the 5 section tabs to crisp icons as well
+        header.classList.add('icon-only-nav-tabs');
+      }
+    }
+  }
+
+  (function initDesktopNavAutoFit() {
+    const header = document.querySelector('.desktop-nav-header');
+    if (!header) return;
+    let rafId = 0;
+    const scheduleFit = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        syncDesktopNavFit();
+      });
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(scheduleFit);
+      ro.observe(header);
+    }
+    window.addEventListener('resize', scheduleFit, { passive: true });
+    window.addEventListener('orientationchange', scheduleFit, { passive: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(scheduleFit).catch(() => {});
+    }
+    scheduleFit();
+  })();
+
 // === MODULE: 23-gestures-resize-and-motion-video.js ===
   function setupMiniPlayerGestures() {
     const mini = dom.miniPlayer;
@@ -15893,6 +16042,9 @@
       b.classList.toggle('hidden', !enabled);
       b.classList.toggle('active', isConfigured);
     });
+    if (typeof syncDesktopNavFit === 'function') {
+      requestAnimationFrame(syncDesktopNavFit);
+    }
 
     if (!enabled && popover) {
       blurFocusedInContainer(popover);
@@ -18628,7 +18780,7 @@
         const urlToShare = state.shareAccessUrl || window.location.origin;
         if (typeof navigator.share === 'function') {
           navigator.share({
-            title: 'Apple Music Remote',
+            title: 'AMR — Audio & Music Remote',
             text: translateTextToEn('Поделиться доступом'),
             url: urlToShare
           }).catch(() => {});

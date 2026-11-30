@@ -138,10 +138,10 @@ brew install --cask 1orgar/tap/amr
 ```
 
 ### Option 2 — Direct Universal 2 DMG
-1. Download **`AppleMusicRemoteMac-Universal.dmg`** from the [**Latest Release**](https://github.com/1orgar/amr/releases/latest) (`arm64` Apple Silicon & `x86_64` Intel, macOS 14.0 Sonoma or newer).
-2. Open the disk image and drag **`AppleMusicRemoteMac.app`** to **`/Applications`**.
+1. Download **`AMR-Universal.dmg`** from the [**Latest Release**](https://github.com/1orgar/amr/releases/latest) (`arm64` Apple Silicon & `x86_64` Intel, macOS 14.0 Sonoma or newer).
+2. Open the disk image and drag **`Audio & Music Remote.app`** to **`/Applications`**.
    * *The binary is signed with an Apple Developer ID certificate and notarized by Apple — macOS Gatekeeper opens it cleanly with zero terminal workarounds and zero Keychain prompts.*
-3. Launch **AMR** — a `🎵` icon appears in the macOS menu bar.
+3. Launch **Audio & Music Remote** — a waveform icon appears in the macOS menu bar.
 4. On first launch, approve the one-time macOS prompts (**`Music.app` Automation**, **Media & Apple Music Library**, **System Audio Capture**, and **Local Network**) so your Mac mini can operate 100% headless thereafter, then click **Open Web Remote** or scan the **QR Code** from the menu bar / settings window on your phone or tablet.
 
 > **Language Selection:** Both the native macOS app (Menu Bar + Settings) and the Web PWA automatically display **English** on all non-Russian systems (and Russian on `ru` locales, overridable anytime via `?lang=en` / `?lang=ru`).
@@ -165,7 +165,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 
 ### Build Application Bundle or Universal 2 DMG
 ```bash
-# Build native .app for current architecture -> AppleMusicRemoteMac/build/AppleMusicRemoteMac.app
+# Build native .app for current architecture -> AppleMusicRemoteMac/build/Audio & Music Remote.app
 ./AppleMusicRemoteMac/build_app.sh
 
 # Build Universal 2 (arm64 + x86_64) disk image -> AppleMusicRemoteMac-Universal.dmg

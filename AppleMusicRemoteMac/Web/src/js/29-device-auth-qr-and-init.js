@@ -449,7 +449,7 @@
         const urlToShare = state.shareAccessUrl || window.location.origin;
         if (typeof navigator.share === 'function') {
           navigator.share({
-            title: 'Apple Music Remote',
+            title: 'AMR — Audio & Music Remote',
             text: translateTextToEn('Поделиться доступом'),
             url: urlToShare
           }).catch(() => {});

@@ -10,7 +10,7 @@ import Darwin
 
 print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 print("  📻 Mock DLNA Renderer Server (Bluesound NODE NANO)")
-print("  Standalone test utility for Apple Music Remote (AMR)")
+print("  Standalone test utility for AMR — Audio & Music Remote")
 print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 
 var port: UInt16 = 8095

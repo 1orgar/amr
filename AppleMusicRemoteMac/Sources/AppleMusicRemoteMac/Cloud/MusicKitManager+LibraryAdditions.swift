@@ -137,7 +137,7 @@ extension MusicKitManager {
                 let payload: [String: Any] = [
                     "attributes": [
                         "name": plTitle,
-                        "description": AMRLocalization.tr("Added via Apple Music Remote", "Добавлено через Apple Music Remote")
+                        "description": AMRLocalization.tr("Added via AMR — Audio & Music Remote", "Добавлено через AMR — Audio & Music Remote")
                     ],
                     "relationships": [
                         "tracks": [

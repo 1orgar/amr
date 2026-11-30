@@ -601,6 +601,9 @@
       b.classList.toggle('hidden', !enabled);
       b.classList.toggle('active', isConfigured);
     });
+    if (typeof syncDesktopNavFit === 'function') {
+      requestAnimationFrame(syncDesktopNavFit);
+    }
 
     if (!enabled && popover) {
       blurFocusedInContainer(popover);

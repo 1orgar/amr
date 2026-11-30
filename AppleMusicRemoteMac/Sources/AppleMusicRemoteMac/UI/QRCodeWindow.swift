@@ -22,7 +22,7 @@ public final class QRCodeWindow: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Apple Music Remote — QR Code"
+        window.title = "AMR — Audio & Music Remote — QR Code"
         window.isReleasedWhenClosed = false
         window.level = .normal
         window.center()
@@ -66,7 +66,7 @@ public final class QRCodeWindow: NSWindowController {
         urlLabel.alignment = .center
         urlLabel.isSelectable = true
 
-        let hintLabel = NSTextField(labelWithString: isEn ? "Open the Camera or Apple Music Remote app on iOS on the same Wi-Fi network" : "Откройте камеру или приложение Apple Music Remote на iOS в той же сети Wi-Fi")
+        let hintLabel = NSTextField(labelWithString: isEn ? "Open the Camera or AMR — Audio & Music Remote app on iOS on the same Wi-Fi network" : "Откройте камеру или приложение AMR — Audio & Music Remote на iOS в той же сети Wi-Fi")
         hintLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         hintLabel.textColor = .tertiaryLabelColor
         hintLabel.alignment = .center

@@ -2,13 +2,14 @@
 set -euo pipefail
 
 # ==============================================================================
-# Apple Music Remote (AMR) - Universal DMG Builder (Intel x86_64 + Apple Silicon arm64)
+# AMR — Audio & Music Remote - Universal DMG Builder (Intel x86_64 + Apple Silicon arm64)
 # ==============================================================================
 
 ROOT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 MAC_DIR="$ROOT_DIR/AppleMusicRemoteMac"
 BUILD_DIR="$MAC_DIR/build"
-APP_NAME="AppleMusicRemoteMac"
+APP_NAME="Audio & Music Remote"
+BIN_STEM="amr-universal"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -89,7 +90,7 @@ swiftc -parse-as-library \
     "${FRAMEWORKS[@]}" \
     "$BUILD_DIR/sdm7_neon-arm64.o" \
     "${SWIFT_SOURCES[@]}" \
-    -o "$BUILD_DIR/${APP_NAME}-arm64"
+    -o "$BUILD_DIR/${BIN_STEM}-arm64"
 
 echo "🔨 Compiling for x86_64 (Intel)..."
 xcrun clang -O3 \
@@ -106,12 +107,12 @@ swiftc -parse-as-library \
     "${FRAMEWORKS[@]}" \
     "$BUILD_DIR/sdm7_neon-x86_64.o" \
     "${SWIFT_SOURCES[@]}" \
-    -o "$BUILD_DIR/${APP_NAME}-x86_64"
+    -o "$BUILD_DIR/${BIN_STEM}-x86_64"
 
 echo "🧬 Merging with lipo into Universal 2 binary..."
 lipo -create \
-    "$BUILD_DIR/${APP_NAME}-arm64" \
-    "$BUILD_DIR/${APP_NAME}-x86_64" \
+    "$BUILD_DIR/${BIN_STEM}-arm64" \
+    "$BUILD_DIR/${BIN_STEM}-x86_64" \
     -output "$MACOS_DIR/$APP_NAME"
 
 lipo -info "$MACOS_DIR/$APP_NAME"
@@ -191,9 +192,9 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Apple Music Remote</string>
+    <string>Audio &amp; Music Remote</string>
     <key>CFBundleDisplayName</key>
-    <string>Apple Music Remote Server</string>
+    <string>AMR — Audio &amp; Music Remote</string>
     <key>CFBundleIdentifier</key>
     <string>org.ksholokhov.amr.mac</string>
     <key>CFBundleVersion</key>
@@ -209,7 +210,7 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleExecutable</key>
-    <string>AppleMusicRemoteMac</string>
+    <string>Audio &amp; Music Remote</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
@@ -219,18 +220,17 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppleMusicUsageDescription</key>
-    <string>Apple Music Remote needs access to Apple Music to control playback and view your library.</string>
+    <string>AMR — Audio &amp; Music Remote needs access to your media library to control playback and browse your collection.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Apple Music Remote requires AppleEvents permission to control Music.app playback.</string>
+    <string>AMR — Audio &amp; Music Remote requires AppleEvents permission to control Music.app playback.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>Apple Music Remote needs audio capture access to perform real-time spectral quality verification and stream lossless PCM audio.</string>
+    <string>AMR — Audio &amp; Music Remote needs audio capture access to perform real-time spectral quality verification and studio DSP processing.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Apple Music Remote needs audio access to perform real-time spectral quality verification.</string>
+    <string>AMR — Audio &amp; Music Remote needs audio access to perform real-time spectral quality verification.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Apple Music Remote uses the local network for Web UI, UPnP/DLNA, and mobile remote control.</string>
+    <string>AMR — Audio &amp; Music Remote uses the local network for Web UI, UPnP/DLNA, and mobile remote control.</string>
     <key>NSBonjourServices</key>
     <array>
-        <string>_applemusicremote._tcp</string>
         <string>_amr._tcp</string>
         <string>_musc._tcp</string>
     </array>
@@ -290,9 +290,9 @@ ln -s /Applications "$DMG_STAGING/Applications"
 cp "$RESOURCES_DIR/AppIcon.icns" "$DMG_STAGING/.VolumeIcon.icns"
 find "$DMG_STAGING" -name ".DS_Store" -delete 2>/dev/null || true
 
-DMG_VOL_NAME="Apple Music Remote"
+DMG_VOL_NAME="Audio & Music Remote"
 DMG_MOUNT_POINT="/Volumes/$DMG_VOL_NAME"
-DMG_RW="$BUILD_DIR/${APP_NAME}-rw.dmg"
+DMG_RW="$BUILD_DIR/${BIN_STEM}-rw.dmg"
 rm -f "$DMG_RW"
 hdiutil detach "$DMG_MOUNT_POINT" -force >/dev/null 2>&1 || true
 

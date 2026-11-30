@@ -56,6 +56,23 @@ extension PlayerStatusEngine {
         let activeSourceDepth = !isLosslessQuality
             ? 16
             : (status.track?.bitDepth ?? BitPerfectLogMonitor.shared.currentDetectedBitDepth)
+        let resolvedSrcRateInt = Int((activeSourceRate ?? 44100.0).rounded())
+        let resolvedSrcDepthInt = activeSourceDepth ?? (resolvedSrcRateInt >= 48000 ? 24 : 16)
+        status.sourceSampleRate = resolvedSrcRateInt > 0 ? resolvedSrcRateInt : 44100
+        status.sourceBitDepth = resolvedSrcDepthInt
+        if let rawBr = status.track?.bitRate, rawBr > 0 {
+            if isLosslessQuality && rawBr <= 320 {
+                status.sourceBitRate = nil
+            } else {
+                status.sourceBitRate = rawBr
+            }
+        } else if !isLosslessQuality && status.audioQuality.contains("256") {
+            status.sourceBitRate = 256
+        } else if !isLosslessQuality && status.audioQuality.contains("320") {
+            status.sourceBitRate = 320
+        } else {
+            status.sourceBitRate = nil
+        }
 
         let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer()
         let hasActiveDLNA = (activeDLNA != nil)

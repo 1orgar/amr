@@ -392,12 +392,12 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
           <device>
             <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
             <friendlyName>\(friendlyName)</friendlyName>
-            <manufacturer>Apple Music Remote</manufacturer>
-            <manufacturerURL>https://github.com/ksholokhov/amr</manufacturerURL>
-            <modelDescription>Apple Music Remote UPnP/DLNA Media Renderer</modelDescription>
+            <manufacturer>AMR — Audio &amp; Music Remote</manufacturer>
+            <manufacturerURL>https://github.com/1orgar/amr</manufacturerURL>
+            <modelDescription>AMR — Audio &amp; Music Remote UPnP/DLNA Media Renderer</modelDescription>
             <modelName>AMR-MediaRenderer</modelName>
-            <modelNumber>2.0</modelNumber>
-            <modelURL>https://github.com/ksholokhov/amr</modelURL>
+            <modelNumber>3.0</modelNumber>
+            <modelURL>https://github.com/1orgar/amr</modelURL>
             <serialNumber>AMR-MAC-\(SSDPService.shared.deviceUUID.prefix(8))</serialNumber>
             <UDN>\(udn)</UDN>
             <iconList>

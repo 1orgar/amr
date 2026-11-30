@@ -249,7 +249,21 @@
       return IS_EN ? 'Detecting Format…' : 'Определение формата…';
     }
     if ((state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm') && state.dspBadge) {
-      return state.dspBadge;
+      const t = state.track;
+      const isLossySrc = up.includes('AAC') || up.includes('MP3');
+      if (isLossySrc) {
+        const br = Number(state.sourceBitRate || (t && (t.bit_rate || t.bitRate)) || 256);
+        const codec = up.includes('MP3') ? 'MP3' : 'AAC';
+        return `${state.dspBadge} · ${IS_EN ? 'src' : 'исх.'} ${codec} ${br}k`;
+      }
+      const rMatch = String(raw || '').match(/(\d+(?:\.\d+)?)\s*(?:kHz|кГц)/i);
+      const sRate = Number(state.sourceSampleRate || (rMatch ? Math.round(parseFloat(rMatch[1]) * 1000) : 0) || (t && (t.sample_rate || t.sampleRate)) || 44100);
+      const dMatch = String(raw || '').match(/(\d+)-(?:bit|бит)/i);
+      const sBits = Number(state.sourceBitDepth || (dMatch ? parseInt(dMatch[1], 10) : 0) || (t && (t.bit_depth || t.bitDepth)) || (sRate >= 48000 ? 24 : 16));
+      const sKhz = (sRate / 1000).toFixed(1).replace(/\.0$/, '');
+      const sBr = Number(state.sourceBitRate || (t && (t.bit_rate || t.bitRate)) || 0);
+      const brPart = sBr > 320 ? ` ${sBr}k` : '';
+      return `${state.dspBadge} · ${IS_EN ? 'src' : 'исх.'} ALAC ${sBits}/${sKhz}${brPart}`;
     }
     if (!raw) return 'Bit-Perfect DAC';
     if (up.includes('192')) return 'Bit-Perfect • 192 kHz / 24-bit';

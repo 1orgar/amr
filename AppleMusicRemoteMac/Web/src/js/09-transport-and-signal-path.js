@@ -210,11 +210,20 @@
       formatBadge = 'ALAC Lossless';
     }
 
-    // Parse source sample rate and bit depth for Bit-Perfect & DSP verification
+    // Parse source sample rate, bit depth, and bitrate for Bit-Perfect & DSP verification
     const rateMatch = quality.match(/(\d+(?:\.\d+)?)\s*(?:kHz|кГц)/i);
-    const sourceRateHz = rateMatch ? Math.round(parseFloat(rateMatch[1]) * 1000) : (t && (t.sample_rate || t.sampleRate) ? Number(t.sample_rate || t.sampleRate) : null);
+    const sourceRateHz = state.sourceSampleRate
+      || (rateMatch ? Math.round(parseFloat(rateMatch[1]) * 1000) : null)
+      || (t && (t.sample_rate || t.sampleRate) ? Number(t.sample_rate || t.sampleRate) : null);
     const depthMatch = quality.match(/(\d+)-(?:bit|бит)/i);
-    const sourceBitDepth = depthMatch ? parseInt(depthMatch[1], 10) : (t && (t.bit_depth || t.bitDepth) ? Number(t.bit_depth || t.bitDepth) : null);
+    const sourceBitDepth = state.sourceBitDepth
+      || (depthMatch ? parseInt(depthMatch[1], 10) : null)
+      || (t && (t.bit_depth || t.bitDepth) ? Number(t.bit_depth || t.bitDepth) : null);
+    const brMatch = quality.match(/(\d+)\s*(?:kbps|кбит\/с)/i);
+    const sourceBitRateKbps = state.sourceBitRate
+      || (brMatch ? parseInt(brMatch[1], 10) : null)
+      || (t && (t.bit_rate || t.bitRate) ? Number(t.bit_rate || t.bitRate) : null)
+      || (isLossy ? 256 : null);
 
     const activeDev = (state.audioDevices || []).find(d => d.name === state.audioDeviceName || d.isDefault || d.is_default);
     const isNetworkRenderer = Boolean(
@@ -330,10 +339,68 @@
       return;
     }
 
-    if (dom.signalSourceBadge) dom.signalSourceBadge.textContent = formatBadge;
+    const srcKhzFormatted = (srcRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+    const pcmKbps = Math.round((srcRateVal * srcBitsVal * 2) / 1000);
+    const formatKbps = (kbps) => {
+      const s = String(Math.round(kbps));
+      return s.length > 3 ? `${s.slice(0, -3)}\u202F${s.slice(-3)}` : s;
+    };
+    const kbpsUnit = IS_EN ? 'kbps' : 'кбит/с';
+    const bitUnit = IS_EN ? 'bit' : 'бит';
+    const khzUnit = IS_EN ? 'kHz' : 'кГц';
+
+    const signalNodeSourceEl = document.getElementById('signal-node-source');
+    if (signalNodeSourceEl) {
+      signalNodeSourceEl.classList.toggle('dsp-origin-highlight', Boolean(isLocalDspActive));
+    }
+
+    if (dom.signalSourceBadge) {
+      if (!isCdnStall && !isBufferingStream && isLocalDspActive) {
+        dom.signalSourceBadge.textContent = isLossy
+          ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
+          : `ALAC ${srcBitsVal}/${srcKhzFormatted}`;
+      } else {
+        dom.signalSourceBadge.textContent = formatBadge;
+      }
+    }
     if (dom.signalSourceTitle) {
       dom.signalSourceTitle.textContent = t ? `${t.name} — ${t.artist}` : 'Apple Music';
     }
+
+    const originSpecsEl = document.getElementById('signal-source-origin-specs');
+    if (originSpecsEl) {
+      originSpecsEl.textContent = '';
+      if (!isCdnStall && !isBufferingStream) {
+        const makePill = (cls, text) => {
+          const span = document.createElement('span');
+          span.className = `signal-origin-pill ${cls}`;
+          span.textContent = text;
+          return span;
+        };
+        const codecLabel = isLossy
+          ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
+          : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS');
+        originSpecsEl.appendChild(makePill(isLossy ? 'lossy' : 'lossless', codecLabel));
+        originSpecsEl.appendChild(makePill('res', `${srcBitsVal}-${bitUnit} / ${srcKhzFormatted} ${khzUnit}`));
+        if (isLossy) {
+          originSpecsEl.appendChild(makePill('bitrate', `${sourceBitRateKbps || 256} ${kbpsUnit}`));
+        } else if (sourceBitRateKbps && sourceBitRateKbps > 320) {
+          originSpecsEl.appendChild(makePill('bitrate', `${formatKbps(sourceBitRateKbps)} ${kbpsUnit} (PCM ${formatKbps(pcmKbps)})`));
+        } else {
+          originSpecsEl.appendChild(makePill('bitrate', `PCM ${formatKbps(pcmKbps)} ${kbpsUnit}`));
+        }
+        if (isLocalDspActive) {
+          if (state.dspMode === 'sdm_dop') {
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult}`));
+          } else {
+            const nosRate = Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
+            const mult = Math.max(1, Math.round(nosRate / srcRateVal));
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ ${mult}× NOS`));
+          }
+        }
+      }
+    }
+
     if (dom.signalSourceDetails) {
       if (isCdnStall) {
         dom.signalSourceDetails.textContent = IS_EN
@@ -343,6 +410,14 @@
         dom.signalSourceDetails.textContent = IS_EN
           ? 'Buffering Apple Music stream (waiting for decoder start)…'
           : 'Буферизация потока Apple Music (ожидание старта декодера)…';
+      } else if (isLocalDspActive) {
+        dom.signalSourceDetails.textContent = isLossy
+          ? (IS_EN
+            ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
+            : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
+          : (IS_EN
+            ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
+            : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`);
       } else {
         dom.signalSourceDetails.textContent = isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality;
       }

@@ -4,7 +4,7 @@ set -e
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 DIR="$SCRIPT_DIR"
 ROOT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
-APP_NAME="AppleMusicRemoteMac"
+APP_NAME="Audio & Music Remote"
 BUILD_DIR="$SCRIPT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
@@ -148,9 +148,9 @@ cat << EOF > "$CONTENTS_DIR/Info.plist"
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Apple Music Remote</string>
+    <string>Audio &amp; Music Remote</string>
     <key>CFBundleDisplayName</key>
-    <string>Apple Music Remote Server</string>
+    <string>AMR — Audio &amp; Music Remote</string>
     <key>CFBundleIdentifier</key>
     <string>org.ksholokhov.amr.mac</string>
     <key>CFBundleVersion</key>
@@ -164,7 +164,7 @@ cat << EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>
-    <string>AppleMusicRemoteMac</string>
+    <string>Audio &amp; Music Remote</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
@@ -174,18 +174,17 @@ cat << EOF > "$CONTENTS_DIR/Info.plist"
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppleMusicUsageDescription</key>
-    <string>Apple Music Remote needs access to Apple Music to control playback and view your library.</string>
+    <string>AMR — Audio &amp; Music Remote needs access to your media library to control playback and browse your collection.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Apple Music Remote needs permission to control the Music app.</string>
+    <string>AMR — Audio &amp; Music Remote needs permission to control the Music app.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>Apple Music Remote needs audio capture access to perform real-time spectral quality verification and stream lossless PCM audio.</string>
+    <string>AMR — Audio &amp; Music Remote needs audio capture access to perform real-time spectral quality verification and studio DSP processing.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Apple Music Remote needs audio access to perform real-time spectral quality verification.</string>
+    <string>AMR — Audio &amp; Music Remote needs audio access to perform real-time spectral quality verification.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Apple Music Remote uses the local network for Web UI, UPnP/DLNA, and mobile remote control.</string>
+    <string>AMR — Audio &amp; Music Remote uses the local network for Web UI, UPnP/DLNA, and mobile remote control.</string>
     <key>NSBonjourServices</key>
     <array>
-        <string>_applemusicremote._tcp</string>
         <string>_amr._tcp</string>
         <string>_musc._tcp</string>
     </array>

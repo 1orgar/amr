@@ -86,7 +86,7 @@ extension SettingsWindow {
     internal func commitPendingTextFields() {
         if UPnPMediaRendererServer.shared.isEnabled, let field = upnpFriendlyNameField {
             let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let name = text.isEmpty ? "Apple Music Remote (Mac)" : text
+            let name = text.isEmpty ? "AMR — Audio & Music Remote (Mac)" : text
             if name != SSDPService.shared.friendlyName {
                 SSDPService.shared.friendlyName = name
                 SSDPService.shared.sendAliveNotifications()

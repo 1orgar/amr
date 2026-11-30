@@ -2,7 +2,7 @@
 //  AppDelegate.swift
 //  AppleMusicRemoteMac
 //
-//  Application Delegate for Apple Music Remote macOS Server
+//  Application Delegate for AMR — Audio & Music Remote macOS Server
 //
 
 import AppKit
@@ -15,7 +15,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
         // 0. Initialize Persistent Diagnostic File Logger (if enabled in Settings)
         DiagnosticLogger.shared.setupAtLaunch()
 
-        NSLog("[AppDelegate] Starting Apple Music Remote (100%% Pure Swift Server)...")
+        NSLog("[AppDelegate] Starting AMR — Audio & Music Remote (100%% Pure Swift Server)...")
 
         // 1. Setup Menu Bar UI
         MenuManager.shared.setup()
@@ -168,7 +168,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
         }
         CloudSettingsSyncService.shared.startIfEnabled()
 
-        NSLog("[AppDelegate] Apple Music Remote initialized successfully.")
+        NSLog("[AppDelegate] AMR — Audio & Music Remote initialized successfully.")
     }
 
     nonisolated private static func performStartupStagedTracksCleanupPass() {
@@ -188,7 +188,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        NSLog("[AppDelegate] Terminating Apple Music Remote...")
+        NSLog("[AppDelegate] Terminating AMR — Audio & Music Remote...")
         PlaybackStateStore.shared.cleanupStagedTemporaryTracksSyncOnTerminate()
         MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false, synchronous: true)
         let sema = DispatchSemaphore(value: 0)

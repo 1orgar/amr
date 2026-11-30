@@ -181,17 +181,17 @@ func renderDMGBackground(scale: Int, outputPath: String) throws {
         kern: 0.75
     )
 
-    // 5. Main Headline: "Apple Music " (White) + "Bit-Perfect & DSP" (Crimson -> Violet -> Cyan Gradient)
-    let titleFont = makeFont(name: "SFProDisplay-Bold", fallbackWeight: .bold, size: 24.5)
-    let part1Attr = NSAttributedString(string: "Apple Music ", attributes: [
+    // 5. Main Headline: "AMR — " (White) + "Audio & Music Remote" (Crimson -> Violet -> Cyan Gradient)
+    let titleFont = makeFont(name: "SFProDisplay-Bold", fallbackWeight: .bold, size: 22.5)
+    let part1Attr = NSAttributedString(string: "AMR — ", attributes: [
         NSAttributedString.Key(kCTFontAttributeName as String): titleFont,
         NSAttributedString.Key(kCTForegroundColorAttributeName as String): srgb(255, 255, 255),
-        NSAttributedString.Key.kern: -0.4
+        NSAttributedString.Key.kern: -0.35
     ])
-    let part2Attr = NSAttributedString(string: "Bit-Perfect & DSP", attributes: [
+    let part2Attr = NSAttributedString(string: "Audio & Music Remote", attributes: [
         NSAttributedString.Key(kCTFontAttributeName as String): titleFont,
         NSAttributedString.Key(kCTForegroundColorAttributeName as String): srgb(255, 255, 255),
-        NSAttributedString.Key.kern: -0.4
+        NSAttributedString.Key.kern: -0.35
     ])
     let m1 = measureLine(part1Attr)
     let m2 = measureLine(part2Attr)
@@ -243,7 +243,7 @@ func renderDMGBackground(scale: Int, outputPath: String) throws {
 
     drawCenteredText(
         ctx,
-        text: "Drag AppleMusicRemoteMac to Applications to install",
+        text: "Drag Audio & Music Remote to Applications to install",
         font: makeFont(name: "SFProText-Regular", fallbackWeight: .regular, size: 12.5),
         color: srgb(161, 168, 184, 0.92),
         centerX: logicalWidth * 0.5,

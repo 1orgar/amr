@@ -18,7 +18,7 @@ final class Phase2LibraryAndHTTPTests: XCTestCase {
     }
 
     func testETagComputationAndIfNoneMatchRFC7232Matching() {
-        let payload = Data("Apple Music Remote Static Bundle".utf8)
+        let payload = Data("AMR — Audio & Music Remote Static Bundle".utf8)
         let rawETag = WebSocketServer.computeETag(for: payload)
         let gzipETag = WebSocketServer.computeETag(for: payload, variant: "gzip")
         XCTAssertNotEqual(rawETag, gzipETag, "Compressed and uncompressed representations must have distinct strong ETags")

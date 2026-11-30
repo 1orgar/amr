@@ -41,7 +41,7 @@ final class WebSocketServerTests: XCTestCase {
         let server = WebSocketServer.shared
 
         // 1. Small payload (<= 125 bytes)
-        let smallPayload = Data("Hello, Apple Music Remote!".utf8)
+        let smallPayload = Data("Hello, AMR — Audio & Music Remote!".utf8)
         let smallFrame = server.makeWebSocketFrame(payload: smallPayload, opcode: 0x01)
         XCTAssertEqual(smallFrame[0], 0x81) // FIN + text opcode
         XCTAssertEqual(smallFrame[1], UInt8(smallPayload.count)) // No mask bit, length
@@ -122,7 +122,7 @@ final class WebSocketServerTests: XCTestCase {
         // Existing files
         let html = server.loadWebAsset(filename: "index.html")
         XCTAssertNotNil(html)
-        XCTAssertTrue(html?.contains("Apple Music Remote") ?? false)
+        XCTAssertTrue((html?.contains("Audio &amp; Music Remote") ?? false) || (html?.contains("Audio & Music Remote") ?? false))
 
         let css = server.loadWebAsset(filename: "style.css")
         XCTAssertNotNil(css)

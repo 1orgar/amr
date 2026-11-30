@@ -1,7 +1,7 @@
 {
-  "name": "Apple Music Remote",
+  "name": "AMR — Audio & Music Remote",
   "short_name": "AMR",
-  "description": "Bit-Perfect High-Fidelity Remote for Apple Music on macOS",
+  "description": "Bit-Perfect CoreAudio, 64-Bit Studio DSP & Pure OLED Remote for macOS",
   "id": "/",
   "start_url": "/?pwa=1",
   "scope": "/",

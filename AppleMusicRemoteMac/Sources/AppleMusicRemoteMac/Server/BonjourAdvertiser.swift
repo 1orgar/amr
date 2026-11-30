@@ -2,7 +2,7 @@
 //  BonjourAdvertiser.swift
 //  AppleMusicRemoteMac
 //
-//  Pure Swift Bonjour / mDNS service advertiser for Apple Music Remote
+//  Pure Swift Bonjour / mDNS service advertiser for AMR — Audio & Music Remote
 //
 
 import Foundation
@@ -28,8 +28,8 @@ public final class BonjourAdvertiser: NSObject, NetServiceDelegate, @unchecked S
 
         self.advertisedPort = port
         let hostName = Host.current().localizedName ?? Host.current().name ?? "Mac"
-        let serviceName = name ?? "\(hostName) (Apple Music Remote)"
-        let serviceType = "_applemusicremote._tcp."
+        let serviceName = name ?? "\(hostName) (AMR — Audio & Music Remote)"
+        let serviceType = "_amr._tcp."
 
         let service = NetService(
             domain: "local.",

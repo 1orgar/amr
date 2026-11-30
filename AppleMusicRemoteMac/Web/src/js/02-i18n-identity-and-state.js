@@ -204,7 +204,7 @@
   if (IS_EN) {
     const authDescEl = document.querySelector('#device-auth-overlay .overlay-desc');
     if (authDescEl) {
-      authDescEl.innerHTML = 'Open <strong>Apple Music Remote Settings</strong> on your Mac ("General" tab) and click <strong>"Authorize"</strong> next to this device.';
+      authDescEl.innerHTML = 'Open <strong>Audio &amp; Music Remote Settings</strong> on your Mac ("General" tab) and click <strong>"Authorize"</strong> next to this device.';
     }
     localizeDomNode(document.body, false);
     let isApplyingI18n = false;

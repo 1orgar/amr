@@ -13,21 +13,21 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="AMR 3.0 — Apple Music Bit-Perfect CoreAudio Server, 64-Bit Studio DSP & Pure OLED Remote for macOS.">
+  <meta name="description" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect CoreAudio Server, 64-Bit Studio DSP &amp; Pure OLED Remote for macOS.">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Apple Music Remote (AMR)">
-  <meta property="og:title" content="AMR 3.0 — Apple Music Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta property="og:site_name" content="AMR — Audio &amp; Music Remote">
+  <meta property="og:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta property="og:image" content="/assets/og-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMR 3.0 — Apple Music Bit-Perfect &amp; DSP on Pure Black OLED">
+  <meta property="og:image:alt" content="AMR — Audio &amp; Music Remote 3.0 on Pure Black OLED">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="AMR 3.0 — Apple Music Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta name="twitter:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta name="twitter:image" content="/assets/og-preview.png">
-  <title>Apple Music Remote</title>
+  <title>AMR — Audio &amp; Music Remote</title>
 
   <link rel="icon" type="image/svg+xml" href="/apple-touch-icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="/apple-touch-icon-192.png">
@@ -36,7 +36,7 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon-192.png">
   <link rel="apple-touch-icon" sizes="512x512" href="/apple-touch-icon-512.png">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/style.css?v=bc14d86d">
+  <link rel="stylesheet" href="/style.css?v=96106801">
   <script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async></script>
 </head>
 <body>
@@ -63,7 +63,7 @@
         </svg>
       </div>
       <h2 class="overlay-title">Ожидание авторизации на Mac</h2>
-      <p class="overlay-desc">Откройте <strong>Настройки Apple Music Remote</strong> на Mac (вкладка «Основные») и нажмите <strong>«Авторизовать»</strong> напротив этого устройства.</p>
+      <p class="overlay-desc">Откройте <strong>Настройки Audio &amp; Music Remote</strong> на Mac (вкладка «Основные») и нажмите <strong>«Авторизовать»</strong> напротив этого устройства.</p>
 
       <div class="device-auth-meta-box">
         <div class="device-auth-meta-row">
@@ -257,28 +257,66 @@
       <!-- Desktop Navigation Tabs -->
       <nav class="desktop-nav-header">
         <div class="desktop-nav-tabs">
-          <button class="nav-tab-btn active" data-target="home">Главная</button>
-          <button class="nav-tab-btn" data-target="playlists">Плейлисты</button>
-          <button class="nav-tab-btn" data-target="library">Медиатека</button>
-          <button class="nav-tab-btn" data-target="queue">Очередь</button>
-          <button class="nav-tab-btn" data-target="search">Поиск</button>
+          <button class="nav-tab-btn active" type="button" data-target="home" title="Главная" aria-label="Главная">
+            <svg class="nav-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+              <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+            </svg>
+            <span class="nav-tab-label">Главная</span>
+          </button>
+          <button class="nav-tab-btn" type="button" data-target="playlists" title="Плейлисты" aria-label="Плейлисты">
+            <svg class="nav-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="15" y2="6"/>
+              <line x1="3" y1="11" x2="15" y2="11"/>
+              <line x1="3" y1="16" x2="11" y2="16"/>
+              <path d="M17 17V8l4-1v8"/>
+              <circle cx="15" cy="17" r="2"/>
+            </svg>
+            <span class="nav-tab-label">Плейлисты</span>
+          </button>
+          <button class="nav-tab-btn" type="button" data-target="library" title="Медиатека" aria-label="Медиатека">
+            <svg class="nav-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              <line x1="9" y1="7" x2="15" y2="7"/>
+              <line x1="9" y1="11" x2="13" y2="11"/>
+            </svg>
+            <span class="nav-tab-label">Медиатека</span>
+          </button>
+          <button class="nav-tab-btn" type="button" data-target="queue" title="Очередь" aria-label="Очередь">
+            <svg class="nav-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6"/>
+              <line x1="8" y1="12" x2="21" y2="12"/>
+              <line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/>
+              <line x1="3" y1="12" x2="3.01" y2="12"/>
+              <line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+            <span class="nav-tab-label">Очередь</span>
+          </button>
+          <button class="nav-tab-btn" type="button" data-target="search" title="Поиск" aria-label="Поиск">
+            <svg class="nav-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <span class="nav-tab-label">Поиск</span>
+          </button>
         </div>
         <div class="desktop-nav-actions">
-          <button id="btn-standby-mode" class="top-bar-pill-btn" type="button" title="Полноэкранный режим StandBy / TV с живыми обложками">
+          <button id="btn-standby-mode" class="top-bar-pill-btn" type="button" title="Полноэкранный режим StandBy / TV с живыми обложками" aria-label="StandBy TV">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
               <line x1="8" y1="21" x2="16" y2="21"/>
               <line x1="12" y1="17" x2="12" y2="21"/>
             </svg>
-            <span>StandBy TV</span>
+            <span class="top-bar-pill-label">StandBy TV</span>
           </button>
-          <button id="btn-top-settings" class="top-bar-pill-btn hidden" type="button" title="Настройки WLED DDP Ambilight">
+          <button id="btn-top-settings" class="top-bar-pill-btn hidden" type="button" title="Настройки WLED DDP Ambilight" aria-label="WLED DDP">
             <span id="wled-status-dot" class="wled-status-dot"></span>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
-            <span>WLED DDP</span>
+            <span class="top-bar-pill-label">WLED DDP</span>
           </button>
         </div>
       </nav>
@@ -1119,6 +1157,7 @@
                   <span id="signal-source-badge" class="signal-node-format">ALAC Lossless</span>
                 </div>
                 <div id="signal-source-title" class="signal-node-name">Apple Music</div>
+                <div id="signal-source-origin-specs" class="signal-source-origin-specs"></div>
                 <div id="signal-source-details" class="signal-node-meta">24-bit / 192.0 kHz ALAC</div>
               </div>
             </div>
@@ -1851,7 +1890,7 @@
             </svg>
           </div>
           <div class="signal-verified-info">
-            <div class="signal-verified-title">Apple Music Remote v3.0.0</div>
+            <div class="signal-verified-title">AMR — Audio &amp; Music Remote v3.0.0</div>
             <div class="signal-verified-desc">Авторизованный клиент • Bit-Perfect CoreAudio • vDSP FFT</div>
           </div>
         </div>
@@ -1865,7 +1904,7 @@
                 <span class="signal-node-badge">СБОРКА</span>
                 <span id="amr-info-commit-badge" class="signal-node-format highlight-green">7278dab</span>
               </div>
-              <div class="signal-node-name">Apple Music Remote Mac</div>
+              <div class="signal-node-name">Audio &amp; Music Remote (macOS)</div>
               <div id="amr-info-commit-details" class="signal-node-meta">Последний коммит: 7278dab (2026-11-04) • Pure Swift Server</div>
 
               <div class="amr-share-actions-row">
@@ -2024,6 +2063,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=3ea4e7fd"></script>
+  <script src="/app.js?v=21198c4f"></script>
 </body>
 </html>

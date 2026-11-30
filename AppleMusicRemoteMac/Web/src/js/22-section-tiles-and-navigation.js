@@ -603,3 +603,44 @@
     container.addEventListener('touchend', handleTouchEnd);
     container.addEventListener('touchcancel', handleTouchEnd);
   }
+
+  // --- Tablet / Desktop Single-Row Navigation Auto-Fit (No Horizontal Tab Scroll) ---
+  function syncDesktopNavFit() {
+    const header = document.querySelector('.desktop-nav-header');
+    const tabs = header ? header.querySelector('.desktop-nav-tabs') : null;
+    if (!header || !tabs) return;
+    if (header.offsetParent === null || header.clientWidth <= 0) return;
+
+    header.classList.remove('compact-nav-actions', 'icon-only-nav-tabs');
+    if (tabs.scrollWidth > tabs.clientWidth + 1) {
+      // Stage 1: Make TV & WLED right-side buttons icon-only so all 5 section titles fit on one row
+      header.classList.add('compact-nav-actions');
+      if (tabs.scrollWidth > tabs.clientWidth + 1) {
+        // Stage 2: On narrow portrait tablets, switch the 5 section tabs to crisp icons as well
+        header.classList.add('icon-only-nav-tabs');
+      }
+    }
+  }
+
+  (function initDesktopNavAutoFit() {
+    const header = document.querySelector('.desktop-nav-header');
+    if (!header) return;
+    let rafId = 0;
+    const scheduleFit = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        syncDesktopNavFit();
+      });
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(scheduleFit);
+      ro.observe(header);
+    }
+    window.addEventListener('resize', scheduleFit, { passive: true });
+    window.addEventListener('orientationchange', scheduleFit, { passive: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(scheduleFit).catch(() => {});
+    }
+    scheduleFit();
+  })();

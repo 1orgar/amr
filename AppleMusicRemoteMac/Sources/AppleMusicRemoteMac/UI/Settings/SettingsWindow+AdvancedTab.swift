@@ -78,7 +78,7 @@ extension SettingsWindow {
         )
 
         upnpFriendlyNameField = NSTextField()
-        upnpFriendlyNameField.placeholderString = "Apple Music Remote (Mac)"
+        upnpFriendlyNameField.placeholderString = "AMR — Audio & Music Remote (Mac)"
         upnpFriendlyNameField.bezelStyle = .roundedBezel
         upnpFriendlyNameField.font = NSFont.systemFont(ofSize: 12)
         upnpFriendlyNameField.widthAnchor.constraint(equalToConstant: 215).isActive = true
@@ -244,7 +244,7 @@ extension SettingsWindow {
 
     @objc internal func saveFriendlyNameClicked() {
         let text = upnpFriendlyNameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = text.isEmpty ? "Apple Music Remote (Mac)" : text
+        let name = text.isEmpty ? "AMR — Audio & Music Remote (Mac)" : text
         SSDPService.shared.friendlyName = name
         upnpFriendlyNameField.stringValue = name
         SSDPService.shared.sendAliveNotifications()

@@ -1,5 +1,5 @@
-// Apple Music Remote (AMR) - Service Worker for PWA
-const CACHE_NAME = 'amr-shell-5295cdab';
+// AMR — Audio & Music Remote - Service Worker for PWA
+const CACHE_NAME = 'amr-shell-690a6dc4';
 
 const SHELL_PATHS = new Set([
   '/',
