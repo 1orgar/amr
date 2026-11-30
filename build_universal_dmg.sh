@@ -16,7 +16,7 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 MODULE_CACHE="$BUILD_DIR/ModuleCache"
 DMG_STAGING="$BUILD_DIR/dmg_staging"
-DMG_NAME="AppleMusicRemoteMac-Universal.dmg"
+DMG_NAME="AMR-Universal.dmg"
 DMG_OUTPUT="$ROOT_DIR/$DMG_NAME"
 ENTITLEMENTS_PLIST="$MAC_DIR/Entitlements.plist"
 

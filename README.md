@@ -168,7 +168,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-pa
 # Build native .app for current architecture -> AppleMusicRemoteMac/build/Audio & Music Remote.app
 ./AppleMusicRemoteMac/build_app.sh
 
-# Build Universal 2 (arm64 + x86_64) disk image -> AppleMusicRemoteMac-Universal.dmg
+# Build Universal 2 (arm64 + x86_64) disk image -> AMR-Universal.dmg
 ./build_universal_dmg.sh
 ```
 

@@ -105,8 +105,8 @@ if [ "$HAS_CREDS" = "0" ]; then
     echo "✅ Профиль '$PROFILE_NAME' успешно сохранён!"
 fi
 
-if [ "$SKIP_BUILD" = "1" ] && [ -f "$ROOT_DIR/AppleMusicRemoteMac-Universal.dmg" ]; then
-    DMG_OUTPUT="$ROOT_DIR/AppleMusicRemoteMac-Universal.dmg"
+if [ "$SKIP_BUILD" = "1" ] && [ -f "$ROOT_DIR/AMR-Universal.dmg" ]; then
+    DMG_OUTPUT="$ROOT_DIR/AMR-Universal.dmg"
     echo ""
     echo "🛡️ Отправляю готовый $DMG_OUTPUT в Apple Notary Service (профиль: $PROFILE_NAME)..."
     NOTARY_TXT_OUT="$(mktemp -t amr_notary_result.XXXXXX.txt)"
