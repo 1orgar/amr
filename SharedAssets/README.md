@@ -1,6 +1,6 @@
-# Apple Music Remote — Graphic Assets & Visual Resources
+# AMR — Audio & Music Remote — Graphic Assets & Visual Resources
 
-Official visual design assets and Xcode Asset Catalog for Apple Music Remote (macOS & iOS).
+Official visual design assets and Xcode Asset Catalog for **AMR — Audio & Music Remote** (macOS & iOS).
 
 ---
 

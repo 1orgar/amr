@@ -1,6 +1,6 @@
 # AMR Hybrid 64-Bit Studio DSP Engine: DSD DoP (7EC SDM), HQ PCM NOS & Room Auto-PEQ
 
-**Apple Music Remote (AMR)** includes a native real-time 64-bit audio engine written in Swift (`Accelerate / AMX FP64` + `Metal GPU df64`), communicating directly with the **macOS CoreAudio HAL** in exclusive **`Hog Mode` + `Direct Non-Mixable Integer (0x4c)`** — while preserving a 1-click return to **100% Bit-Perfect Direct Bypass**.
+**AMR — Audio & Music Remote** includes a native real-time 64-bit audio engine written in Swift (`Accelerate / AMX FP64` + `Metal GPU df64`), communicating directly with the **macOS CoreAudio HAL** in exclusive **`Hog Mode` + `Direct Non-Mixable Integer (0x4c)`** — while preserving a 1-click return to **100% Bit-Perfect Direct Bypass**.
 
 ---
 

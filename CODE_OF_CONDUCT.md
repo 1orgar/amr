@@ -2,7 +2,7 @@
 
 ## Our Pledge
 
-We pledge to make participation in **Apple Music Remote (AMR)** a welcoming, respectful, and constructive engineering experience for everyone—whether discussing bit-perfect CoreAudio internals, DAC measurements, DSP algorithms, or UI ergonomics.
+We pledge to make participation in **AMR — Audio & Music Remote** a welcoming, respectful, and constructive engineering experience for everyone—whether discussing bit-perfect CoreAudio internals, DAC measurements, DSP algorithms, or UI ergonomics.
 
 ## Standards
 

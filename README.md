@@ -1,12 +1,13 @@
 <div align="center">
 
-<img src="docs/images/amr-social-preview.png" alt="Apple Music Remote 3.0 — Pure OLED Bit-Perfect & 64-Bit Studio DSP" width="100%">
+<img src="docs/images/amr-social-preview.png" alt="AMR — Audio & Music Remote 3.0 — Bit-Perfect & 64-Bit Studio DSP for Apple Music" width="100%">
 
 <br>
 
-# Apple Music Remote (AMR)
+# AMR — Audio & Music Remote
 
-**Audiophile Bit-Perfect CoreAudio Server, 64-Bit Studio DSP & Pure OLED Remote for Apple Music on macOS**
+**Your Mac’s music and audio, controlled from anywhere.**  
+<sub>Audiophile Bit-Perfect CoreAudio Server, 64-Bit Studio DSP & Pure OLED Remote for Apple Music on macOS</sub>
 
 [![CI](https://github.com/1orgar/amr/actions/workflows/ci.yml/badge.svg)](https://github.com/1orgar/amr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/1orgar/amr?color=10b981&label=release)](https://github.com/1orgar/amr/releases/latest)
@@ -61,7 +62,7 @@
 
 macOS resamples all system audio to a single fixed sample rate inside `coreaudiod`, and Apple offers no lossless headless remote protocol for controlling `Music.app` on a dedicated Mac mini connected to an external Hi-Fi DAC.
 
-**Apple Music Remote (AMR)** solves both problems in a single native Swift menu bar server (~0% idle CPU, zero Electron, zero virtual audio drivers):
+**AMR — Audio & Music Remote** solves both problems in a single native Swift menu bar server (~0% idle CPU, zero Electron, zero virtual audio drivers):
 
 * **100% Bit-Perfect Direct Mode** — Automatically switches your hardware DAC clock (`44.1 – 192 kHz`) bit-for-bit to match each Apple Music track, enforces `100% Volume Lock`, and verifies ultrasonic content in real time via `vDSP` FFT so upsampled "fake Hi-Res" masters never go unnoticed.
 * **Optional 64-Bit Studio DSP (`Exclusive Hog Mode`)** — Engage `DSD64–DSD256 DoP` (`7EC` 7th-order Sigma-Delta with Viterbi Trellis), synchronous `2x–16x` oversampling up to `768 kHz` (`Accelerate AMX FP64` 65k taps / `Metal GPU df64` 262k taps + `LNS15` 15th-order noise shaper for R2R NOS DACs), 64-bit **Room Auto-PEQ** measured straight from your iPhone mic, **Pre-DSP De-Clipper & Weiss De-Esser**, or **Late-Night DRC** — with an instant 1-click return to `100% Bit-Perfect Bypass`.
@@ -111,7 +112,7 @@ macOS resamples all system audio to a single fixed sample rate inside `coreaudio
 
 ```text
                        ┌────────────────────────────────────────────────────────┐
-                       │               Apple Music Remote (macOS)               │
+                       │           AMR — Audio & Music Remote (macOS)           │
                        │                                                        │
  📱 iPhone / iPad / TV │  ┌──────────────────────────────────────────────────┐  │   🎧 External USB DAC
  💻 Pure OLED Web PWA ─┼─►│  CoreAudio HAL + Hybrid 64-Bit Studio DSP        ├──┼──► • Bit-Perfect 44.1–192 kHz
@@ -140,7 +141,7 @@ brew install --cask 1orgar/tap/amr
 1. Download **`AppleMusicRemoteMac-Universal.dmg`** from the [**Latest Release**](https://github.com/1orgar/amr/releases/latest) (`arm64` Apple Silicon & `x86_64` Intel, macOS 14.0 Sonoma or newer).
 2. Open the disk image and drag **`AppleMusicRemoteMac.app`** to **`/Applications`**.
    * *The binary is signed with an Apple Developer ID certificate and notarized by Apple — macOS Gatekeeper opens it cleanly with zero terminal workarounds and zero Keychain prompts.*
-3. Launch **Apple Music Remote** — a `🎵` icon appears in the macOS menu bar.
+3. Launch **AMR** — a `🎵` icon appears in the macOS menu bar.
 4. On first launch, approve the one-time macOS prompts (**`Music.app` Automation**, **Media & Apple Music Library**, **System Audio Capture**, and **Local Network**) so your Mac mini can operate 100% headless thereafter, then click **Open Web Remote** or scan the **QR Code** from the menu bar / settings window on your phone or tablet.
 
 > **Language Selection:** Both the native macOS app (Menu Bar + Settings) and the Web PWA automatically display **English** on all non-Russian systems (and Russian on `ru` locales, overridable anytime via `?lang=en` / `?lang=ru`).

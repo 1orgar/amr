@@ -1,8 +1,10 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png" alt="Apple Music Remote 3.0 — Wagner" width="100%">
+  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png" alt="AMR — Audio & Music Remote 3.0 — Wagner" width="100%">
 </div>
 
-# Apple Music Remote 3.0.0 — "Wagner"
+# AMR — Audio & Music Remote 3.0.0 — "Wagner"
+
+> *Your Mac’s music and audio, controlled from anywhere.*
 
 **v3.0.0 ("Wagner")** is our biggest milestone release yet — introducing a reference **Hybrid 64-Bit Studio DSP Engine** with `CoreAudio Exclusive Hog Mode` (`DSD64–DSD256 DoP` via 7th-order `7EC` + Viterbi Trellis, and `HQ PCM NOS` up to `768 kHz` with `AMX FP64` 65k / `Metal GPU df64` 262k Sinc filters & `LNS15` noise shaping), **64-Bit Room Acoustic `Auto-PEQ`** measured straight from your iPhone / iPad microphone, real-time **Mastering Telemetry (`TT DR`, `EBU R128 LUFS`, `4x ISP`, `Phase`)**, **Pre-DSP Mastering Restoration (`De-Clipper` & `Weiss Dynamic De-Esser`)**, **Audiophile `Late-Night DRC`**, **Apple Neural Engine `Sonic Bridge`** (`512-D SLERP` trajectory routing), **Two-Way iCloud Drive Sync**, a **sub-second Direct Cloud Hi-Res Engine** with zero library pollution, a **Zero-Keychain `AES-256-GCM` Vault**, **Apple Developer ID Signing & Notarization**, **100% English & Russian Localization**, and **410+ automated Swift unit tests**.
 

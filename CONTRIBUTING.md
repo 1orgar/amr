@@ -1,6 +1,6 @@
-# Contributing to Apple Music Remote (AMR)
+# Contributing to AMR — Audio & Music Remote
 
-Thank you for your interest in contributing to **Apple Music Remote (AMR)**!
+Thank you for your interest in contributing to **AMR — Audio & Music Remote**!
 
 ## Core Engineering Invariants
 

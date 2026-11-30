@@ -1,6 +1,8 @@
-# Apple Music Remote (AMR) — Project Roadmap
+# AMR — Audio & Music Remote — Project Roadmap
 
-Strategic engineering roadmap for **Apple Music Remote (AMR)** — the native audiophile CoreAudio server, 64-bit Studio DSP engine, and pure OLED remote control for Apple Music on macOS.
+> *Your Mac’s music and audio, controlled from anywhere.*
+
+Strategic engineering roadmap for **AMR — Audio & Music Remote** — the native audiophile CoreAudio server, 64-bit Studio DSP engine, and pure OLED remote control for Apple Music on macOS.
 
 ---
 
