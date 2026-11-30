@@ -1350,4 +1350,121 @@ final class SDMVerificationTests: XCTestCase {
             XCTAssertEqual(mR, expectedMarker, "Broken DoP marker R at frame \(f)")
         }
     }
+
+    // MARK: - 13. Cross-Architecture C Radix-4 SIMD Verification (ARM64 NEON + Intel x86_64 AVX2/FMA & SSE4.2)
+
+    func testCrossArchSIMDModulatorISADispatchAndSNR() {
+        defer { amr_sdm7_x86_force_isa_for_testing(0) }
+        amr_sdm7_x86_force_isa_for_testing(0)
+
+        let autoISA = amr_sdm7_active_simd_isa()
+        #if arch(arm64)
+        XCTAssertEqual(autoISA, 1, "ARM64 must dispatch to NEON Radix-4 C kernels")
+        let isaLevelsToTest: [Int32] = [0]
+        #elseif arch(x86_64)
+        XCTAssertGreaterThanOrEqual(autoISA, 2, "x86_64 must dispatch to SSE4.2 (2) or AVX2+FMA (3) Radix-4 C kernels")
+        amr_sdm7_x86_force_isa_for_testing(3)
+        let maxSupportedISA = amr_sdm7_active_simd_isa()
+        amr_sdm7_x86_force_isa_for_testing(0)
+        let isaLevelsToTest: [Int32] = (maxSupportedISA >= 3) ? [2, 3] : [2]
+        #else
+        let isaLevelsToTest: [Int32] = [0]
+        #endif
+
+        let log2N = 17
+        let nFFT = 1 << log2N // 131_072
+        let warmup = 4096
+        let totalSamples = warmup + nFFT
+        let fsDSD = Double(BaseClockGrid.grid44k1.rawValue * 256)
+        let coherentFreqHz = 16.0 * fsDSD / Double(nFFT)
+        let amp = pow(10.0, -3.5 / 20.0)
+
+        var input = [Double](repeating: 0.0, count: totalSamples)
+        let phaseInc = 2.0 * Double.pi * coherentFreqHz / fsDSD
+        for n in 0..<totalSamples {
+            input[n] = amp * sin(phaseInc * Double(n))
+        }
+
+        // Also prepare a hot -0.5 dBFS transient burst to exercise soft-ceiling & overload lanes
+        var hotBurst = [Double](repeating: 0.0, count: 8192)
+        let hotAmp = pow(10.0, -0.5 / 20.0)
+        for n in 0..<hotBurst.count {
+            hotBurst[n] = hotAmp * sin(2.0 * Double.pi * 3500.0 * Double(n) / fsDSD)
+        }
+
+        let configs: [(SDM7Profile, TrellisOrder)] = [
+            (.transient, .m1),      // M=1 kernel (amr_sdm7_radix4_m1_*)
+            (.balanced, .m8),       // M=2 kernel (amr_sdm7_radix4_m2_*)
+            (.superWide, .m16)      // M=4 kernel (amr_sdm7_radix4_m4_* — 256-bit __m256d on AVX2+FMA!)
+        ]
+
+        for level in isaLevelsToTest {
+            amr_sdm7_x86_force_isa_for_testing(level)
+            if level > 0 {
+                XCTAssertEqual(amr_sdm7_active_simd_isa(), level)
+            }
+
+            for (profile, order) in configs {
+                var mod = TrellisViterbiModulator(
+                    profile: profile,
+                    rate: .dsd256,
+                    grid: .grid44k1,
+                    trellisOrder: order,
+                    tracebackDepth: 8,
+                    isiRegularizerEnabled: true,
+                    ditherAmplitude: 1.0e-7,
+                    channelSeed: 0x0DDC0FFEE1234567
+                )
+                var outBytes = [UInt8](repeating: 0, count: totalSamples / 8)
+                input.withUnsafeBufferPointer { inPtr in
+                    outBytes.withUnsafeMutableBufferPointer { outPtr in
+                        mod.processBlockToDSDBytes(
+                            inputSamples: inPtr.baseAddress!,
+                            sampleCount: totalSamples,
+                            lookaheadSample: 0.0,
+                            dsdOutputBytes: outPtr.baseAddress!
+                        )
+                    }
+                }
+
+                var bits = [Double](repeating: 0.0, count: totalSamples)
+                for bIdx in 0..<outBytes.count {
+                    let byte = outBytes[bIdx]
+                    let base = bIdx &<< 3
+                    for bit in 0..<8 {
+                        bits[base + bit] = ((byte & (0x80 >> bit)) != 0) ? 1.0 : -1.0
+                    }
+                }
+
+                let spec = measureClosedLoopSpectrum(bits: bits, fsDSD: fsDSD, log2N: log2N)
+                XCTAssertGreaterThan(
+                    spec.snrDB,
+                    152.0,
+                    "ISA=\(amr_sdm7_active_simd_isa()) (\(profile.displayName), \(order.displayName)) SNR must exceed 152 dB (got \(String(format: "%.1f", spec.snrDB)) dB)"
+                )
+                XCTAssertLessThan(
+                    spec.thdDB,
+                    -155.0,
+                    "ISA=\(amr_sdm7_active_simd_isa()) (\(profile.displayName), \(order.displayName)) THD must be below -155 dBc (got \(String(format: "%.1f", spec.thdDB)) dBc)"
+                )
+
+                var hotOut = [UInt8](repeating: 0, count: hotBurst.count / 8)
+                hotBurst.withUnsafeBufferPointer { inPtr in
+                    hotOut.withUnsafeMutableBufferPointer { outPtr in
+                        mod.processBlockToDSDBytes(
+                            inputSamples: inPtr.baseAddress!,
+                            sampleCount: hotBurst.count,
+                            lookaheadSample: 0.0,
+                            dsdOutputBytes: outPtr.baseAddress!
+                        )
+                    }
+                }
+                XCTAssertLessThanOrEqual(
+                    mod.peakIntegratorAmplitude,
+                    1.38,
+                    "ISA=\(amr_sdm7_active_simd_isa()) (\(profile.displayName), \(order.displayName)) overload peak must stay bounded <= 1.38"
+                )
+            }
+        }
+    }
 }

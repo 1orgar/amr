@@ -1,12 +1,6 @@
-// Compiled ARM64 NEON Radix-4 SDM7 Kernels & C11 Atomic Primitives Target.
+// Compiled ARM64 NEON & x86_64 AVX2+FMA / SSE4.2 Radix-4 SDM7 Kernels.
 #include "include/sdm7_neon.h"
 #include <math.h>
-
-#if defined(__aarch64__) && defined(__ARM_NEON)
-
-#include <arm_neon.h>
-
-#pragma clang fp contract(fast)
 
 static inline void amr_sdm7_transpose_A_step(
     double a1, double a2, double a3,
@@ -32,23 +26,6 @@ static inline double amr_sdm7_soft_ceiling_scalar(double x) {
     double ov = ax - 1.20;
     double sat = 1.20 + (0.16 * ov) / (0.16 + ov);
     return x >= 0.0 ? sat : -sat;
-}
-
-static inline float64x2_t amr_sdm7_ex2_v2(float64x2_t x, float64x2_t vThr) {
-    const float64x2_t vZ = vdupq_n_f64(0.0);
-    float64x2_t e = vmaxnmq_f64(vZ, vsubq_f64(vabsq_f64(x), vThr));
-    return vmulq_f64(e, e);
-}
-
-static inline float64x2_t amr_sdm7_soft_ceiling_v2(float64x2_t x) {
-    const float64x2_t c120 = vdupq_n_f64(1.20);
-    float64x2_t ax = vabsq_f64(x);
-    if (__builtin_expect(vmaxnmvq_f64(ax) <= 1.20, 1)) return x;
-    const float64x2_t c016 = vdupq_n_f64(0.16);
-    const float64x2_t vZ = vdupq_n_f64(0.0);
-    float64x2_t ov = vmaxnmq_f64(vZ, vsubq_f64(ax, c120));
-    float64x2_t sat = vaddq_f64(c120, vdivq_f64(vmulq_f64(c016, ov), vaddq_f64(c016, ov)));
-    return vbslq_f64(vcltq_f64(x, vZ), vnegq_f64(sat), sat);
 }
 
 static inline double amr_sdm7_isi_micro_penalty(
@@ -164,6 +141,37 @@ static inline void amr_sdm7_eval_overload_lane(
             *outGP = g; *outFP = f;
         }
     }
+}
+
+#if defined(__aarch64__) && defined(__ARM_NEON)
+
+#include <arm_neon.h>
+
+#pragma clang fp contract(fast)
+
+int amr_sdm7_active_simd_isa(void) {
+    return 1;
+}
+
+void amr_sdm7_x86_force_isa_for_testing(int level) {
+    (void)level;
+}
+
+static inline float64x2_t amr_sdm7_ex2_v2(float64x2_t x, float64x2_t vThr) {
+    const float64x2_t vZ = vdupq_n_f64(0.0);
+    float64x2_t e = vmaxnmq_f64(vZ, vsubq_f64(vabsq_f64(x), vThr));
+    return vmulq_f64(e, e);
+}
+
+static inline float64x2_t amr_sdm7_soft_ceiling_v2(float64x2_t x) {
+    const float64x2_t c120 = vdupq_n_f64(1.20);
+    float64x2_t ax = vabsq_f64(x);
+    if (__builtin_expect(vmaxnmvq_f64(ax) <= 1.20, 1)) return x;
+    const float64x2_t c016 = vdupq_n_f64(0.16);
+    const float64x2_t vZ = vdupq_n_f64(0.0);
+    float64x2_t ov = vmaxnmq_f64(vZ, vsubq_f64(ax, c120));
+    float64x2_t sat = vaddq_f64(c120, vdivq_f64(vmulq_f64(c016, ov), vaddq_f64(c016, ov)));
+    return vbslq_f64(vcltq_f64(x, vZ), vnegq_f64(sat), sat);
 }
 
 #define AMR_DOT7_BALANCED_F64(BASE, S0, S1, S2, S3, S4, S5, S6, W0, W1, W2, W3, W4, W5, W6) \
@@ -1168,7 +1176,19 @@ int amr_sdm7_radix4_m4_neon(
     return 1;
 }
 
-#else /* x86_64 fallback: handled by portable Swift kernel */
+#elif defined(__x86_64__)
+
+#include "sdm7_x86_simd.h"
+
+#else /* Other architectures: handled by portable Swift kernel */
+
+int amr_sdm7_active_simd_isa(void) {
+    return 0;
+}
+
+void amr_sdm7_x86_force_isa_for_testing(int level) {
+    (void)level;
+}
 
 int amr_sdm7_radix4_m1_neon(
     const double *inputSamples, int sampleCount, int byteCount, double tailNextSample,
@@ -1203,5 +1223,5 @@ int amr_sdm7_radix4_m4_neon(
     return 0;
 }
 
-#endif /* __aarch64__ && __ARM_NEON */
+#endif /* __aarch64__ / __x86_64__ */
 

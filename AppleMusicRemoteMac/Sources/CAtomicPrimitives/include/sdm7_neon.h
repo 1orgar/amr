@@ -75,6 +75,13 @@ int amr_sdm7_radix4_m4_neon(
     uint64_t *ioRng1
 );
 
+/// Returns active compiled C Radix-4 SIMD ISA:
+/// `1` = ARM64 NEON, `2` = x86_64 SSE4.2, `3` = x86_64 AVX2+FMA, `0` = portable Swift fallback.
+int amr_sdm7_active_simd_isa(void);
+
+/// Test hook on x86_64 (`0` = auto CPUID/XGETBV, `2` = clamp to SSE4.2, `3` = AVX2+FMA if supported).
+void amr_sdm7_x86_force_isa_for_testing(int level);
+
 #ifdef __cplusplus
 }
 #endif

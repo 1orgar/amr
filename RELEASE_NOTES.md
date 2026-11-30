@@ -13,9 +13,9 @@
 ## 🎛 1. Hybrid 64-Bit Studio DSP Engine & CoreAudio Exclusive `Hog Mode`
 * **Lock-Free Exclusive Hardware Pipeline (`AudioEngineController` + `CoreAudioDeviceManager`)**:
   * Captures `Music.app` via `AudioProcessTapService` (`.muted`) and drives external USB DACs directly through a dedicated `AudioDeviceIOProcID` under `kAudioDevicePropertyHogMode` + `Non-Mixable Integer (0x4c)`, powered by `SPSCAtomicRingBuffer` and `RealtimeMachWorker` with zero allocations on the real-time audio thread.
-  * Instant 1-click return to **`100% Bit-Perfect Passthrough (Off)`** with native source clock restoration (`44.1 – 192 kHz`).
+  * Instant 1-click return to **`100% Bit-Perfect Passthrough (Off)`** with native source clock restoration (`44.1 – 192 kHz`), plus **Zero-CPU / Zero-GPU Silent Standby** on pause (`0.0% GPU`, `< 0.2% CPU` while retaining exclusive DAC clock & DoP marker lock with zero relay clicks).
 * **7th-Order `7EC` Sigma-Delta DSD Modulator (`DSD64 / DSD128 / DSD256 DoP`)**:
-  * Three NTF profiles (`7EC-Transient`, `7EC-Balanced`, `7EC-Super`), parallel **Viterbi Trellis lookahead (`M = 4 / 8 / 16`)**, Inter-Symbol Interference (`ISI`) regularizer, and lossless DoP v1.1 (`0x05 / 0xFA`, up to `705.6 / 768 kHz`) framing.
+  * Three NTF profiles (`7EC-Transient`, `7EC-Balanced`, `7EC-Super`), hardware-accelerated **Radix-4 Viterbi Trellis lookahead (`M = 4 / 8 / 16`)** across **Apple Silicon (`ARM64 NEON`)** and **Intel (`x86_64 AVX2 + FMA` 256-bit & `SSE4.2`)**, Inter-Symbol Interference (`ISI`) regularizer, and lossless DoP v1.1 (`0x05 / 0xFA`, up to `705.6 / 768 kHz`) framing.
 * **Synchronous `2x–16x` Oversampling & `HQ PCM NOS` up to `705.6 / 768 kHz`**:
   * **`Accelerate AMX FP64` (`65,536` taps)** and **`Metal GPU Overlap-Save df64` (`262,144` taps)** Linear-Phase and Minimum-Phase Sinc filters.
   * **`HQ PCM NOS` Mode** for discrete R2R / Multibit ladder and Hi-Res PCM DACs with a **15th-order psychoacoustic `LNS15` noise shaper** (`< -165 dBFS` audible noise floor, 27+ effective bits).
