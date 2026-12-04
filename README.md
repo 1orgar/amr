@@ -7,17 +7,19 @@
 # AMR — Audio & Music Remote
 
 **Your Mac’s music and audio, controlled from anywhere.**  
-<sub>Audiophile Bit-Perfect CoreAudio Server, 64-Bit Studio DSP & Pure OLED Remote for Apple Music on macOS</sub>
+<sub>Audiophile Bit-Perfect CoreAudio Server, 64-Bit Studio DSP & Native iOS / iPadOS + Pure OLED Remote for Apple Music on macOS</sub>
 
 [![CI](https://github.com/1orgar/amr/actions/workflows/ci.yml/badge.svg)](https://github.com/1orgar/amr/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/1orgar/amr?color=10b981&label=release)](https://github.com/1orgar/amr/releases/latest)
+[![App Store](https://img.shields.io/badge/App_Store-iOS_%26_iPadOS-0D96F6?logo=appstore&logoColor=white)](https://apps.apple.com/us/app/amr-client/id6841681458)
+[![iOS Client Source](https://img.shields.io/badge/iOS_Source-amr--client--ios-18181b?logo=swift&logoColor=F05138)](https://github.com/1orgar/amr-client-ios)
 [![Homebrew](https://img.shields.io/badge/Homebrew-1orgar%2Ftap%2Famr-FBB040?logo=homebrew&logoColor=white)](https://github.com/1orgar/homebrew-tap)
 [![Notarized](https://img.shields.io/badge/Apple-Notarized%20%26%20Signed-success?logo=apple)](https://github.com/1orgar/amr/releases/latest)
 [![Platform](https://img.shields.io/badge/macOS-14.0%2B%20Sonoma%20%2F%20Sequoia-000000?logo=apple)](https://www.apple.com/macos/)
 [![Architecture](https://img.shields.io/badge/Universal%202-arm64%20%7C%20x86__64-2563eb)](https://developer.apple.com/documentation/apple-silicon)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b.svg)](LICENSE)
 
-[**🌐 Website & Live Signal Lab**](https://amraudio.app) · [**⬇ Download Universal DMG**](https://github.com/1orgar/amr/releases/latest) · [**🎛 64-Bit DSP Engine Guide**](docs/DSP_AUDIO_ENGINE.md) · [**🗺 Roadmap**](ROADMAP.md) · [**🔌 WebSocket & HTTP API**](#-api--protocols)
+[**🌐 Website & Live Signal Lab**](https://amraudio.app) · [**⬇ Download Mac DMG**](https://github.com/1orgar/amr/releases/latest) · [**📱 Download on the App Store**](https://apps.apple.com/us/app/amr-client/id6841681458) · [**📲 iOS Source (`amr-client-ios`)**](https://github.com/1orgar/amr-client-ios) · [**🎛 64-Bit DSP Engine Guide**](docs/DSP_AUDIO_ENGINE.md) · [**🗺 Roadmap**](ROADMAP.md) · [**🔌 WebSocket & HTTP API**](#-api--protocols)
 
 </div>
 
@@ -66,7 +68,7 @@ macOS resamples all system audio to a single fixed sample rate inside `coreaudio
 
 * **100% Bit-Perfect Direct Mode** — Automatically switches your hardware DAC clock (`44.1 – 192 kHz`) bit-for-bit to match each Apple Music track, enforces `100% Volume Lock`, and verifies ultrasonic content in real time via `vDSP` FFT so upsampled "fake Hi-Res" masters never go unnoticed.
 * **Optional 64-Bit Studio DSP (`Exclusive Hog Mode`)** — Engage `DSD64–DSD256 DoP` (`7EC` 7th-order Sigma-Delta with Viterbi Trellis), synchronous `2x–16x` oversampling up to `768 kHz` (`Accelerate AMX FP64` 65k taps / `Metal GPU df64` 262k taps + `LNS15` 15th-order noise shaper for R2R NOS DACs), 64-bit **Room Auto-PEQ** measured straight from your iPhone mic, **Pre-DSP De-Clipper & Weiss De-Esser**, or **Late-Night DRC** — with an instant 1-click return to `100% Bit-Perfect Bypass`.
-* **Pure `#000000` OLED Web Remote (PWA)** — Control playback, playlists, library, AI curation, digital booklets, and hardware amplifier volume from any iPhone, iPad, Android phone, desktop browser, or living-room TV over LAN with zero app-store friction.
+* **Native iOS & iPadOS App + Pure `#000000` OLED Web Remote (PWA)** — Install the free, open-source [**AMR Client on the App Store**](https://apps.apple.com/us/app/amr-client/id6841681458) ([`1orgar/amr-client-ios`](https://github.com/1orgar/amr-client-ios)) featuring **iOS 26 Liquid Glass**, **Live Activities & Dynamic Island**, Bonjour discovery, and Lock Screen volume control — or open the zero-install OLED Web PWA from any Android phone, desktop browser, or living-room 4K TV over LAN.
 * **Signed, Notarized & Zero-Keychain Vault** — Distributed as an Apple Developer ID signed & notarized Universal 2 `.dmg` (`arm64` + `x86_64`) with a local `AES-256-GCM` `CryptoKit` secret store — **zero Gatekeeper warnings and zero macOS Keychain password prompts**.
 
 ---
@@ -144,7 +146,12 @@ brew install --cask 1orgar/tap/amr
 3. Launch **Audio & Music Remote** — a waveform icon appears in the macOS menu bar.
 4. On first launch, approve the one-time macOS prompts (**`Music.app` Automation**, **Media & Apple Music Library**, **System Audio Capture**, and **Local Network**) so your Mac mini can operate 100% headless thereafter, then click **Open Web Remote** or scan the **QR Code** from the menu bar / settings window on your phone or tablet.
 
-> **Language Selection:** Both the native macOS app (Menu Bar + Settings) and the Web PWA automatically display **English** on all non-Russian systems (and Russian on `ru` locales, overridable anytime via `?lang=en` / `?lang=ru`).
+### Companion iOS & iPadOS Client (App Store & Open Source)
+* **App Store (Free, Zero Ads, Zero Subscriptions):** [**Download AMR Client for iPhone & iPad**](https://apps.apple.com/us/app/amr-client/id6841681458) (`iOS 26+` / `iPadOS 26+` — Liquid Glass UI, Live Activities, Dynamic Island, Home Screen Widgets, Bonjour auto-discovery, and QR pairing).
+* **Source Code (MIT):** [**`github.com/1orgar/amr-client-ios`**](https://github.com/1orgar/amr-client-ios)
+* **Any Browser / Android / Smart TV:** Open `http://<your-mac-ip>:8080` directly in Safari or Chrome — zero client installation required.
+
+> **Language Selection:** Both the native macOS app (Menu Bar + Settings), the iOS/iPadOS client, and the Web PWA automatically display **English** on all non-Russian systems (and Russian on `ru` locales, overridable anytime via `?lang=en` / `?lang=ru`).
 
 ---
 
