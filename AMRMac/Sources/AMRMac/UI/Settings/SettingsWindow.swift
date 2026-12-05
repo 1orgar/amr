@@ -310,7 +310,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
 
         let helpButton = NSButton(title: "", target: self, action: #selector(helpButtonClicked))
         helpButton.bezelStyle = .helpButton
-        helpButton.toolTip = "AMR — Audio & Music Remote v3.0.0 • \(ClientDeviceManager.shared.gitCommitShort)"
+        helpButton.toolTip = "AMR — Audio & Music Remote v3.0.1 • \(ClientDeviceManager.shared.gitCommitShort)"
         helpButton.translatesAutoresizingMaskIntoConstraints = false
 
         let cancelButton = MusicPillButton(

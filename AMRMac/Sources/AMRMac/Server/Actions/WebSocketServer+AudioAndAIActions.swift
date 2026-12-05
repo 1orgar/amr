@@ -420,7 +420,7 @@ extension WebSocketServer {
                 "port": self.port,
                 "primary_url": primaryUrl,
                 "ips": ips,
-                "version": "3.0.0",
+                "version": "3.0.1",
                 "git_commit": ClientDeviceManager.shared.gitCommitShort,
                 "git_commit_date": ClientDeviceManager.shared.gitCommitDate,
                 "ai_curator_enabled": NativeMusicCuratorService.shared.isEnabled,

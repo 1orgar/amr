@@ -41,7 +41,9 @@ extension UPnPMediaRendererServer {
                     guard let self = self else { return }
                     if let idx = self.subscriptions.firstIndex(where: { $0.sid == renewSid }) {
                         self.subscriptions[idx].expiryDate = Date().addingTimeInterval(1800)
-                        self.subscriptions[idx].failureCount = 0
+                        if !self.subscriptions[idx].isCallbackMuted {
+                            self.subscriptions[idx].failureCount = 0
+                        }
                         NSLog("[UPnPMediaRendererServer] 🔄 Renewed subscription for %@ (SID: %@)", self.subscriptions[idx].path, renewSid)
                         let response = """
                         HTTP/1.1 200 OK\r
@@ -94,10 +96,13 @@ extension UPnPMediaRendererServer {
                 self.subscriptions.removeAll { now > $0.expiryDate }
 
                 let activeSub: EventSubscription
+                let isKnownUnreachable = self.loggedUnreachableCallbacks.contains(url.absoluteString)
                 if let existingIdx = self.subscriptions.firstIndex(where: { $0.path == cleanPath && $0.callbackURL == url }) {
                     // Reuse existing SID so Home Assistant's periodic re-subscribes don't churn SIDs
                     self.subscriptions[existingIdx].expiryDate = now.addingTimeInterval(1800)
-                    self.subscriptions[existingIdx].failureCount = 0
+                    if !self.subscriptions[existingIdx].isCallbackMuted {
+                        self.subscriptions[existingIdx].failureCount = 0
+                    }
                     self.subscriptions[existingIdx].seq = 0
                     activeSub = self.subscriptions[existingIdx]
                 } else {
@@ -105,7 +110,9 @@ extension UPnPMediaRendererServer {
                     let newHost = LANSubnetGuard.normalizePeerIP(host)
                     self.subscriptions.removeAll {
                         $0.sid == newSid
-                            || ($0.path == cleanPath && LANSubnetGuard.normalizePeerIP($0.callbackURL.host ?? "") == newHost)
+                            || ($0.path == cleanPath
+                                && LANSubnetGuard.normalizePeerIP($0.callbackURL.host ?? "") == newHost
+                                && $0.callbackURL.port == cbPort)
                     }
                     if self.subscriptions.count >= Self.maxSubscriptions {
                         self.subscriptions.removeFirst(self.subscriptions.count - (Self.maxSubscriptions - 1))
@@ -116,7 +123,8 @@ extension UPnPMediaRendererServer {
                         path: cleanPath,
                         seq: 0,
                         expiryDate: now.addingTimeInterval(1800),
-                        failureCount: 0
+                        failureCount: 0,
+                        isCallbackMuted: isKnownUnreachable
                     )
                     self.subscriptions.append(created)
                     activeSub = created
@@ -135,6 +143,7 @@ extension UPnPMediaRendererServer {
                 self.syncCachedSubscriberCountLocked()
 
                 NSLog("[UPnPMediaRendererServer] 📝 Subscribed to %@ (SID: %@, Total subs: %d)", cleanPath, activeSub.sid, self.subscriptions.count)
+                guard !activeSub.isCallbackMuted else { return }
                 if cleanPath.contains("avtransport") {
                     self.sendNotification(for: activeSub)
                 } else if cleanPath.contains("renderingcontrol") {
@@ -164,7 +173,9 @@ extension UPnPMediaRendererServer {
     }
 
     internal func syncCachedSubscriberCountLocked() {
-        let count = subscriptions.count
+        let count = subscriptions.reduce(into: 0) { acc, sub in
+            if !sub.isCallbackMuted { acc += 1 }
+        }
         stateLock.withLock {
             cachedActiveSubscriberCount = count
         }
@@ -325,6 +336,7 @@ extension UPnPMediaRendererServer {
 
             let group = DispatchGroup()
             for idx in 0..<self.subscriptions.count {
+                guard !self.subscriptions[idx].isCallbackMuted else { continue }
                 if self.subscriptions[idx].path.contains("avtransport") {
                     self.subscriptions[idx].seq &+= 1
                     group.enter()
@@ -469,14 +481,23 @@ extension UPnPMediaRendererServer {
                     if let idx = self.subscriptions.firstIndex(where: { $0.sid == sid }) {
                         self.subscriptions[idx].failureCount += 1
                         let failCount = self.subscriptions[idx].failureCount
-                        if failCount == 1 {
-                            NSLog("[UPnPMediaRendererServer] ⚠️ NOTIFY error to %@: %@", url.absoluteString, err.localizedDescription)
-                        }
                         if failCount >= 2 {
-                            let removedCount = self.subscriptions.filter { $0.callbackURL == url }.count
-                            self.subscriptions.removeAll { $0.callbackURL == url }
+                            let urlKey = url.absoluteString
+                            var mutedAny = false
+                            for i in 0..<self.subscriptions.count where self.subscriptions[i].callbackURL == url {
+                                if !self.subscriptions[i].isCallbackMuted {
+                                    self.subscriptions[i].isCallbackMuted = true
+                                    mutedAny = true
+                                }
+                            }
                             self.syncCachedSubscriberCountLocked()
-                            NSLog("[UPnPMediaRendererServer] 🗑️ Removed %d dead subscription(s) for unreachable endpoint %@", removedCount, url.absoluteString)
+                            if mutedAny && !self.loggedUnreachableCallbacks.contains(urlKey) {
+                                if self.loggedUnreachableCallbacks.count >= 64 {
+                                    self.loggedUnreachableCallbacks.removeAll()
+                                }
+                                self.loggedUnreachableCallbacks.insert(urlKey)
+                                NSLog("[UPnPMediaRendererServer] ℹ️ GENA callback %@ is unreachable (%@); keeping SID active in poll-only mode without push NOTIFY.", urlKey, err.localizedDescription)
+                            }
                         }
                     }
                 }

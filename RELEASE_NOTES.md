@@ -2,11 +2,18 @@
   <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png?v=3" alt="AMR — Audio & Music Remote 3.0 — Wagner" width="100%">
 </div>
 
-# AMR — Audio & Music Remote 3.0.0 — "Wagner"
+# AMR — Audio & Music Remote 3.0.1 — "Wagner"
 
 > *Your Mac’s music and audio, controlled from anywhere.*
 
-**v3.0.0 ("Wagner")** is our biggest milestone release yet — introducing a reference **Hybrid 64-Bit Studio DSP Engine** with `CoreAudio Exclusive Hog Mode` (`DSD64–DSD256 DoP` via 7th-order `7EC` + Viterbi Trellis, and `HQ PCM NOS` up to `768 kHz` with `AMX FP64` 65k / `Metal GPU df64` 262k Sinc filters & `LNS15` noise shaping), **64-Bit Room Acoustic `Auto-PEQ`** measured straight from your iPhone / iPad microphone, real-time **Mastering Telemetry (`TT DR`, `EBU R128 LUFS`, `4x ISP`, `Phase`)**, **Pre-DSP Mastering Restoration (`De-Clipper` & `Weiss Dynamic De-Esser`)**, **Audiophile `Late-Night DRC`**, **Apple Neural Engine `Sonic Bridge`** (`512-D SLERP` trajectory routing), **Two-Way iCloud Drive Sync**, a **sub-second Direct Cloud Hi-Res Engine** with zero library pollution, a **Zero-Keychain `AES-256-GCM` Vault**, **Apple Developer ID Signing & Notarization**, **100% English & Russian Localization**, and **410+ automated Swift unit tests**.
+### What's New in `v3.0.1`
+* **Hitless Multi-Step HLS Hi-Res Switching (`BitPerfectLogMonitor`)**: Coalesces cold-start `AAC -> <=48 kHz -> Hi-Res Lossless` HLS adaptive bitrate (ABR) ramps into a single DAC clock switch with zero intermediate interruption, guarantees upward sample-rate/bit-depth upgrades when `Music.app` promotes cloud streams to `88.2 – 192 kHz Hi-Res Lossless`, and isolates `FigPlaybackReport` active-stream telemetry from next-track gapless pre-buffering.
+* **Lower Hitless DSP Reconfiguration Latency (`AudioEngineController`)**: Reduces same-grid (`hitless=1`) silence cushion from `250 ms` to `50 ms` and strictly serializes `AudioProcessTapService` format switching ahead of DSP pipeline updates.
+* **UPnP GENA Multi-Client Port Isolation & Poll-Only Fallback (`UPnPMediaRendererServer`)**: Deduplicates GENA subscriptions by `host:port` (eliminating `412` SID churn when multiple Control Points run on one host) and quietly transitions firewalled/Docker-NAT callback endpoints to poll-only mode without `NOTIFY` error spam.
+
+---
+
+**v3.0 ("Wagner")** introduces a reference **Hybrid 64-Bit Studio DSP Engine** with `CoreAudio Exclusive Hog Mode` (`DSD64–DSD256 DoP` via 7th-order `7EC` + Viterbi Trellis, and `HQ PCM NOS` up to `768 kHz` with `AMX FP64` 65k / `Metal GPU df64` 262k Sinc filters & `LNS15` noise shaping), **64-Bit Room Acoustic `Auto-PEQ`** measured straight from your iPhone / iPad microphone, real-time **Mastering Telemetry (`TT DR`, `EBU R128 LUFS`, `4x ISP`, `Phase`)**, **Pre-DSP Mastering Restoration (`De-Clipper` & `Weiss Dynamic De-Esser`)**, **Audiophile `Late-Night DRC`**, **Apple Neural Engine `Sonic Bridge`** (`512-D SLERP` trajectory routing), **Two-Way iCloud Drive Sync**, a **sub-second Direct Cloud Hi-Res Engine** with zero library pollution, a **Zero-Keychain `AES-256-GCM` Vault**, **Apple Developer ID Signing & Notarization**, **100% English & Russian Localization**, and **425+ automated Swift unit tests**.
 
 🌐 **Website & Interactive Signal Lab:** [https://amraudio.app](https://amraudio.app)
 

@@ -154,9 +154,9 @@ cat << EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundleIdentifier</key>
     <string>org.ksholokhov.amr.mac</string>
     <key>CFBundleVersion</key>
-    <string>3.0.0</string>
+    <string>3.0.1</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.0.0</string>
+    <string>3.0.1</string>
     <key>AMRGitCommit</key>
     <string>$GIT_COMMIT_SHORT</string>
     <key>AMRGitCommitDate</key>

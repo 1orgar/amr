@@ -22,6 +22,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
         var seq: UInt32
         var expiryDate: Date
         var failureCount: Int
+        var isCallbackMuted: Bool = false
     }
 
     public private(set) var port: UInt16 = 8090
@@ -58,6 +59,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
     }
 
     internal var subscriptions: [EventSubscription] = []
+    internal var loggedUnreachableCallbacks: Set<String> = []
     internal let subQueue = DispatchQueue(label: "org.ksholokhov.amr.upnp.gena")
 
     private var cachedArtworkData: (key: String, data: Data, contentType: String)?

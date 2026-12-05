@@ -678,4 +678,55 @@ final class BitPerfectLogMonitorFullTests: XCTestCase {
         XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 0, "Mid-song continuation guard must never invoke hardware DAC format switch")
         XCTAssertTrue(monitor.currentIsLossless, "Continuation after ALAC stream must preserve Lossless state")
     }
+
+    func testColdHLSAdaptiveBitrateLadderCoalescesAndUpgradesToHiResWithoutFalsePrebuffer() {
+        let monitor = BitPerfectLogMonitor.shared
+
+        // Case A: Exact "ONE OK ROCK — Save Yourself" cold HLS ABR ladder (AAC 48k -> qlac 48k -> Hi-Res 88.2k + FigPlaybackReport):
+        // Coalesces the intermediate 48 kHz step so hardware switches strictly ONCE directly to 88.2 kHz / 24-bit!
+        monitor.resetTrackStateSyncForTesting(trackKey: "one ok rock:save yourself", catalogId: "1631270111")
+        monitor.queue.sync {
+            monitor.wasLastAuthoritativeStreamLossless = true
+        }
+
+        // Rung 1: Fast-start AAC 48 kHz
+        monitor.processLogMessageForTesting("ACMP4AACBaseDecoder.cpp:311   (0x7bc73cdc00) Input format:  2 ch,  48000 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame")
+        XCTAssertFalse(monitor.isFormatLockedForCurrentTrack, "Cold-start AAC must not prematurely lock while awaiting lossless HLS")
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 0)
+
+        // Rung 2 (+243ms): Intermediate 48 kHz qlac held in brief HLS settle window
+        monitor.processLogMessageForTesting("ACCPEDecoderWrapper.cpp:320   (0x7bc862e880) Input format:  2 ch,  48000 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame")
+        XCTAssertFalse(monitor.isFormatLockedForCurrentTrack, "Intermediate <=48 kHz rung after cold AAC probe waits briefly for Hi-Res rung")
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 0)
+
+        // Rung 3 (+680ms): Real Hi-Res 88.2 kHz / 24-bit arrives -> locks immediately in ONE single hardware switch!
+        monitor.processLogMessageForTesting("ACCPEDecoderWrapper.cpp:320   (0x7bc862e900) Input format:  2 ch,  88200 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame")
+        monitor.processLogMessageForTesting("ACAppleLosslessDecoder.cpp:680   Input format:  2 ch,  88200 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet")
+
+        XCTAssertTrue(monitor.isFormatLockedForCurrentTrack)
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 88200.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1, "Must switch hardware strictly ONCE directly to 88.2 kHz (zero interruptions)")
+        XCTAssertNil(monitor.pendingNextTrackFormat, "Active track Hi-Res rung must never be mistaken for next-track prebuffer")
+        XCTAssertEqual(monitor.getCachedFormat(artist: "ONE OK ROCK", title: "Save Yourself", catalogId: "1631270111")?.sampleRate, 88200.0)
+
+        // +6.5s later: FigPlaybackReport for the active 88.2 kHz stream must NEVER pollute pendingNextTrackFormat!
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-6.5)
+        }
+        monitor.processLogMessageForTesting("fpfs_ReportAudioPlaybackThroughFigLog: [AudioFormat qlac is decodable] [SampleRate 88200] [BitDepth 24]")
+        XCTAssertNil(monitor.pendingNextTrackFormat, "FigPlaybackReport >5s into playback must never be stored as next-track prebuffer")
+
+        // Case B: Slower HLS ABR upgrade (track starts directly on 48 kHz qlac without AAC, locks, and 2s later upgrades to 96 kHz Hi-Res)
+        monitor.resetTrackStateSyncForTesting(trackKey: "one ok rock:neon", catalogId: "1631270112")
+        monitor.processLogMessageForTesting("ACCPEDecoderWrapper.cpp:320   Input format:  2 ch,  48000 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame")
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48000.0)
+
+        monitor.processLogMessageForTesting("ACAppleLosslessDecoder.cpp:680   Input format:  2 ch,  96000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet")
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96000.0, "Delayed HLS ABR upward step must upgrade active track to 96 kHz Hi-Res")
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertNil(monitor.pendingNextTrackFormat)
+        XCTAssertEqual(monitor.getCachedFormat(artist: "ONE OK ROCK", title: "Neon", catalogId: "1631270112")?.sampleRate, 96000.0)
+    }
 }

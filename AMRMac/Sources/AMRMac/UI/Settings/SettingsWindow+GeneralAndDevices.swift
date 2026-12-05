@@ -115,7 +115,7 @@ extension SettingsWindow {
         )
 
         let devicesRow = buildClientDevicesRow()
-        let versionSubcaption = makeMusicSubcaption("AMR — Audio & Music Remote v3.0.0 • \(ClientDeviceManager.shared.gitCommitShort)")
+        let versionSubcaption = makeMusicSubcaption("AMR — Audio & Music Remote v3.0.1 • \(ClientDeviceManager.shared.gitCommitShort)")
         let musicRightStack = NSStackView(views: [musicStatusControls, versionSubcaption])
         musicRightStack.orientation = .vertical
         musicRightStack.alignment = .leading

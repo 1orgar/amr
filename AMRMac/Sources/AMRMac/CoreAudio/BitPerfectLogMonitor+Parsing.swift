@@ -146,11 +146,18 @@ extension BitPerfectLogMonitor {
            let rawDepth = Int(message[depthRange]) {
             wasLastAuthoritativeStreamLossless = true
             let depth = rawDepth > 0 ? rawDepth : (rate >= 48000.0 ? 24 : 16)
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: true, isLossless: true, reason: "ALACDecoder: \(message)")
+            sampleRateDetected(
+                rate,
+                bitDepth: depth,
+                isAuthoritative: true,
+                isLossless: true,
+                source: .alacDecoder,
+                reason: "ALACDecoder: \(message)"
+            )
             return
         }
 
-        // 3. FigPlaybackReport (rate + bit depth)
+        // 3. FigPlaybackReport (rate + bit depth — active audible playback telemetry, never next-track prebuffer)
         if let match = Self.figPlaybackReportPattern.firstMatch(in: message, options: [], range: fullRange),
            match.numberOfRanges > 2,
            let rateRange = Range(match.range(at: 1), in: message),
@@ -158,29 +165,53 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate),
            let rawDepth = Int(message[depthRange]) {
+            sawHLSAdaptiveStreamForCurrentTrack = true
             let isAAC = lower.contains("qaac") || lower.contains("aac")
             if isAAC {
                 if isFormatLockedForCurrentTrack && currentIsLossless {
                     return
                 }
+                sawColdLossyStartForCurrentTrack = true
                 wasLastAuthoritativeStreamLossless = false
-                sampleRateDetected(rate, bitDepth: 16, isAuthoritative: false, isLossless: false, reason: "FigPlaybackReport(AAC): \(message)")
+                sampleRateDetected(
+                    rate,
+                    bitDepth: 16,
+                    isAuthoritative: false,
+                    isLossless: false,
+                    source: .figPlaybackReport,
+                    reason: "FigPlaybackReport(AAC): \(message)"
+                )
                 return
             }
             wasLastAuthoritativeStreamLossless = true
-            // Ignore preliminary 0-bit / 16-bit FigStreamPlayer reports if already locked on 24-bit ALAC, or normalize 0-bit reports
+            // Ignore preliminary 0-bit / 16-bit FigStreamPlayer reports if already locked on >= equal rate 24-bit ALAC
             if rawDepth <= 0 {
-                if isFormatLockedForCurrentTrack {
+                let curRate = currentDetectedSampleRate ?? 0.0
+                if isFormatLockedForCurrentTrack && !(rate > curRate + 100.0 || !currentIsLossless) {
                     return
                 }
                 let inferredDepth = (rate >= 48000.0) ? 24 : 16
-                sampleRateDetected(rate, bitDepth: inferredDepth, isAuthoritative: false, isLossless: true, reason: "FigPlaybackReport(0-bit): \(message)")
+                sampleRateDetected(
+                    rate,
+                    bitDepth: inferredDepth,
+                    isAuthoritative: false,
+                    isLossless: true,
+                    source: .figPlaybackReport,
+                    reason: "FigPlaybackReport(0-bit): \(message)"
+                )
                 return
             }
-            if rawDepth == 16 && isFormatLockedForCurrentTrack && currentDetectedBitDepth == 24 {
+            if rawDepth == 16 && isFormatLockedForCurrentTrack && currentDetectedBitDepth == 24 && abs(rate - (currentDetectedSampleRate ?? 0.0)) <= 100.0 {
                 return
             }
-            sampleRateDetected(rate, bitDepth: rawDepth, isAuthoritative: true, isLossless: true, reason: "FigPlaybackReport: \(message)")
+            sampleRateDetected(
+                rate,
+                bitDepth: rawDepth,
+                isAuthoritative: true,
+                isLossless: true,
+                source: .figPlaybackReport,
+                reason: "FigPlaybackReport: \(message)"
+            )
             return
         }
 
@@ -191,16 +222,27 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
             let isAAC = lower.contains("'aac") || lower.contains("format:aac") || lower.contains("qaac")
+            if lower.contains("qlac") || lower.contains("qaac") || isAAC {
+                sawHLSAdaptiveStreamForCurrentTrack = true
+            }
             if isAAC {
                 wasLastAuthoritativeStreamLossless = false
                 if isFormatLockedForCurrentTrack && currentIsLossless {
                     return
                 }
+                sawColdLossyStartForCurrentTrack = true
             } else {
                 wasLastAuthoritativeStreamLossless = true
             }
             let depth = isAAC ? 16 : ((rate >= 48000.0) ? 24 : 16)
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: !isAAC, reason: "subaq_buildCAAudioQueue: \(message)")
+            sampleRateDetected(
+                rate,
+                bitDepth: depth,
+                isAuthoritative: false,
+                isLossless: !isAAC,
+                source: .hlsWrapperOrQueue,
+                reason: "subaq_buildCAAudioQueue: \(message)"
+            )
             return
         }
 
@@ -211,7 +253,14 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
             let depth = (rate >= 48000.0) ? 24 : 16
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: false, isLossless: wasLastAuthoritativeStreamLossless, reason: "subaq_performStartupSync: \(message)")
+            sampleRateDetected(
+                rate,
+                bitDepth: depth,
+                isAuthoritative: false,
+                isLossless: wasLastAuthoritativeStreamLossless,
+                source: .hlsWrapperOrQueue,
+                reason: "subaq_performStartupSync: \(message)"
+            )
             return
         }
 
@@ -222,12 +271,25 @@ extension BitPerfectLogMonitor {
            let rawRate = Double(message[rateRange]),
            let rate = normalizeRate(rawRate) {
             let isLossy = lower.contains("aac") || lower.contains("mp3")
+            if lower.contains("qlac") || lower.contains("qaac") || isLossy {
+                sawHLSAdaptiveStreamForCurrentTrack = true
+            }
             wasLastAuthoritativeStreamLossless = !isLossy
             if isLossy && isFormatLockedForCurrentTrack && currentIsLossless {
                 return
             }
+            if isLossy && !isFormatLockedForCurrentTrack {
+                sawColdLossyStartForCurrentTrack = true
+            }
             let depth = isLossy ? 16 : ((rate >= 48000.0) ? 24 : 16)
-            sampleRateDetected(rate, bitDepth: depth, isAuthoritative: !isLossy, isLossless: !isLossy, reason: "GenericDecoder: \(message)")
+            sampleRateDetected(
+                rate,
+                bitDepth: depth,
+                isAuthoritative: !isLossy,
+                isLossless: !isLossy,
+                source: .hlsWrapperOrQueue,
+                reason: "GenericDecoder: \(message)"
+            )
             return
         }
     }

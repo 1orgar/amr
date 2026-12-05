@@ -165,10 +165,21 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
     internal var bufferReadOffset: Int = 0
     internal let queue = DispatchQueue(label: "org.ksholokhov.amr.bitperfect.logstream", qos: .utility)
 
+    internal enum SampleRateLogSource {
+        case alacDecoder
+        case figPlaybackReport
+        case hlsWrapperOrQueue
+    }
+
     internal var pendingRate: Double?
     internal var pendingBitDepth: Int?
+    internal var pendingIsAuthoritative: Bool = false
     internal var debounceWorkItem: DispatchWorkItem?
     internal var lossyFallbackWorkItem: DispatchWorkItem?
+    internal var sawColdLossyStartForCurrentTrack: Bool = false
+    internal var sawHLSAdaptiveStreamForCurrentTrack: Bool = false
+    internal var coldHLSSettleInterval: TimeInterval = 0.85
+    internal var coldLossyDebounceInterval: TimeInterval = 1.8
 
     // Track format cache to avoid mid-playback re-negotiation on re-played tracks (bounded FIFO <= 2000 entries)
     public static let maxTrackFormatCacheEntries = 2000
@@ -297,7 +308,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             self.lossyFallbackWorkItem = nil
             self.pendingRate = nil
             self.pendingBitDepth = nil
+            self.pendingIsAuthoritative = false
             self.pendingNextTrackFormat = nil
+            self.sawColdLossyStartForCurrentTrack = false
+            self.sawHLSAdaptiveStreamForCurrentTrack = false
             self.isFormatLockedForCurrentTrack = false
             self.isAuthoritativelyLocked = false
             self.currentLockedTrackKey = nil
@@ -496,6 +510,9 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         self.lossyFallbackWorkItem = nil
         self.pendingRate = nil
         self.pendingBitDepth = nil
+        self.pendingIsAuthoritative = false
+        self.sawColdLossyStartForCurrentTrack = false
+        self.sawHLSAdaptiveStreamForCurrentTrack = false
         self.formatSwitchCountForCurrentTrack = 0
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.scheduledSmartTransitionStart = nil
@@ -764,8 +781,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         if dspActive {
             let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
             AudioProcessTapService.shared.setFormat(sampleRate: effectiveTapRate, bitDepth: bitDepth)
-            Task {
-                await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+            AudioProcessTapService.shared.queue.async {
+                Task {
+                    await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+                }
             }
             return
         }
@@ -775,7 +794,14 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
 
     // MARK: - Debounce & Apply
 
-    internal func sampleRateDetected(_ rate: Double, bitDepth: Int, isAuthoritative: Bool, isLossless: Bool = true, reason: String) {
+    internal func sampleRateDetected(
+        _ rate: Double,
+        bitDepth: Int,
+        isAuthoritative: Bool,
+        isLossless: Bool = true,
+        source: SampleRateLogSource = .alacDecoder,
+        reason: String
+    ) {
         // Filter out unreasonable rates
         guard rate >= 44100.0 && rate <= 768000.0 else { return }
         let validDepth = !isLossless ? 16 : (bitDepth > 0 ? bitDepth : (rate >= 48000.0 ? 24 : 16))
@@ -790,29 +816,69 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             isSuppressingTeardownLogs = false
         }
 
-        // 1. Strict Mid-Playback Format Lock & Gapless Pre-buffering Isolation:
-        // Once format is locked for the current playing track (isFormatLockedForCurrentTrack == true),
-        // NEVER invoke CoreAudioDeviceManager.setFormat again mid-track!
-        // Exception: if a preliminary/pre-inspected lock occurred (!isAuthoritativelyLocked) and the live
-        // authoritative ALAC decoder arrives within 12.0s, confirm or self-heal immediately!
+        // 1. Strict Mid-Playback Format Lock, HLS ABR Quality Upgrade & Gapless Pre-buffering Isolation:
         if isFormatLockedForCurrentTrack {
+            let elapsed = Date().timeIntervalSince(lockTimestamp)
+            let curRate = currentDetectedSampleRate ?? 0.0
+            let curDepth = currentDetectedBitDepth ?? 16
+            let isStrictlyHigherLosslessQuality = isLossless && (
+                !currentIsLossless ||
+                rate > curRate + 100.0 ||
+                (abs(rate - curRate) <= 100.0 && validDepth > curDepth)
+            )
+
+            // 1a. Active Playback Report (`fpfs_ReportAudioPlaybackThroughFigLog`):
+            // Fires strictly for the currently audible stream (never for silent next-track pre-buffering!).
+            if source == .figPlaybackReport {
+                if (!isAuthoritativelyLocked && isAuthoritative && elapsed < 15.0) ||
+                   (isStrictlyHigherLosslessQuality && elapsed < 30.0) {
+                    lossyFallbackWorkItem?.cancel()
+                    lossyFallbackWorkItem = nil
+                    pendingNextTrackFormat = nil
+                    let alreadyMatching = (rate == curRate && validDepth == curDepth && isLossless == currentIsLossless)
+                    if isAuthoritative {
+                        isAuthoritativelyLocked = true
+                    }
+                    currentIsLossless = isLossless
+                    if alreadyMatching {
+                        if isLossless, let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
+                            cacheLockedTrackKeyFormat(lockedKey, catalogId: currentLockedCatalogId, sampleRate: rate, bitDepth: validDepth)
+                        }
+                        return
+                    }
+                    if isStrictlyHigherLosslessQuality {
+                        lockTimestamp = Date()
+                        NSLog("[BitPerfectLogMonitor] ⬆️ [HLS ABR Upgrade] Upgrading active track format via FigPlaybackReport: %.1f kHz (%d-bit) -> %.1f kHz (%d-bit)", curRate / 1000.0, curDepth, rate / 1000.0, validDepth)
+                    }
+                    confirmSampleRate(
+                        rate,
+                        bitDepth: validDepth,
+                        isLossless: isLossless,
+                        reason: reason,
+                        allowHardwareSwitch: true,
+                        isQualityUpgrade: isStrictlyHigherLosslessQuality
+                    )
+                }
+                return
+            }
+
             if isAuthoritative {
-                let elapsed = Date().timeIntervalSince(lockTimestamp)
-                // Within the first 5.0s of locking the current track, duplicate ALACDecoder / FigPlaybackReport
+                // Within the first 5.0s of locking the current track, duplicate ALACDecoder / qlac
                 // lines belong to the active track itself; after 5.0s, a new authoritative ALACDecoder line is
                 // Music.app gaplessly pre-buffering the NEXT track (even if it shares the same rate & bit depth!).
                 if isAuthoritativelyLocked &&
                    elapsed < 5.0 &&
-                   rate == currentDetectedSampleRate &&
-                   validDepth == currentDetectedBitDepth &&
+                   rate == curRate &&
+                   validDepth == curDepth &&
                    isLossless == currentIsLossless {
                     return
                 }
                 if (!isAuthoritativelyLocked && elapsed < 12.0) ||
-                   (rate == currentDetectedSampleRate && (validDepth != currentDetectedBitDepth || isLossless != currentIsLossless) && elapsed < 3.5) {
+                   (rate == curRate && (validDepth != curDepth || isLossless != currentIsLossless) && elapsed < 3.5) {
                     lossyFallbackWorkItem?.cancel()
                     lossyFallbackWorkItem = nil
-                    let alreadyMatching = (rate == currentDetectedSampleRate && validDepth == currentDetectedBitDepth && isLossless == currentIsLossless)
+                    pendingNextTrackFormat = nil
+                    let alreadyMatching = (rate == curRate && validDepth == curDepth && isLossless == currentIsLossless)
                     isAuthoritativelyLocked = true
                     currentIsLossless = isLossless
                     if alreadyMatching {
@@ -821,10 +887,46 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         }
                         return
                     }
-                    confirmSampleRate(rate, bitDepth: validDepth, isLossless: isLossless, reason: reason)
+                    confirmSampleRate(
+                        rate,
+                        bitDepth: validDepth,
+                        isLossless: isLossless,
+                        reason: reason,
+                        allowHardwareSwitch: true,
+                        isQualityUpgrade: isStrictlyHigherLosslessQuality
+                    )
                     return
                 }
-                // Gapless Pre-buffering Isolation: store pre-buffered next track format during genuine pre-buffering
+                // 1b. Multi-step HLS Adaptive Bitrate (ABR) Upward Upgrade (`AAC -> 44.1/48 kHz qlac -> 88.2/96/192 kHz Hi-Res`):
+                // When streaming a FairPlay HLS cloud track (`qlac`/`aac`), FigStreamPlayer often probes bandwidth on a <=48 kHz
+                // lossless variant and steps up to the full Hi-Res variant within the first 0.5–12.0s of playback.
+                if isStrictlyHigherLosslessQuality && sawHLSAdaptiveStreamForCurrentTrack && elapsed < 12.0 {
+                    let isNearTrackEnd: Bool = PlaybackStateStore.shared.withLock {
+                        guard let cached = PlaybackStateStore.shared.lastPlayerStatusCache else { return false }
+                        let dur = cached.status.duration
+                        let pos = max(PlaybackStateStore.shared.lastKnownPosition, cached.status.position)
+                        return dur > 0 && (dur - pos) < 15.0 && pos > 4.0
+                    }
+                    if !isNearTrackEnd {
+                        lossyFallbackWorkItem?.cancel()
+                        lossyFallbackWorkItem = nil
+                        pendingNextTrackFormat = nil
+                        isAuthoritativelyLocked = true
+                        currentIsLossless = true
+                        lockTimestamp = Date()
+                        NSLog("[BitPerfectLogMonitor] ⬆️ [HLS ABR Upgrade] Upgrading active track format: %.1f kHz (%d-bit) -> %.1f kHz (%d-bit)", curRate / 1000.0, curDepth, rate / 1000.0, validDepth)
+                        confirmSampleRate(
+                            rate,
+                            bitDepth: validDepth,
+                            isLossless: true,
+                            reason: reason,
+                            allowHardwareSwitch: true,
+                            isQualityUpgrade: true
+                        )
+                        return
+                    }
+                }
+                // 1c. Gapless Pre-buffering Isolation: store pre-buffered next track format during genuine pre-buffering
                 // (never on pause and never within 4.5s of a seek; Note: Music.app routinely pre-buffers ALAC 60–240s before EOF!)
                 if isLossless {
                     let (isPaused, sinceSeek) = PlaybackStateStore.shared.withLock { () -> (Bool, TimeInterval) in
@@ -834,23 +936,63 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                     guard !isPaused, sinceSeek >= 4.5 else {
                         return
                     }
-                    pendingNextTrackFormat = (sampleRate: rate, bitDepth: validDepth, timestamp: Date())
+                    let now = Date()
+                    let isDuplicateBurst = pendingNextTrackFormat.map {
+                        abs($0.sampleRate - rate) < 1.0 && $0.bitDepth == validDepth && now.timeIntervalSince($0.timestamp) < 2.0
+                    } ?? false
+                    pendingNextTrackFormat = (sampleRate: rate, bitDepth: validDepth, timestamp: now)
                     if let nextTrack = PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.latestUpcomingTracks.first }) {
                         let nextCid = MusicKitManager.extractNumericCatalogId(from: nextTrack)
                         cacheTrackFormat(artist: nextTrack.artist, title: nextTrack.name, catalogId: nextCid, sampleRate: rate, bitDepth: validDepth)
                     }
-                    NSLog("[BitPerfectLogMonitor] 🛡 [Strict Format Lock] Buffered next-track format (%.1f kHz, %d-bit) while locked on %.1f kHz", rate / 1000.0, validDepth, (currentDetectedSampleRate ?? 0) / 1000.0)
+                    if !isDuplicateBurst {
+                        NSLog("[BitPerfectLogMonitor] 🛡 [Strict Format Lock] Buffered next-track format (%.1f kHz, %d-bit) while locked on %.1f kHz", rate / 1000.0, validDepth, curRate / 1000.0)
+                    }
                 }
             }
             return
         }
 
-        // 2. Authoritative ALAC / Fig report: lock track format immediately and apply!
+        // 2a. Cold HLS ABR Intermediate Step Coalescing (`AAC -> 44.1/48 kHz Lossless -> Hi-Res Lossless`):
+        // When a track opened with a cold lossy AAC probe, Music.app often steps through an intermediate <=48 kHz lossless
+        // rung ~0.6–0.9s before opening the real Hi-Res (>48 kHz) decoder. Hold <=48 kHz briefly so Hi-Res locks in a single
+        // hitless switch without re-clocking the DAC twice!
+        if sawColdLossyStartForCurrentTrack && isLossless && rate <= 48000.0 && coldHLSSettleInterval > 0 {
+            if pendingRate == rate && pendingBitDepth == validDepth, debounceWorkItem != nil {
+                pendingIsAuthoritative = pendingIsAuthoritative || isAuthoritative
+                return
+            }
+            pendingRate = rate
+            pendingBitDepth = validDepth
+            pendingIsAuthoritative = isAuthoritative
+            debounceWorkItem?.cancel()
+            let settleDelay = coldHLSSettleInterval
+            let item = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                guard !self.isFormatLockedForCurrentTrack else { return }
+                let auth = self.pendingIsAuthoritative
+                self.lossyFallbackWorkItem?.cancel()
+                self.lossyFallbackWorkItem = nil
+                self.isFormatLockedForCurrentTrack = true
+                self.isAuthoritativelyLocked = auth
+                self.lockTimestamp = Date()
+                self.pendingNextTrackFormat = nil
+                self.confirmSampleRate(rate, bitDepth: validDepth, isLossless: true, reason: reason)
+            }
+            debounceWorkItem = item
+            queue.asyncAfter(deadline: .now() + settleDelay, execute: item)
+            return
+        }
+
+        // 2b. Authoritative ALAC / Fig report: lock track format immediately and apply!
         if isAuthoritative {
             debounceWorkItem?.cancel()
             debounceWorkItem = nil
             lossyFallbackWorkItem?.cancel()
             lossyFallbackWorkItem = nil
+            pendingRate = nil
+            pendingBitDepth = nil
+            pendingIsAuthoritative = false
             isFormatLockedForCurrentTrack = true
             isAuthoritativelyLocked = true
             lockTimestamp = Date()
@@ -859,13 +1001,18 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             return
         }
 
-        // 3. Preliminary / fallback logs: debounce for 0.6s to allow authoritative decoder to arrive first
-        if pendingRate == rate && pendingBitDepth == validDepth {
+        // 3. Preliminary / fallback logs: debounce (longer for transient cold-start AAC when lossless is expected)
+        if pendingRate == rate && pendingBitDepth == validDepth, debounceWorkItem != nil {
             return
         }
 
         pendingRate = rate
         pendingBitDepth = validDepth
+        pendingIsAuthoritative = false
+
+        let debounceDelay = (!isLossless && wasLastAuthoritativeStreamLossless)
+            ? max(0.6, coldLossyDebounceInterval)
+            : 0.6
 
         debounceWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
@@ -879,7 +1026,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             self.confirmSampleRate(rate, bitDepth: validDepth, isLossless: isLossless, reason: reason)
         }
         debounceWorkItem = item
-        queue.asyncAfter(deadline: .now() + 0.6, execute: item)
+        queue.asyncAfter(deadline: .now() + debounceDelay, execute: item)
     }
 
     internal func confirmSampleRate(
@@ -887,7 +1034,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         bitDepth: Int,
         isLossless: Bool = true,
         reason: String,
-        allowHardwareSwitch: Bool = true
+        allowHardwareSwitch: Bool = true,
+        isQualityUpgrade: Bool = false
     ) {
         lossyFallbackWorkItem?.cancel()
         lossyFallbackWorkItem = nil
@@ -911,9 +1059,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
 
         NSLog("[BitPerfectLogMonitor] 🎯 Locked track format: %.1f kHz, %d-бит (%@) [Trigger: %@]", rate / 1000.0, validDepth, desc, reason)
 
-        // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track)!
+        // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track),
+        // EXCEPT on a genuine upward HLS ABR quality upgrade to lossless / Hi-Res!
         var canSwitchHardware = allowHardwareSwitch
-        if canSwitchHardware && !PlaybackRouter.shared.isTestingEnvironment {
+        if canSwitchHardware && !isQualityUpgrade && !PlaybackRouter.shared.isTestingEnvironment {
             let sinceReset = Date().timeIntervalSince(self.lastResetTimestamp)
             if sinceReset > 2.4 {
                 let (stillTransitioning, isPlayingNow, curPos) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, Double) in
@@ -944,8 +1093,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             if dspActive {
                 let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
                 AudioProcessTapService.shared.setFormat(sampleRate: effectiveTapRate, bitDepth: validDepth)
-                Task {
-                    await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+                AudioProcessTapService.shared.queue.async {
+                    Task {
+                        await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+                    }
                 }
             } else if enabled || (dspConfigured && dlnaActive) {
                 applyFormat(rate: rate, bitDepth: validDepth)
@@ -978,8 +1129,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         if AudioEngineController.shared.isActivePipelineHook {
             let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
             AudioProcessTapService.shared.setFormat(sampleRate: effectiveTapRate, bitDepth: bitDepth)
-            Task {
-                await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+            AudioProcessTapService.shared.queue.async {
+                Task {
+                    await AudioEngineController.shared.notifySourceSampleRateChanged(Double(effectiveTapRate))
+                }
             }
         } else if DLNADiscoveryManager.shared.hasActiveRenderer {
             let requestedTapRate = Int(rate.rounded())

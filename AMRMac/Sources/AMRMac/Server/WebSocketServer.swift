@@ -342,7 +342,12 @@ public final class WebSocketServer: @unchecked Sendable {
             case .ready:
                 self.readInitialConnection(clientId: clientId, connection: conn, buffer: Data())
             case .failed(let err):
-                NSLog("[Server] Client connection failed: %@", err.localizedDescription)
+                if case .posix(let code) = err,
+                   (code == .ECONNRESET || code == .ECANCELED || code == .EPIPE || code == .ENOTCONN) {
+                    // Normal socket reset when mobile Safari / PWA tab closes, reloads, or suspends
+                } else {
+                    NSLog("[Server] Client connection failed: %@", err.localizedDescription)
+                }
                 self.removeClient(clientId: clientId, connection: conn)
             case .cancelled:
                 self.removeClient(clientId: clientId, connection: conn)

@@ -82,7 +82,7 @@ public final class DiagnosticLogger: @unchecked Sendable {
             ensureLogDirectoryAndFileLocked()
             installStdioTeeIfNeededLocked()
             let banner = "\n================================================================================\n" +
-                         "[\(Self.isoTimestamp())] Diagnostic File Logging ENABLED — AMR — Audio & Music Remote v3.0.0\n" +
+                         "[\(Self.isoTimestamp())] Diagnostic File Logging ENABLED — AMR — Audio & Music Remote v3.0.1\n" +
                          "Log File: \(logFileURL.path)\n" +
                          "================================================================================\n"
             writeRawToLogFileLocked(banner)

@@ -500,14 +500,6 @@ public actor AudioEngineController {
         resetSDMCarryOver()
         captureRingBuffer.reset()
 
-        if canKeepHALOpen {
-            let targetCushionFrames = max(16_384, route.dopCarrierRateHz / 4)
-            let currentFrames = outputRingBuffer.availableToRead / 2
-            if currentFrames < targetCushionFrames {
-                prefillOutputSilence(route: route, frames: targetCushionFrames - currentFrames)
-            }
-        }
-
         headroomISP.headroomDB = cfg.headroomDB
         headroomISP.ispProtectionEnabled = cfg.ispProtectionEnabled
         headroomISP.reset()
@@ -532,7 +524,7 @@ public actor AudioEngineController {
         )
 
         if canKeepHALOpen {
-            let targetCushionFrames = max(16_384, route.dopCarrierRateHz / 4)
+            let targetCushionFrames = max(8_192, route.dopCarrierRateHz / 20)
             let currentFrames = outputRingBuffer.availableToRead / 2
             if currentFrames < targetCushionFrames {
                 prefillOutputSilence(route: route, frames: targetCushionFrames - currentFrames)
