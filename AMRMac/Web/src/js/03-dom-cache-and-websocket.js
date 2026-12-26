@@ -123,7 +123,16 @@
     headerAccountText: document.getElementById('header-account-text'),
     btnHeaderLogout: document.getElementById('btn-header-logout'),
 
-    // Home Account Card & Diagnostic Modal
+    // Home Account Card, Amplifier Offline Plaque & Diagnostic Modal
+    homeAmpOfflineBanner: document.getElementById('home-amp-offline-banner'),
+    homeAmpOfflineTitle: document.getElementById('home-amp-offline-title'),
+    homeAmpOfflineBadge: document.getElementById('home-amp-offline-badge'),
+    homeAmpOfflineSubtext: document.getElementById('home-amp-offline-subtext'),
+    btnHomeAmpReconnect: document.getElementById('btn-home-amp-reconnect'),
+    btnHomeAmpReconnectLabel: document.getElementById('btn-home-amp-reconnect-label'),
+    playerAmpOfflineBanner: document.getElementById('player-amp-offline-banner'),
+    playerAmpOfflineText: document.getElementById('player-amp-offline-text'),
+    btnPlayerAmpReconnect: document.getElementById('btn-player-amp-reconnect'),
     homeAccountCard: document.getElementById('home-account-card'),
     accountCardEmail: document.getElementById('account-card-email'),
     accountCardBadge: document.getElementById('account-card-badge'),
@@ -175,6 +184,13 @@
     playerTitle: document.getElementById('player-title'),
     playerArtist: document.getElementById('player-artist'),
     playerAlbum: document.getElementById('player-album'),
+    playerStopAfterPill: document.getElementById('player-stop-after-pill'),
+    playerStopAfterText: document.getElementById('player-stop-after-text'),
+    playerHiResBridgePill: document.getElementById('player-hires-bridge-pill'),
+    playerHiResBridgePillText: document.getElementById('player-hires-bridge-pill-text'),
+    dspHiResBridgeBanner: document.getElementById('dsp-hires-bridge-banner'),
+    dspHiResBridgeTitle: document.getElementById('dsp-hires-bridge-title'),
+    dspHiResBridgeDesc: document.getElementById('dsp-hires-bridge-desc'),
     btnGoToAlbum: document.getElementById('btn-go-to-album'),
     btnAiTrackVibe: document.getElementById('btn-ai-track-vibe'),
     btnCreateStation: document.getElementById('btn-create-station'),
@@ -193,8 +209,19 @@
     stationModalTrackArt: document.getElementById('station-modal-track-art'),
     stationModalTrackTitle: document.getElementById('station-modal-track-title'),
     stationModalTrackSub: document.getElementById('station-modal-track-sub'),
+    btnTrackPlayNext: document.getElementById('btn-track-play-next'),
+    stationOptPlayNextSub: document.getElementById('station-opt-play-next-sub'),
+    btnTrackAddQueue: document.getElementById('btn-track-add-queue'),
+    stationOptAddQueueSub: document.getElementById('station-opt-add-queue-sub'),
+    btnTrackRemoveFromQueue: document.getElementById('btn-track-remove-from-queue'),
+    stationOptRemoveQueueSub: document.getElementById('station-opt-remove-queue-sub'),
+    btnModalStopAfterCurrent: document.getElementById('btn-modal-stop-after-current'),
+    stationOptStopAfterTitle: document.getElementById('station-opt-stop-after-title'),
+    stationOptStopAfterSub: document.getElementById('station-opt-stop-after-sub'),
     btnAddTrackLibrary: document.getElementById('btn-add-track-library'),
     btnRemoveTrackLibrary: document.getElementById('btn-remove-track-library'),
+    btnGoToArtist: document.getElementById('btn-go-to-artist'),
+    stationOptCatalogArtistName: document.getElementById('station-opt-catalog-artist-name'),
     btnGoToLibraryArtist: document.getElementById('btn-go-to-library-artist'),
     stationOptLibArtistName: document.getElementById('station-opt-lib-artist-name'),
     btnRemoveArtistLibrary: document.getElementById('btn-remove-artist-library'),
@@ -242,6 +269,8 @@
     queueCurrentGroup: document.getElementById('queue-current-group'),
     queueCurrentTrack: document.getElementById('queue-current-track'),
     queueUpcomingList: document.getElementById('queue-upcoming-list'),
+    btnStopAfterCurrent: document.getElementById('btn-stop-after-current'),
+    btnStopAfterText: document.getElementById('btn-stop-after-text'),
     btnSaveQueuePlaylist: document.getElementById('btn-save-queue-playlist'),
     btnSaveQueueText: document.getElementById('btn-save-queue-text'),
     btnClearQueue: document.getElementById('btn-clear-queue'),
@@ -274,12 +303,15 @@
     btnRefreshLibraryDesktop: document.getElementById('btn-refresh-library-desktop'),
     libraryArtistDetailPane: document.getElementById('library-artist-detail-pane'),
     btnBackToArtists: document.getElementById('btn-back-to-artists'),
+    artistDetailBackLabel: document.getElementById('artist-detail-back-label'),
+    artistDetailBadge: document.getElementById('artist-detail-badge'),
     artistDetailArtwork: document.getElementById('artist-detail-artwork'),
     artistDetailInitials: document.getElementById('artist-detail-initials'),
     artistDetailTitle: document.getElementById('artist-detail-title'),
     artistDetailMeta: document.getElementById('artist-detail-meta'),
     btnPlayArtistLibrary: document.getElementById('btn-play-artist-library'),
     btnShuffleArtistLibrary: document.getElementById('btn-shuffle-artist-library'),
+    btnRadioArtistDetail: document.getElementById('btn-radio-artist-detail'),
     btnRemoveArtistDetailLibrary: document.getElementById('btn-remove-artist-detail-library'),
     artistDetailContent: document.getElementById('artist-detail-content'),
     playlistDetailPane: document.getElementById('playlist-detail-pane'),
@@ -291,6 +323,8 @@
     detailMeta: document.getElementById('detail-meta'),
     btnPlayPlaylist: document.getElementById('btn-play-playlist'),
     btnShufflePlaylist: document.getElementById('btn-shuffle-playlist'),
+    btnDetailPlayNext: document.getElementById('btn-detail-play-next'),
+    btnDetailAddQueue: document.getElementById('btn-detail-add-queue'),
     btnAddPlaylistLibrary: document.getElementById('btn-add-playlist-library'),
     btnAddPlaylistLibraryText: document.getElementById('btn-add-playlist-library-text'),
     btnRemoveDetailLibrary: document.getElementById('btn-remove-detail-library'),
@@ -304,6 +338,7 @@
     btnConfirmDeleteOk: document.getElementById('btn-confirm-delete-ok'),
 
     // Search Elements
+    btnBackSearchBooklet: document.getElementById('btn-back-search-booklet'),
     searchInput: document.getElementById('search-input'),
     btnClearSearch: document.getElementById('btn-clear-search'),
     filterChips: document.querySelectorAll('.filter-chip'),
@@ -315,7 +350,10 @@
 
     // Volume Section
     volumeSection: document.getElementById('volume-section'),
+    btnAmpPower: document.getElementById('btn-amp-power'),
     btnVolumeMute: document.getElementById('btn-volume-mute'),
+    btnVolStepDown: document.getElementById('btn-vol-step-down'),
+    btnVolStepUp: document.getElementById('btn-vol-step-up'),
     volumeIcon: document.getElementById('volume-icon'),
     volumeInput: document.getElementById('volume-input'),
     volumeTrackFill: document.getElementById('volume-track-fill'),
@@ -324,7 +362,10 @@
     playerBottomNotice: document.querySelector('.player-bottom-notice .dac-notice-text'),
     // StandBy / TV Mode Inline Volume Bar
     standbyVolumeSection: document.getElementById('standby-volume-section'),
+    standbyBtnAmpPower: document.getElementById('standby-btn-amp-power'),
     standbyBtnVolumeMute: document.getElementById('standby-btn-volume-mute'),
+    standbyBtnVolDown: document.getElementById('standby-btn-vol-down'),
+    standbyBtnVolUp: document.getElementById('standby-btn-vol-up'),
     standbyVolFill: document.getElementById('standby-vol-fill'),
     standbyVolThumb: document.getElementById('standby-vol-thumb'),
     standbyVolLoupe: document.getElementById('standby-vol-loupe'),
@@ -334,6 +375,9 @@
     // Signal Path Modal
     qualityModal: document.getElementById('quality-modal'),
     btnCloseModal: document.getElementById('btn-close-modal'),
+    signalCustomBeforeDac: document.getElementById('signal-custom-before-dac'),
+    signalCustomAfterDac: document.getElementById('signal-custom-after-dac'),
+    signalCustomAfterAmp: document.getElementById('signal-custom-after-amp'),
     signalSourceBadge: document.getElementById('signal-source-badge'),
     signalSourceTitle: document.getElementById('signal-source-title'),
     signalSourceDetails: document.getElementById('signal-source-details'),
@@ -343,6 +387,11 @@
     signalConnectorAmp: document.getElementById('signal-connector-amp'),
     signalNodeAmp: document.getElementById('signal-node-amp'),
     signalAmpDot: document.getElementById('signal-amp-dot'),
+    signalAmpStatusPill: document.getElementById('signal-amp-status-pill'),
+    btnSignalAmpReconnect: document.getElementById('btn-signal-amp-reconnect'),
+    signalAmpReconnectLabel: document.getElementById('signal-amp-reconnect-label'),
+    btnSignalAmpPower: document.getElementById('btn-signal-amp-power'),
+    signalAmpPowerLabel: document.getElementById('signal-amp-power-label'),
     signalAmpVolumeBadge: document.getElementById('signal-amp-volume-badge'),
     signalAmpName: document.getElementById('signal-amp-name'),
     signalAmpDetails: document.getElementById('signal-amp-details'),
@@ -413,7 +462,10 @@
         message.includes('очереди') ||
         message.includes('Apple Music')
       );
-      const safetyMs = isLongOp ? 25000 : 10000;
+      const ampWarmupPadMs = (state.lockVolume100 && state.ampVolumeControlEnabled && state.ampPoweredOn === false)
+        ? ((Math.max(0, Number(state.ampPowerOnDelaySec) || 5) + 8) * 1000)
+        : 0;
+      const safetyMs = Math.max(isLongOp ? 25000 : 10000, ampWarmupPadMs);
       busyTimeout = setTimeout(() => {
         if (!state.aiCurateTimeoutId) {
           state.isAiCurating = false;
@@ -542,6 +594,7 @@
       state.lastQueueReceivedAt = 0;
       state.lastAiSettingsReceivedAt = 0;
       state.initialAuthFetched = false;
+      spectralRpcInFlightAt = 0;
       recentGetRpcSentAt.clear();
       trendsInFlightCountry = '';
       trendsInFlightSince = 0;
@@ -581,8 +634,25 @@
       state.connected = false;
       state.pendingPingSentAt = 0;
       recentGetRpcSentAt.clear();
-      if (state.isMeasuringRoom) {
+      const serverMicInFlight = Boolean(
+        state.isServerMicMeasuring &&
+        state.serverMicMeasureStartedAt &&
+        (Date.now() - state.serverMicMeasureStartedAt < 40000)
+      );
+      if (state.isMeasuringRoom && !activeRoomMeasureCtx && !serverMicInFlight) {
         stopRoomMeasurementSession(false);
+      }
+      if (serverMicInFlight) {
+        const statusTxt = document.getElementById('room-measure-status-text');
+        if (statusTxt) {
+          statusTxt.textContent = IS_EN
+            ? 'Recording via Continuity Microphone on Mac...'
+            : 'Идёт запись через микрофон Continuity на Mac...';
+        }
+        reconnectAttempt = 0;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectWebSocket, 600);
+        return;
       }
       dom.overlay.classList.remove('hidden');
       pauseSilentAudioAfterDisconnectGrace();
@@ -594,6 +664,14 @@
     socket.onerror = function () {
       state.connected = false;
       state.pendingPingSentAt = 0;
+      const serverMicInFlight = Boolean(
+        state.isServerMicMeasuring &&
+        state.serverMicMeasureStartedAt &&
+        (Date.now() - state.serverMicMeasureStartedAt < 40000)
+      );
+      if (serverMicInFlight) {
+        return;
+      }
       dom.overlay.classList.remove('hidden');
       pauseSilentAudioAfterDisconnectGrace();
       syncMotionVideoPlaybackState();
@@ -607,6 +685,28 @@
     dom.connectionStatusText.textContent = `Попытка переподключения через ${Math.round(delay / 1000)}с... (попытка ${reconnectAttempt})`;
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(connectWebSocket, delay);
+  }
+
+  function reconnectImmediatelyOnForeground() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+      reconnectAttempt = 0;
+      connectWebSocket();
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        reconnectImmediatelyOnForeground();
+      }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', reconnectImmediatelyOnForeground);
+    window.addEventListener('online', reconnectImmediatelyOnForeground);
   }
 
   function send(msgObj) {
@@ -728,4 +828,19 @@
     }
     socket.send(JSON.stringify(msgObj));
     return true;
+  }
+
+  function sendBinary(binaryPayload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    if (typeof socket.bufferedAmount === 'number' && socket.bufferedAmount > 4 * 1024 * 1024) {
+      return false;
+    }
+    try {
+      socket.send(binaryPayload);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }

@@ -48,6 +48,10 @@
   background: var(--surface-hover);
 }
 
+.btn-back.hidden {
+  display: none !important;
+}
+
 .detail-hero {
   display: flex;
   gap: 20px;
@@ -192,11 +196,20 @@
    ========================================================================== */
 
 .search-header-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 12px;
+}
+
+#btn-back-search-booklet {
+  flex-shrink: 0;
 }
 
 .search-input-box {
   position: relative;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   display: flex;
   align-items: center;
@@ -512,10 +525,412 @@
 .account-card-subtext {
   font-size: 12px;
   color: var(--text-secondary);
-  line-height: 1.35;
+  line-height: 1.38;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Remote Headless OTA Software Update Plaque on Home, Brand Pill & Info Modal */
+.brand-update-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #30d158;
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.85);
+  flex-shrink: 0;
+}
+
+.brand-update-dot.hidden {
+  display: none !important;
+}
+
+.home-sw-update-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(48, 209, 88, 0.14) 0%, rgba(10, 132, 255, 0.11) 100%);
+  border: 1px solid rgba(48, 209, 88, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.home-sw-update-banner.hidden {
+  display: none !important;
+}
+
+.sw-update-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sw-update-icon {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(48, 209, 88, 0.16);
+  border: 1px solid rgba(48, 209, 88, 0.36);
+  color: #34c759;
+  flex-shrink: 0;
+}
+
+.sw-update-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #30d158;
+  border: 2px solid #161618;
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.8);
+}
+
+.sw-update-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sw-update-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sw-update-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #e8fff0;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.sw-update-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.55px;
+  text-transform: uppercase;
+  color: #7ef29d;
+  background: rgba(48, 209, 88, 0.18);
+  border: 1px solid rgba(48, 209, 88, 0.40);
+  border-radius: 6px;
+  padding: 2px 7px;
   white-space: nowrap;
+}
+
+.sw-update-subtext {
+  font-size: 12px;
+  color: rgba(226, 252, 234, 0.88);
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.sw-update-progress-track {
+  width: 100%;
+  height: 5px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.sw-update-progress-track.hidden {
+  display: none !important;
+}
+
+.sw-update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #30d158 0%, #32ade6 100%);
+  transition: width 0.22s ease;
+}
+
+.sw-update-actions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sw-update-install,
+.amr-update-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #06210e;
+  background: #30d158;
+  border: 1px solid rgba(126, 242, 157, 0.72);
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+  touch-action: manipulation;
+}
+
+.btn-sw-update-install:hover:not(:disabled),
+.amr-update-primary-btn:hover:not(:disabled) {
+  background: #42df6a;
+}
+
+.btn-sw-update-install:active:not(:disabled),
+.amr-update-primary-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-sw-update-install:disabled,
+.amr-update-primary-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.btn-sw-update-install.hidden,
+.amr-update-primary-btn.hidden {
+  display: none !important;
+}
+
+.btn-sw-update-details {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e8fff0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease;
+  touch-action: manipulation;
+}
+
+.btn-sw-update-details:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.amr-sw-update-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* External Amplifier Disconnected Warning Plaque on Home & Now Playing */
+.home-amp-offline-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 149, 0, 0.14) 0%, rgba(255, 69, 58, 0.10) 100%);
+  border: 1px solid rgba(255, 159, 10, 0.40);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.home-amp-offline-banner.hidden,
+.player-amp-offline-banner.hidden {
+  display: none !important;
+}
+
+.amp-offline-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.amp-offline-icon {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 159, 10, 0.16);
+  border: 1px solid rgba(255, 179, 64, 0.34);
+  color: #ffb340;
+  flex-shrink: 0;
+}
+
+.amp-offline-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff453a;
+  border: 2px solid #161618;
+  box-shadow: 0 0 8px rgba(255, 69, 58, 0.75);
+}
+
+.amp-offline-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.amp-offline-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.amp-offline-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff3db;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.amp-offline-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.55px;
+  text-transform: uppercase;
+  color: #ffd479;
+  background: rgba(255, 159, 10, 0.18);
+  border: 1px solid rgba(255, 179, 64, 0.38);
+  border-radius: 6px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.amp-offline-subtext {
+  font-size: 12px;
+  color: rgba(255, 236, 205, 0.88);
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.amp-offline-actions {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.btn-amp-reconnect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff8eb;
+  background: rgba(255, 159, 10, 0.22);
+  border: 1px solid rgba(255, 179, 64, 0.46);
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  touch-action: manipulation;
+}
+
+.btn-amp-reconnect:hover:not(:disabled) {
+  background: rgba(255, 159, 10, 0.32);
+  border-color: rgba(255, 196, 92, 0.68);
+}
+
+.btn-amp-reconnect:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-amp-reconnect:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+
+.player-amp-offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto 8px auto;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: rgba(255, 149, 0, 0.13);
+  border: 1px solid rgba(255, 159, 10, 0.38);
+}
+
+.player-amp-offline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6961;
+  box-shadow: 0 0 7px rgba(255, 69, 58, 0.75);
+  flex-shrink: 0;
+}
+
+.player-amp-offline-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #ffe7bd;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.btn-player-amp-reconnect {
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff8eb;
+  background: rgba(255, 159, 10, 0.22);
+  border: 1px solid rgba(255, 179, 64, 0.44);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
+  touch-action: manipulation;
+}
+
+.btn-player-amp-reconnect:hover:not(:disabled) {
+  background: rgba(255, 159, 10, 0.34);
+}
+
+.btn-player-amp-reconnect:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 .account-card-actions {
@@ -574,6 +989,17 @@
     padding: 5px 8px;
     font-size: 11px;
     gap: 2px;
+  }
+  .home-amp-offline-banner,
+  .home-sw-update-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 11px 12px;
+    gap: 10px;
+  }
+  .amp-offline-actions,
+  .sw-update-actions {
+    align-self: flex-end;
   }
 }
 

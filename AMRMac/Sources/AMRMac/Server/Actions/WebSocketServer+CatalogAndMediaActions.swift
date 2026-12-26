@@ -202,6 +202,10 @@ extension WebSocketServer {
             await handleGetAlbumAction(action: action, id: id, params: params, connection: connection)
             return true
 
+        case "get_artist_detail", "artist_detail":
+            await handleGetArtistDetailAction(action: action, id: id, params: params, connection: connection)
+            return true
+
         case "get_artwork", "artwork":
             let isCur = (params["current"] as? Bool) ?? false
             let tid = params["track_id"] as? Int
@@ -463,6 +467,108 @@ extension WebSocketServer {
         sendSuccess(action: action, data: ["album": album], id: id, to: connection)
         if !isCompleteInLibrary, let albTracks = album.tracks, !albTracks.isEmpty {
             PlaybackRouter.shared.prestagePreviewHeadTracks(albTracks, count: 2)
+        }
+    }
+
+    private func handleGetArtistDetailAction(
+        action: String,
+        id: String?,
+        params: [String: Any],
+        connection: NWConnection
+    ) async {
+        let bridge = MusicBridge.shared
+        let cloud = CloudCatalogService.shared
+        let artistId = (
+            (params["id"] as? String)
+            ?? (params["artist_id"] as? String)
+            ?? (params["id"] as? Int).map(String.init)
+            ?? (params["artist_id"] as? Int).map(String.init)
+            ?? ""
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawArtist = ((params["artist"] as? String) ?? (params["name"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedSource = ((params["source"] as? String) ?? "catalog")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let country = MusicKitManager.shared.resolveEffectiveStorefront((params["country"] as? String) ?? (params["storefront"] as? String))
+
+        let primaryArtist = MusicKitManager.extractPrimaryArtistName(rawArtist)
+        let lookupName = !rawArtist.isEmpty ? rawArtist : primaryArtist
+
+        var libDetail = await bridge.getLibraryArtistDetailMerged(artist: lookupName)
+        if libDetail.songs.isEmpty && libDetail.albums.isEmpty && primaryArtist.caseInsensitiveCompare(lookupName) != .orderedSame && !primaryArtist.isEmpty {
+            libDetail = await bridge.getLibraryArtistDetailMerged(artist: primaryArtist)
+        }
+
+        let catalogDetail = await cloud.getArtistDetails(
+            artistId: artistId,
+            artistName: !lookupName.isEmpty ? lookupName : libDetail.artist,
+            country: country
+        )
+
+        let resolvedArtistName: String = {
+            if let cName = catalogDetail?.name, !cName.isEmpty { return cName }
+            if !libDetail.artist.isEmpty { return libDetail.artist }
+            return !primaryArtist.isEmpty ? primaryArtist : lookupName
+        }()
+
+        let libSongCount = libDetail.songs.count
+        let libAlbumCount = libDetail.albums.count
+        let hasLibraryItems = (libSongCount > 0 || libAlbumCount > 0)
+
+        var catalogSongs = catalogDetail?.songs ?? []
+        if !catalogSongs.isEmpty && !PlaybackRouter.shared.isTestingEnvironment {
+            catalogSongs = LibraryService.shared.resolveLocalLibraryMatches(
+                catalogSongs,
+                updateNames: false,
+                includeStagedTemporary: false
+            )
+        }
+
+        var catalogAlbums = catalogDetail?.albums ?? []
+        if !catalogAlbums.isEmpty && !libDetail.albums.isEmpty {
+            let libNormNames = Set(libDetail.albums.map {
+                $0.name.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            })
+            for idx in catalogAlbums.indices {
+                let norm = catalogAlbums[idx].name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                if libNormNames.contains(norm) {
+                    catalogAlbums[idx].inLibrary = true
+                }
+            }
+        }
+
+        let bestArtwork = (catalogDetail?.artwork.isEmpty == false ? catalogDetail?.artwork : nil)
+            ?? libDetail.albums.first(where: { !$0.artwork.isEmpty })?.artwork
+            ?? libDetail.songs.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl
+            ?? catalogAlbums.first(where: { !$0.artwork.isEmpty })?.artwork
+            ?? catalogSongs.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl
+
+        let useLibraryView = (requestedSource == "library" && hasLibraryItems) || (catalogDetail == nil && hasLibraryItems)
+        let activeAlbums = useLibraryView ? libDetail.albums : (!catalogAlbums.isEmpty ? catalogAlbums : libDetail.albums)
+        let activeSongs = useLibraryView ? libDetail.songs : (!catalogSongs.isEmpty ? catalogSongs : libDetail.songs)
+
+        let response = ArtistDetailResponse(
+            id: catalogDetail?.id ?? artistId,
+            artist: resolvedArtistName,
+            genre: catalogDetail?.genre,
+            artwork: bestArtwork,
+            url: catalogDetail?.url,
+            inLibrary: hasLibraryItems,
+            isLibraryView: useLibraryView,
+            trackCount: activeSongs.count,
+            albumCount: activeAlbums.count,
+            libraryTrackCount: libSongCount,
+            libraryAlbumCount: libAlbumCount,
+            catalogTrackCount: catalogSongs.count,
+            catalogAlbumCount: catalogAlbums.count,
+            albums: activeAlbums,
+            songs: activeSongs
+        )
+        sendSuccess(action: action, data: response, id: id, to: connection)
+        if !activeSongs.isEmpty {
+            PlaybackRouter.shared.prestagePreviewHeadTracks(activeSongs, count: 2)
         }
     }
 }

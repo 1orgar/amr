@@ -123,6 +123,11 @@
   filter: drop-shadow(0 0 4px rgba(255, 69, 58, 0.5));
 }
 
+.quality-badge.quality-convert .icon-dac {
+  color: #c084fc;
+  filter: drop-shadow(0 0 4px rgba(192, 132, 252, 0.58));
+}
+
 /* Artwork Component */
 .artwork-container {
   display: flex;
@@ -251,6 +256,98 @@
   overflow: hidden;
   text-overflow: ellipsis;
   margin-bottom: 2px;
+  transition: color var(--transition-fast);
+}
+
+.track-artist.clickable-artist {
+  cursor: pointer;
+}
+
+.track-artist.clickable-artist:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.player-stop-after-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: #ffb340;
+  background: rgba(255, 159, 10, 0.14);
+  border: 1px solid rgba(255, 159, 10, 0.36);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  touch-action: manipulation;
+}
+
+.player-stop-after-pill:hover {
+  background: rgba(255, 159, 10, 0.22);
+  border-color: rgba(255, 159, 10, 0.52);
+}
+
+.player-stop-after-pill.hidden {
+  display: none !important;
+}
+
+.stop-after-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff9f0a;
+  box-shadow: 0 0 6px rgba(255, 159, 10, 0.7);
+  flex-shrink: 0;
+}
+
+.player-hires-bridge-pill {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 5px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.34;
+  letter-spacing: 0.15px;
+  text-align: left;
+  color: #ffcc66;
+  background: rgba(255, 159, 10, 0.16);
+  border: 1px solid rgba(255, 179, 64, 0.42);
+  cursor: pointer;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  transition: all var(--transition-fast);
+  touch-action: manipulation;
+}
+
+.player-hires-bridge-pill:hover {
+  background: rgba(255, 159, 10, 0.24);
+  border-color: rgba(255, 179, 64, 0.62);
+}
+
+.player-hires-bridge-pill.hidden {
+  display: none !important;
+}
+
+.hires-bridge-pill-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #ffb340;
+  box-shadow: 0 0 6px rgba(255, 179, 64, 0.8);
+  flex-shrink: 0;
 }
 
 .track-album {
@@ -377,9 +474,10 @@
   z-index: 20000;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: rgba(28, 28, 32, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
@@ -388,11 +486,13 @@
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.36;
+  text-align: center;
   letter-spacing: -0.01em;
-  white-space: nowrap;
-  max-width: calc(100vw - 32px);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: min(520px, calc(100vw - 32px));
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.2, 0.9, 0.4, 1);

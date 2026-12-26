@@ -15,13 +15,17 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
     public var phaseMode: OversamplerPhaseMode {
         didSet {
             cpuFallback.phaseMode = phaseMode
-            if phaseMode != oldValue {
+            if phaseMode != oldValue && !usesDirectUPOLSEngine {
                 uploadPolyphaseWeightsToGPU()
             }
         }
     }
 
     public let tapsPerPhase: Int
+    /// Для сверхдлинных окон `Sinc-M 262k` (`tapsPerPhase > 1024`, например `32 768` тапов/фаза = `262 144` тапа @ `8x`)
+    /// исполняется напрямую через 53-битный `IEEE-754 FP64` секционированный БПФ-движок `PolyphaseFFTOverlapSaveEngine`
+    /// без ожидания `MTLCommandBuffer`, что сохраняет жёсткий реалтайм-приоритет `THREAD_TIME_CONSTRAINT_POLICY`.
+    public let usesDirectUPOLSEngine: Bool
     private let cpuFallback: AccelerateAMXOversampler
 
     private let device: MTLDevice?
@@ -50,6 +54,19 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
     }
     private var lastStage1Owner: Stage1Owner = .none
     private var lastInputRateHz: Int = 0
+    private var lastTargetRateHz: Int = 0
+    public private(set) var isOffloadingToAMXUnderCushionPressure: Bool = false
+
+    /// Гистерезисная защита от просадки буфера при пиковой фоновой GPU-нагрузке:
+    /// если подушка `outputRingBuffer` опускается ниже 18%, Stage 1 бесшовно передаётся CPU (`AccelerateAMXOversampler`)
+    /// с сохранением линии задержки FIR без щелчка; при восстановлении подушки выше 32% возвращается на Metal GPU.
+    public func updateRingBufferFillPressure(fillPercentage: Double) {
+        if !isOffloadingToAMXUnderCushionPressure && fillPercentage < 18.0 {
+            isOffloadingToAMXUnderCushionPressure = true
+        } else if isOffloadingToAMXUnderCushionPressure && fillPercentage > 32.0 {
+            isOffloadingToAMXUnderCushionPressure = false
+        }
+    }
 
     private struct PolyphaseDispatchParams {
         var inputFrames: UInt32
@@ -62,10 +79,18 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         tapsPerPhase: Int = 1024,
         maxInputFrames: Int = 4096
     ) {
-        let clampedTaps = max(128, min(tapsPerPhase, 4096))
-        let hCount = clampedTaps - 1
+        let clampedTaps: Int
+        if tapsPerPhase >= 1024 {
+            let capped = min(tapsPerPhase, 32_768)
+            clampedTaps = (capped + 511) & ~511
+        } else {
+            clampedTaps = max(128, tapsPerPhase)
+        }
+        let directUPOLS = (clampedTaps >= 1024)
+        let hCount = directUPOLS ? 16 : (clampedTaps - 1)
         self.phaseMode = phaseMode
         self.tapsPerPhase = clampedTaps
+        self.usesDirectUPOLSEngine = directUPOLS
         self.maxInputFrames = maxInputFrames
         self.histCount = hCount
 
@@ -87,12 +112,19 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         _ = mlock(validHL, hBytes)
         _ = mlock(validHR, hBytes)
 
-        self.dxdScratch = AlignedPlanarDoubleBuffer(capacityFrames: maxInputFrames * 8 + 64)
+        self.dxdScratch = AlignedPlanarDoubleBuffer(capacityFrames: directUPOLS ? 64 : (maxInputFrames * 8 + 64))
         self.cpuFallback = AccelerateAMXOversampler(
             phaseMode: phaseMode,
-            tapsPerPhase: min(clampedTaps, 512),
+            tapsPerPhase: clampedTaps,
             maxInputFrames: maxInputFrames
         )
+
+        if directUPOLS {
+            self.device = nil
+            self.commandQueue = nil
+            self.pipelineState = nil
+            return
+        }
 
         let mtlDevice = MTLCreateSystemDefaultDevice()
         self.device = mtlDevice
@@ -136,6 +168,8 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         memset(histRPtr, 0, histCount * MemoryLayout<SIMD2<Float>>.stride)
         lastStage1Owner = .none
         lastInputRateHz = 0
+        lastTargetRateHz = 0
+        isOffloadingToAMXUnderCushionPressure = false
         cpuFallback.reset()
     }
 
@@ -217,7 +251,13 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         outputBuffer: AlignedPlanarDoubleBuffer
     ) -> Int {
         if lastStage1Owner == .gpu {
-            cpuFallback.importStage1HistoryFromDF64(histL: histLPtr, histR: histRPtr, count: histCount)
+            cpuFallback.importStage1HistoryFromDF64(
+                histL: histLPtr,
+                histR: histRPtr,
+                count: histCount,
+                inputRateHz: inputRateHz,
+                targetRateHz: targetRateHz
+            )
         }
         lastStage1Owner = .cpu
         return cpuFallback.oversampleStereoBlock(
@@ -240,12 +280,25 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         targetRateHz: Int,
         outputBuffer: AlignedPlanarDoubleBuffer
     ) -> Int {
-        guard inputFrames > 0, inputRateHz > 0 else { return 0 }
+        guard inputFrames > 0, inputRateHz > 0, targetRateHz > 0 else { return 0 }
 
-        if lastInputRateHz != 0 && lastInputRateHz != inputRateHz {
+        if (lastInputRateHz != 0 && lastInputRateHz != inputRateHz)
+            || (lastTargetRateHz != 0 && lastTargetRateHz != targetRateHz) {
             reset()
         }
         lastInputRateHz = inputRateHz
+        lastTargetRateHz = targetRateHz
+
+        if usesDirectUPOLSEngine {
+            return cpuFallback.oversampleStereoBlock(
+                inputL: inputL,
+                inputR: inputR,
+                inputFrames: inputFrames,
+                inputRateHz: inputRateHz,
+                targetRateHz: targetRateHz,
+                outputBuffer: outputBuffer
+            )
+        }
 
         guard inputFrames <= maxInputFrames else {
             return runCPUFallbackWithSyncedHistory(
@@ -259,12 +312,16 @@ public final class MetalOverlapSaveOversampler: OversamplerBackend, @unchecked S
         }
 
         let isTarget44k1Grid = (targetRateHz % 44_100 == 0)
-        let dxdRateHz = isTarget44k1Grid ? 352_800 : 384_000
+        let dxdRateHz = min(isTarget44k1Grid ? 352_800 : 384_000, targetRateHz)
         let isInput44k1Grid = (inputRateHz % 44_100 == 0)
-        let factorStage1 = dxdRateHz / max(1, inputRateHz)
+        let factorStage1 = (dxdRateHz > inputRateHz && dxdRateHz % max(1, inputRateHz) == 0)
+            ? (dxdRateHz / max(1, inputRateHz))
+            : 0
 
-        // Если вход уже DXD (OSR < 32), требуется ASRC между сетками или Metal недоступен — используем AMX конвейер
-        guard inputRateHz < 352_800,
+        // Если вход >= dxdRateHz, требуется ASRC/децимация, активна защита от просадки GPU-подушки или Metal недоступен — используем AMX конвейер
+        guard !isOffloadingToAMXUnderCushionPressure,
+              targetRateHz > inputRateHz,
+              inputRateHz < dxdRateHz,
               isInput44k1Grid == isTarget44k1Grid,
               (factorStage1 == 2 || factorStage1 == 4 || factorStage1 == 8),
               let commandQueue,

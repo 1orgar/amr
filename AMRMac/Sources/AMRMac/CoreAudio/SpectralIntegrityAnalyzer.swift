@@ -242,6 +242,7 @@ public final class SpectralIntegrityAnalyzer: @unchecked Sendable {
     internal var loudnessMaxPeakDb: Double = -96.0
     internal var loudnessFinalizedForTrack: Bool = false
     internal var isSingleBufferTestMode: Bool = false
+    internal var lastLiveAudioFrameMono: Double = 0.0
     internal var peakBinDb: [Float]
     internal var liveBinDb: [Float]
     internal var smoothedRtaBands: [Double]
@@ -484,6 +485,7 @@ public final class SpectralIntegrityAnalyzer: @unchecked Sendable {
         trebleActiveFrames = 0
         loudnessMaxPeakDb = -96.0
         loudnessFinalizedForTrack = false
+        lastLiveAudioFrameMono = 0.0
         for i in 0..<Self.halfFFTSize {
             peakBinDb[i] = -96.0
             liveBinDb[i] = -96.0
@@ -557,12 +559,41 @@ public final class SpectralIntegrityAnalyzer: @unchecked Sendable {
     }
 
     public func getCurrentAnalysis() -> SpectralAnalysisInfo {
+        var shouldWakePassiveTap = false
+        var wakeRate = 44_100
+        var wakeDepth = 16
+
         lock.lock()
-        defer { lock.unlock() }
-        if !isPlayingState && activeMusicalFrames == 0 {
+        if !isTestingEnv && !isSingleBufferTestMode {
+            let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+            let audioFlowStalled = lastLiveAudioFrameMono > 0.0 && (nowMono - lastLiveAudioFrameMono) > 0.30
+            if !isPlayingState || audioFlowStalled {
+                var decayedAny = false
+                for i in 0..<Self.rtaBandCount where smoothedRtaBands[i] > 0.025 {
+                    smoothedRtaBands[i] = max(0.02, smoothedRtaBands[i] * 0.72)
+                    decayedAny = true
+                }
+                if decayedAny || activeMusicalFrames == 0 || !isPlayingState {
+                    recomputeResultLocked()
+                }
+            }
+            if isPlayingState
+                && isEnabledInternal
+                && (lastLiveAudioFrameMono <= 0.0 || (nowMono - lastLiveAudioFrameMono) > 0.85) {
+                shouldWakePassiveTap = true
+                wakeRate = max(44_100, currentSampleRate)
+                wakeDepth = claimedBitDepth >= 24 ? 24 : 16
+            }
+        } else if !isPlayingState && activeMusicalFrames == 0 {
             recomputeResultLocked()
         }
-        return latestResult
+        let result = latestResult
+        lock.unlock()
+
+        if shouldWakePassiveTap && !AudioProcessTapService.shared.isRealTapActive {
+            AudioProcessTapService.shared.ensurePassiveAnalysisTapActive(sampleRate: wakeRate, bitDepth: wakeDepth)
+        }
+        return result
     }
 
     /// Lightweight compact RTA + live dynamics snapshot for high-rate (~11 Hz) WebSocket telemetry.

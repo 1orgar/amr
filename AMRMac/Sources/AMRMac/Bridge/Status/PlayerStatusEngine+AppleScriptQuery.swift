@@ -31,6 +31,16 @@ struct RawMusicAppStatusSample {
 extension PlayerStatusEngine {
 
     func computePlayerStatus() -> PlayerStatus {
+        if PlaybackRouter.shared.isTestingEnvironment,
+           let mockProvider = statusLock.withLock({ mockLivePlayerStatusProviderForTesting }),
+           let mocked = mockProvider() {
+            var liveMock = mocked
+            applyLiveAudioPipelineOverlay(to: &liveMock, updateTapFormatIfNeeded: false)
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), liveMock)
+            }
+            return liveMock
+        }
         let (cached, isTransitioning) = PlaybackStateStore.shared.withLock {
             (PlaybackStateStore.shared.lastPlayerStatusCache, PlaybackStateStore.shared.isTransitioningTrack)
         }
@@ -62,18 +72,7 @@ extension PlayerStatusEngine {
         }
 
         guard statusLock.lock(before: Date().addingTimeInterval(0.4)) else {
-            if let cached = PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.lastPlayerStatusCache }) {
-                let age = Date().timeIntervalSince(cached.timestamp)
-                var status = cached.status
-                if status.playerState == "playing" && status.position > 0.05 {
-                    let optimisticPos = status.position + age
-                    status.position = status.duration > 0 ? min(optimisticPos, status.duration) : optimisticPos
-                }
-                return status
-            }
-            var fallbackStatus = PlayerStatus()
-            applyLiveAudioPipelineOverlay(to: &fallbackStatus, updateTapFormatIfNeeded: false)
-            return fallbackStatus
+            return buildContentionOrTimeoutFallbackStatus()
         }
         defer { statusLock.unlock() }
 
@@ -89,7 +88,17 @@ extension PlayerStatusEngine {
             }
         }
 
-        if PlaybackRouter.shared.isTestingEnvironment || !MusicAppProvider.shared.isMusicAppRunning || !MusicAppLifecycleManager.shared.isHealthy {
+        let hasTestScriptMock = (AppleScriptExecutor.shared.mockDescriptorProviderForTesting != nil)
+        if PlaybackRouter.shared.isTestingEnvironment || !MusicAppProvider.shared.isMusicAppRunning || (!MusicAppLifecycleManager.shared.isHealthy && !hasTestScriptMock) {
+            if PlaybackRouter.shared.isTestingEnvironment,
+               let mocked = mockLivePlayerStatusProviderForTesting?() {
+                var liveMock = mocked
+                applyLiveAudioPipelineOverlay(to: &liveMock, updateTapFormatIfNeeded: false)
+                PlaybackStateStore.shared.withLock {
+                    PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), liveMock)
+                }
+                return liveMock
+            }
             let (currentVol, isUserPaused, currentRepMode, currentShuf) = PlaybackStateStore.shared.withLock {
                 (
                     PlaybackStateStore.shared.simulatedVolume,
@@ -120,7 +129,11 @@ extension PlayerStatusEngine {
         }
 
         let (isRadio, stationName, isCustom, customQueue, customIndex, customName, isShufActive, storeRepMode, lastRepeatSetTime, lastShuffleSetTime, origPl, needsFullRefresh, isActivelyStartingCloud, simVol) = PlaybackStateStore.shared.withLock {
-            (
+            let now = Date()
+            let stageAge = PlaybackStateStore.shared.activeLoadingStartedAt.map { now.timeIntervalSince($0) } ?? 999.0
+            let isActiveCloudStaging = (PlaybackStateStore.shared.isStagingCloudTrack && stageAge < 15.0)
+                || (PlaybackStateStore.shared.activeLoadingStage == "cloud" && stageAge < 1.8)
+            return (
                 PlaybackStateStore.shared.isRadioPlayback,
                 PlaybackStateStore.shared.activeStationName,
                 PlaybackStateStore.shared.isCustomQueuePlayback,
@@ -133,7 +146,10 @@ extension PlayerStatusEngine {
                 PlaybackStateStore.shared.lastShuffleSetTime,
                 PlaybackStateStore.shared.currentOriginalPlaylistName,
                 PlaybackStateStore.shared.needsStaticMetadataRefresh,
-                PlaybackStateStore.shared.isStagingCloudTrack && !PlaybackStateStore.shared.currentTrackPlaybackConfirmed && !PlaybackStateStore.shared.isUserPaused,
+                !hasTestScriptMock
+                    && isActiveCloudStaging
+                    && !PlaybackStateStore.shared.currentTrackPlaybackConfirmed
+                    && !PlaybackStateStore.shared.isUserPaused,
                 PlaybackStateStore.shared.simulatedVolume
             )
         }
@@ -165,11 +181,7 @@ extension PlayerStatusEngine {
             lastShuffleSetTime: lastShuffleSetTime,
             needsFullRefresh: needsFullRefresh
         ) else {
-            if let cached = PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.lastPlayerStatusCache }) {
-                return cached.status
-            }
-            let simVol = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.simulatedVolume }
-            return PlayerStatus(volume: simVol)
+            return buildContentionOrTimeoutFallbackStatus()
         }
 
         return assemblePlayerStatusLocked(
@@ -183,6 +195,114 @@ extension PlayerStatusEngine {
             storeRepMode: storeRepMode,
             origPl: origPl
         )
+    }
+
+    /// Lock-free (does not acquire `statusLock`) zero-flicker fallback used when `statusLock` is held by an in-flight
+    /// cross-grid DAC/ProcessTap AppleScript query (`> 400 ms`) while `lastPlayerStatusCache` was invalidated, or when
+    /// `sampleMusicAppStatusLocked` times out. Never emits a bogus `PlayerStatus(playerState: "stopped", track: nil)`
+    /// when an active queue track or recent track snapshot exists.
+    internal func buildContentionOrTimeoutFallbackStatus() -> PlayerStatus {
+        let now = Date()
+        let snap = PlaybackStateStore.shared.withLock {
+            (
+                cached: PlaybackStateStore.shared.lastPlayerStatusCache,
+                fallback: PlaybackStateStore.shared.lastFallbackPlayerStatus,
+                gen: PlaybackStateStore.shared.playbackGeneration,
+                isCustom: PlaybackStateStore.shared.isCustomQueuePlayback,
+                customQueue: PlaybackStateStore.shared.activeCustomQueue,
+                customIndex: PlaybackStateStore.shared.activeCustomQueueIndex,
+                customName: PlaybackStateStore.shared.activeCustomQueueName,
+                isUserPaused: PlaybackStateStore.shared.isUserPaused,
+                simVol: PlaybackStateStore.shared.simulatedVolume,
+                isShuf: PlaybackStateStore.shared.isShuffleQueueActive,
+                repMode: PlaybackStateStore.shared.repeatMode,
+                isStaging: PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isActivelyStagingInBuffer,
+                loadStage: PlaybackStateStore.shared.activeLoadingStage,
+                overlap: PlaybackStateStore.shared.activeOverlapTransition,
+                origPl: PlaybackStateStore.shared.currentOriginalPlaylistName
+            )
+        }
+
+        if let cached = snap.cached {
+            let age = max(0.0, now.timeIntervalSince(cached.timestamp))
+            var status = cached.status
+            if status.playerState == "playing" && status.position > 0.05 {
+                let optimisticPos = status.position + age
+                status.position = status.duration > 0 ? min(optimisticPos, status.duration) : optimisticPos
+            }
+            return status
+        }
+
+        if snap.isCustom && snap.customIndex >= 0 && snap.customIndex < snap.customQueue.count {
+            let activeTrack = snap.customQueue[snap.customIndex]
+            if let fb = snap.fallback,
+               fb.generation == snap.gen,
+               let fbTrack = fb.status.track,
+               QueueManager.shared.isTrackMatching(
+                   expected: activeTrack,
+                   candidateName: fbTrack.name,
+                   candidateArtist: fbTrack.artist,
+                   candidateDbId: fbTrack.numericId
+               ) {
+                var status = fb.status
+                let age = max(0.0, now.timeIntervalSince(fb.timestamp))
+                status.playerState = snap.isUserPaused ? "paused" : "playing"
+                if status.playerState == "playing" && status.position > 0.05 {
+                    let optimisticPos = status.position + age
+                    status.position = status.duration > 0 ? min(optimisticPos, status.duration) : optimisticPos
+                }
+                applyLiveAudioPipelineOverlay(to: &status, updateTapFormatIfNeeded: false)
+                return status
+            }
+
+            return buildQueueTrackFallbackStatus(
+                qTrack: activeTrack,
+                playerState: snap.isUserPaused ? "paused" : "playing",
+                position: 0.0,
+                vol: snap.simVol,
+                shuf: snap.isShuf,
+                storeRepMode: snap.repMode,
+                customName: snap.customName,
+                isBuffering: !snap.isUserPaused && snap.isStaging,
+                loadStage: (!snap.isUserPaused && snap.isStaging) ? (snap.loadStage ?? "cloud") : nil
+            )
+        }
+
+        if !snap.isUserPaused,
+           let ov = snap.overlap,
+           now.timeIntervalSince(ov.startedAt) < 12.0 {
+            let elapsed = max(0.0, now.timeIntervalSince(ov.startedAt))
+            return buildQueueTrackFallbackStatus(
+                qTrack: ov.incomingTrack,
+                playerState: "playing",
+                position: ov.initialPosition + elapsed,
+                vol: snap.simVol,
+                shuf: snap.isShuf,
+                storeRepMode: snap.repMode,
+                customName: snap.origPl,
+                isBuffering: false,
+                loadStage: nil
+            )
+        }
+
+        if let fb = snap.fallback,
+           fb.status.track != nil,
+           (fb.generation == snap.gen || now.timeIntervalSince(fb.timestamp) < 12.0) {
+            var status = fb.status
+            let age = max(0.0, now.timeIntervalSince(fb.timestamp))
+            if snap.isUserPaused && status.playerState == "playing" {
+                status.playerState = "paused"
+            } else if status.playerState == "playing" && status.position > 0.05 {
+                let optimisticPos = status.position + age
+                status.position = status.duration > 0 ? min(optimisticPos, status.duration) : optimisticPos
+            }
+            applyLiveAudioPipelineOverlay(to: &status, updateTapFormatIfNeeded: false)
+            return status
+        }
+
+        var fallbackStatus = PlayerStatus(volume: snap.simVol)
+        applyLiveAudioPipelineOverlay(to: &fallbackStatus, updateTapFormatIfNeeded: false)
+        return fallbackStatus
     }
 
     func sampleMusicAppStatusLocked(

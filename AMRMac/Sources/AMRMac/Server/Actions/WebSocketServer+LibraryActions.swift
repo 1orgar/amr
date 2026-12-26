@@ -159,9 +159,29 @@ extension WebSocketServer {
                 ?? rawIdStr.flatMap { Int($0) }
             let name = params["name"] as? String
             let artist = params["artist"] as? String
+            let album = params["album"] as? String
             let url = params["url"] as? String
-            let ok = await bridge.addToLibraryAsync(id: rawIdStr, trackId: trackId, name: name, artist: artist, url: url)
-            sendSuccess(action: action, data: ["status": ok ? "ok" : "error"], id: id, to: connection)
+            let ok = await bridge.addToLibraryAsync(
+                id: rawIdStr,
+                trackId: trackId,
+                name: name,
+                artist: artist,
+                album: album,
+                url: url
+            )
+            let resolvedIdPayload = rawIdStr ?? (trackId.map(String.init) ?? "")
+            let payload: [String: Any] = [
+                "status": ok ? "ok" : "error",
+                "type": "track",
+                "id": resolvedIdPayload,
+                "name": name ?? "",
+                "artist": artist ?? "",
+                "album": album ?? ""
+            ]
+            sendSuccess(action: action, data: payload, id: id, to: connection)
+            if ok {
+                broadcastEvent(name: "track_added_to_library", data: payload)
+            }
             return true
 
         case "remove_from_library", "delete_from_library", "remove_track_from_library", "remove_album_from_library", "remove_artist_from_library", "remove_playlist_from_library", "delete_playlist_from_library":

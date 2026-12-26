@@ -42,13 +42,16 @@ extension WebSocketServer {
                 )
                 return true
             }
-            guard !DLNADiscoveryManager.shared.hasActiveRenderer else {
+            let curCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+            let outAvail = AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: curCfg.targetDeviceUID)
+            let isBlockedDLNA = DLNADiscoveryManager.shared.hasActiveRenderer && (outAvail.activeTransportType != "upnp_native_dsd")
+            guard !isBlockedDLNA else {
                 sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
                 sendError(
                     action: action,
                     error: AMRLocalization.tr(
-                        "DSP preset selection is disabled when streaming to an external BluOS / DLNA network player",
-                        "Выбор пресета DSP отключён при выводе на внешний сетевой плеер BluOS / DLNA"
+                        "DSP preset selection is disabled when streaming to a PCM-only BluOS / DLNA network player",
+                        "Выбор пресета DSP отключён при выводе на PCM-плеер BluOS / DLNA"
                     ),
                     id: id,
                     to: connection
@@ -63,16 +66,20 @@ extension WebSocketServer {
                 return true
             }
             if targetPreset.configuration.mode != .bitPerfectPassthrough {
-                let curCfg = AudioEngineController.shared.currentConfigurationSnapshot()
-                let usbAvail = AudioEngineController.shared.currentUSBDACAvailability(targetDeviceUID: curCfg.targetDeviceUID)
-                guard usbAvail.isModeSupported(targetPreset.configuration.mode, dsdRate: targetPreset.configuration.dsdRate) else {
+                guard outAvail.isModeSupported(targetPreset.configuration.mode, dsdRate: targetPreset.configuration.dsdRate) else {
                     sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
+                    let errMsg: String = (targetPreset.configuration.mode == .sdmDoP && targetPreset.configuration.dsdRate == .dsd512)
+                        ? AMRLocalization.tr(
+                            "DSD512 requires a Native-DSD UPnP renderer (local macOS CoreAudio DoP max is DSD256)",
+                            "DSD512 доступен только для сетевого UPnP Native DSD рендерера (потолок локального CoreAudio DoP — DSD256)"
+                        )
+                        : AMRLocalization.tr(
+                            "DSD and HQ NOS modes require an external USB DAC or a Native-DSD UPnP renderer",
+                            "Режимы DSD и HQ NOS требуют внешний USB ЦАП или сетевой UPnP Native DSD рендерер"
+                        )
                     sendError(
                         action: action,
-                        error: AMRLocalization.tr(
-                            "DSD and HQ NOS modes require an external USB DAC (≥ 24-bit / 176.4 kHz)",
-                            "Режимы DSD и HQ NOS доступны только при подключении внешнего USB ЦАП (≥ 24-бит / 176.4 кГц)"
-                        ),
+                        error: errMsg,
                         id: id,
                         to: connection
                     )
@@ -122,13 +129,19 @@ extension WebSocketServer {
                 return true
             }
             let duration = (params["duration"] as? Double) ?? (params["duration"] as? NSNumber)?.doubleValue ?? 35.0
-            RoomAcousticService.shared.startTestSignal(durationSeconds: duration, initiatingClientID: clientId)
+            let keepAliveOnDisconnect = (params["keep_alive_on_disconnect"] as? Bool)
+                ?? (params["keep_alive_on_disconnect"] as? NSNumber)?.boolValue
+                ?? false
+            RoomAcousticService.shared.startTestSignal(
+                durationSeconds: duration,
+                initiatingClientID: keepAliveOnDisconnect ? nil : clientId
+            )
             let payload = RoomAcousticService.shared.statusDictionary()
             broadcastEvent(name: "room_acoustic_settings", data: payload)
             sendSuccess(action: action, data: payload, id: id, to: connection)
             return true
 
-        case "stop_room_test_signal":
+        case "begin_pwa_room_pcm_stream":
             guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId) else {
                 if let record = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId) {
                     sendEvent(name: "device_auth_status", data: record.dictionary, to: connection)
@@ -144,10 +157,198 @@ extension WebSocketServer {
                 )
                 return true
             }
+            if !PlaybackRouter.shared.isTestingEnvironment {
+                _ = await ExternalAmpTCPController.shared.ensurePoweredOnBeforePlayback()
+            }
+            let streamID = ((params["stream_id"] as? String) ?? UUID().uuidString)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let sampleRate = (params["sample_rate"] as? Double)
+                ?? (params["sample_rate"] as? NSNumber)?.doubleValue
+                ?? 48_000.0
+            let profileName = (params["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let clientDevName = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId)?.deviceName
+                ?? ((params["device_name"] as? String) ?? "Web PWA Mic")
+            let applyMEMS = (params["mems_compensation"] as? Bool)
+                ?? (params["mems_compensation"] as? NSNumber)?.boolValue
+                ?? true
+            let duration = (params["duration"] as? Double)
+                ?? (params["duration"] as? NSNumber)?.doubleValue
+                ?? 42.0
+
+            RoomAcousticService.shared.beginPWARoomPCMStream(
+                streamID: streamID,
+                sampleRate: sampleRate,
+                profileName: profileName,
+                deviceName: clientDevName,
+                applyMEMSCompensation: applyMEMS,
+                durationSeconds: duration
+            )
+            var payload = RoomAcousticService.shared.statusDictionary()
+            payload["stream_id"] = streamID
+            payload["is_dlna_active"] = DLNADiscoveryManager.shared.hasActiveRenderer
+            broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
+            sendSuccess(action: action, data: payload, id: id, to: connection)
+            return true
+
+        case "finalize_pwa_room_pcm_stream":
+            guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId) else {
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Room acoustic measurement is disabled for this device in Mac settings",
+                        "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
+            let streamID = ((params["stream_id"] as? String) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let expectedSamples = (params["expected_samples"] as? Int)
+                ?? (params["expected_samples"] as? NSNumber)?.intValue
+            let sampleRate = (params["sample_rate"] as? Double)
+                ?? (params["sample_rate"] as? NSNumber)?.doubleValue
+            let profileName = (params["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let clientDevName = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId)?.deviceName
+                ?? (params["device_name"] as? String)
+            let applyMEMS = (params["mems_compensation"] as? Bool)
+                ?? (params["mems_compensation"] as? NSNumber)?.boolValue
+
+            do {
+                let profile = try RoomAcousticService.shared.finalizePWARoomPCMStream(
+                    streamID: streamID,
+                    expectedSamples: expectedSamples,
+                    fallbackSampleRate: sampleRate,
+                    fallbackProfileName: profileName,
+                    fallbackDeviceName: clientDevName,
+                    fallbackMEMS: applyMEMS
+                )
+                var resp = RoomAcousticService.shared.statusDictionary()
+                resp["created_profile"] = profile.dictionary
+                broadcastEvent(name: "room_acoustic_settings", data: resp)
+                broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
+                broadcastStatus(includeQueue: false)
+                sendSuccess(action: action, data: resp, id: id, to: connection)
+                DispatchQueue.main.async {
+                    MenuManager.shared.updateMenuState()
+                    SettingsWindow.refreshIfVisible()
+                }
+            } catch {
+                sendError(action: action, error: error.localizedDescription, id: id, to: connection)
+            }
+            return true
+
+        case "abort_pwa_room_pcm_stream":
+            guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId) else {
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Room acoustic measurement is disabled for this device in Mac settings",
+                        "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
+            let streamID = (params["stream_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            RoomAcousticService.shared.abortPWARoomPCMStream(streamID: streamID)
+            let payload = RoomAcousticService.shared.statusDictionary()
+            broadcastEvent(name: "room_acoustic_settings", data: payload)
+            sendSuccess(action: action, data: payload, id: id, to: connection)
+            return true
+
+        case "stop_room_test_signal", "cancel_mac_room_measurement":
+            guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId) else {
+                if let record = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId) {
+                    sendEvent(name: "device_auth_status", data: record.dictionary, to: connection)
+                }
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Room acoustic measurement is disabled for this device in Mac settings",
+                        "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
+            RoomAcousticService.shared.cancelServerMicrophoneMeasurement(stopNoiseToo: false)
             RoomAcousticService.shared.stopTestSignal()
             let payload = RoomAcousticService.shared.statusDictionary()
             broadcastEvent(name: "room_acoustic_settings", data: payload)
             sendSuccess(action: action, data: payload, id: id, to: connection)
+            return true
+
+        case "start_mac_room_measurement":
+            guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId) else {
+                if let record = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId) {
+                    sendEvent(name: "device_auth_status", data: record.dictionary, to: connection)
+                }
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Room acoustic measurement is disabled for this device in Mac settings",
+                        "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
+            let micUID = (params["microphone_uid"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let requestedName = (params["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            RoomAcousticService.shared.startServerMicrophoneMeasurement(
+                microphoneUID: micUID,
+                profileName: requestedName,
+                initiatingClientID: clientId,
+                onProgress: { [weak self] pct, statusText, liveCurve, micName in
+                    guard let self else { return }
+                    var prog: [String: Any] = [
+                        "is_measuring": true,
+                        "progress": pct,
+                        "status_text": statusText,
+                        "mic_name": micName
+                    ]
+                    if let liveCurve {
+                        prog["live_bands_db"] = liveCurve
+                    }
+                    self.broadcastEvent(name: "room_measurement_progress", data: prog)
+                },
+                onCompletion: { [weak self] result in
+                    guard let self else { return }
+                    switch result {
+                    case .success(let profile):
+                        self.broadcastEvent(name: "room_measurement_progress", data: [
+                            "is_measuring": false,
+                            "completed": true,
+                            "progress": 100,
+                            "profile_name": profile.name
+                        ])
+                        var resp = RoomAcousticService.shared.statusDictionary()
+                        resp["created_profile"] = profile.dictionary
+                        self.broadcastEvent(name: "room_acoustic_settings", data: resp)
+                        self.broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
+                        self.broadcastStatus(includeQueue: false)
+                        DispatchQueue.main.async {
+                            MenuManager.shared.updateMenuState()
+                            SettingsWindow.refreshIfVisible()
+                        }
+                    case .failure(let error):
+                        self.broadcastEvent(name: "room_measurement_progress", data: [
+                            "is_measuring": false,
+                            "completed": false,
+                            "error": error.localizedDescription
+                        ])
+                        self.broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
+                    }
+                }
+            )
+            let startedPayload = RoomAcousticService.shared.statusDictionary()
+            broadcastEvent(name: "room_acoustic_settings", data: startedPayload)
+            sendSuccess(action: action, data: startedPayload, id: id, to: connection)
             return true
 
         case "submit_room_measurement":
@@ -213,7 +414,7 @@ extension WebSocketServer {
             }
             return true
 
-        case "set_room_correction_enabled":
+        case "set_room_correction_enabled", "set_room_eq_enabled":
             guard ClientDeviceManager.shared.canConnectionMeasureRoom(connectionId: clientId)
                     || ClientDeviceManager.shared.canConnectionSelectDSPPreset(connectionId: clientId) else {
                 sendError(
@@ -226,6 +427,10 @@ extension WebSocketServer {
                     to: connection
                 )
                 return true
+            }
+            if let profID = ((params["profile_id"] as? String) ?? (params["profileId"] as? String) ?? (params["id"] as? String))?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !profID.isEmpty {
+                _ = RoomAcousticService.shared.selectProfile(id: profID)
             }
             let enabled = (params["enabled"] as? Bool) ?? ((params["enabled"] as? NSNumber)?.boolValue ?? false)
             RoomAcousticService.shared.setCorrectionEnabled(enabled)
@@ -327,7 +532,14 @@ extension WebSocketServer {
             let rawMode = (params["mode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if let rawMode, !rawMode.isEmpty {
-                guard let targetMode = LateNightDRCMode(rawValue: rawMode) else {
+                let normalizedMode: String = {
+                    let low = rawMode.lowercased()
+                    if low == "nightconcert" || low == "night_concert" {
+                        return LateNightDRCMode.concert.rawValue
+                    }
+                    return low
+                }()
+                guard let targetMode = LateNightDRCMode(rawValue: normalizedMode) else {
                     sendError(
                         action: action,
                         error: AMRLocalization.tr(
@@ -541,13 +753,16 @@ extension WebSocketServer {
             )
             return
         }
-        guard !DLNADiscoveryManager.shared.hasActiveRenderer else {
+        let initialCfg = AudioEngineController.shared.latestStagedOrCurrentConfigurationSnapshot()
+        let initialOutAvail = AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: initialCfg.targetDeviceUID)
+        let isBlockedDLNA = DLNADiscoveryManager.shared.hasActiveRenderer && (initialOutAvail.activeTransportType != "upnp_native_dsd")
+        guard !isBlockedDLNA else {
             sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
             sendError(
                 action: action,
                 error: AMRLocalization.tr(
-                    "DSP preset settings are unavailable when streaming to an external BluOS / DLNA network player",
-                    "Настройки пресетов DSP недоступны при выводе на внешний сетевой плеер BluOS / DLNA"
+                    "DSP preset settings are unavailable when streaming to a PCM-only BluOS / DLNA network player",
+                    "Настройки пресетов DSP недоступны при выводе на PCM-плеер BluOS / DLNA"
                 ),
                 id: id,
                 to: connection
@@ -562,15 +777,13 @@ extension WebSocketServer {
                 return
             }
             if targetPreset.configuration.mode != .bitPerfectPassthrough {
-                let curCfg = AudioEngineController.shared.currentConfigurationSnapshot()
-                let usbAvail = AudioEngineController.shared.currentUSBDACAvailability(targetDeviceUID: curCfg.targetDeviceUID)
-                guard usbAvail.isModeSupported(targetPreset.configuration.mode, dsdRate: targetPreset.configuration.dsdRate) else {
+                guard initialOutAvail.isModeSupported(targetPreset.configuration.mode, dsdRate: targetPreset.configuration.dsdRate) else {
                     sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
                     sendError(
                         action: action,
                         error: AMRLocalization.tr(
-                            "DSD and HQ NOS modes require an external USB DAC (≥ 24-bit / 176.4 kHz)",
-                            "Режимы DSD и HQ NOS доступны только при подключении внешнего USB ЦАП (≥ 24-бит / 176.4 кГц)"
+                            "DSD and HQ NOS modes require an external USB DAC or Native-DSD UPnP renderer",
+                            "Режимы DSD и HQ NOS требуют внешний USB ЦАП или сетевой UPnP Native DSD рендерер"
                         ),
                         id: id,
                         to: connection
@@ -594,14 +807,28 @@ extension WebSocketServer {
             return
         }
 
-        var cfg = AudioEngineController.shared.currentConfigurationSnapshot()
+        var cfg = initialCfg
         if let modeStr = (params["mode"] as? String) ?? (params["dsp_mode"] as? String),
            let parsedMode = DSPEngineMode(rawValue: modeStr) {
             cfg.mode = parsedMode
         }
-        if let dsdInt = (params["dsd_rate"] as? Int) ?? (params["dsdRate"] as? Int) ?? (params["dsd_rate"] as? NSNumber)?.intValue,
-           let parsedRate = DSDRateMultiplier(rawValue: dsdInt) {
-            cfg.dsdRate = parsedRate
+        if let dsdInt = (params["dsd_rate"] as? Int) ?? (params["dsdRate"] as? Int) ?? (params["dsd_rate"] as? NSNumber)?.intValue {
+            if dsdInt > 256 && initialOutAvail.maxDSDRate < 512 {
+                sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "DSD512 requires a Native-DSD UPnP renderer (local macOS CoreAudio DoP max is DSD256)",
+                        "DSD512 доступен только для сетевого UPnP Native DSD рендерера (потолок локального CoreAudio DoP — DSD256)"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return
+            }
+            if let parsedRate = DSDRateMultiplier(rawValue: dsdInt) {
+                cfg.dsdRate = parsedRate
+            }
         }
         if let profStr = (params["profile"] as? String) ?? (params["sdm_profile"] as? String) {
             switch profStr.lowercased() {
@@ -619,10 +846,14 @@ extension WebSocketServer {
                 cfg.clockPolicy = parsedClock
             } else {
                 switch clockStr.lowercased() {
-                case "strict_sacd_44k1", "strictsacd44k1": cfg.clockPolicy = .strictSACD44k1
-                case "adaptive_dual_grid", "adaptivedualgrid": cfg.clockPolicy = .adaptiveDualGrid
-                case "hybrid_48k_pcm", "hybrid48kpcm": cfg.clockPolicy = .hybrid48kPCM
-                default: break
+                case "strict_sacd_44k1", "strictsacd44k1":
+                    cfg.clockPolicy = .strictSACD44k1
+                case "adaptive_dual_grid", "adaptivedualgrid", "hybrid_48k_pcm", "hybrid48kpcm":
+                    cfg.clockPolicy = .adaptiveDualGrid
+                case "force_dual_grid_dop", "forcedualgriddop":
+                    cfg.clockPolicy = .forceDualGridDoP
+                default:
+                    break
                 }
             }
         }
@@ -631,6 +862,9 @@ extension WebSocketServer {
                 cfg.oversamplerBackend = parsedBackend
             } else {
                 switch backendStr.lowercased() {
+                case "metal:min":
+                    cfg.oversamplerBackend = .metalOverlapSave
+                    cfg.phaseMode = .minimumPhase
                 case "metal:lin", "metal":
                     cfg.oversamplerBackend = .metalOverlapSave
                     cfg.phaseMode = .linearPhase
@@ -656,8 +890,18 @@ extension WebSocketServer {
         if let isi = (params["isi_regularizer"] as? Bool) ?? (params["isiRegularizer"] as? Bool) {
             cfg.isiRegularizerEnabled = isi
         }
-        if let hr = (params["headroom_db"] as? Double) ?? (params["headroomDb"] as? Double) ?? (params["headroom_db"] as? NSNumber)?.doubleValue {
+        let explicitHeadroom = (params["headroom_db"] as? Double) ?? (params["headroomDb"] as? Double) ?? (params["headroom_db"] as? NSNumber)?.doubleValue
+        if let hr = explicitHeadroom {
             cfg.headroomDB = min(max(hr, -12.0), 0.0)
+        } else if initialCfg.mode != cfg.mode {
+            if cfg.mode == .hqNOSPCM && (abs(cfg.headroomDB - (-3.5)) < 0.05 || abs(cfg.headroomDB - (-3.0)) < 0.05) {
+                cfg.headroomDB = -0.5
+            } else if cfg.mode == .sdmDoP && cfg.headroomDB > -2.0 {
+                cfg.headroomDB = -3.5
+            }
+        }
+        if cfg.mode == .sdmDoP && cfg.headroomDB > -2.0 {
+            cfg.headroomDB = -2.5
         }
         if let isp = (params["isp_protection"] as? Bool) ?? (params["ispProtection"] as? Bool) {
             cfg.ispProtectionEnabled = isp
@@ -665,6 +909,11 @@ extension WebSocketServer {
         if let ditherStr = (params["nos_dither_mode"] as? String) ?? (params["nosDitherMode"] as? String),
            let parsedDither = NOSPCMDitherMode(rawValue: ditherStr) {
             cfg.nosDitherMode = parsedDither
+        }
+        if let zoh = (params["zoh_compensation"] as? Bool)
+            ?? (params["zohCompensation"] as? Bool)
+            ?? (params["zoh_compensation"] as? NSNumber)?.boolValue {
+            cfg.zohCompensationEnabled = zoh
         }
         if let hog = (params["hog_mode"] as? Bool) ?? (params["hogMode"] as? Bool) {
             cfg.hogModeEnabled = hog
@@ -680,14 +929,17 @@ extension WebSocketServer {
             cfg.targetDeviceUID = trimmed.isEmpty ? nil : trimmed
         }
         if cfg.mode != .bitPerfectPassthrough {
-            let usbAvail = AudioEngineController.shared.currentUSBDACAvailability(targetDeviceUID: cfg.targetDeviceUID)
-            guard usbAvail.isModeSupported(cfg.mode, dsdRate: cfg.dsdRate) else {
+            let outAvail = AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: cfg.targetDeviceUID)
+            if cfg.mode == .sdmDoP && cfg.dsdRate == .dsd512 && outAvail.maxDSDRate < 512 {
+                cfg.dsdRate = .dsd256
+            }
+            guard outAvail.isModeSupported(cfg.mode, dsdRate: cfg.dsdRate) else {
                 sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: connection)
                 sendError(
                     action: action,
                     error: AMRLocalization.tr(
-                        "DSD and HQ NOS modes require an external USB DAC (≥ 24-bit / 176.4 kHz)",
-                        "Режимы DSD и HQ NOS доступны только при подключении внешнего USB ЦАП (≥ 24-бит / 176.4 кГц)"
+                        "DSD and HQ NOS modes require an external USB DAC or Native-DSD UPnP renderer",
+                        "Режимы DSD и HQ NOS требуют внешний USB ЦАП или сетевой UPnP Native DSD рендерер"
                     ),
                     id: id,
                     to: connection
@@ -695,7 +947,10 @@ extension WebSocketServer {
                 return
             }
         }
-        await AudioEngineController.shared.updateConfiguration(cfg)
+        let staged = AudioEngineController.shared.stageConfigurationUpdate(cfg)
+        if staged.shouldSpawnDrain {
+            await AudioEngineController.shared.drainStagedConfigurationUpdates()
+        }
         RoomAcousticService.shared.refreshLocalPassthroughEQPipeline()
         let updatedPayload = Self.buildDSPSettingsDictionary()
         broadcastEvent(name: "dsp_settings", data: updatedPayload)

@@ -1402,4 +1402,239 @@ final class QueueManagerTests: XCTestCase {
             XCTAssertEqual(frameWidth, 700, accuracy: 2.0, "Tab \(tab) must maintain uniform 700pt Music.app width")
         }
     }
+
+    // MARK: - v3.1.0 Linn Kazoo Live Queue Mutations, Stop After Current & Artist Deep-Links
+
+    func testMoveQueueTrackReordersUpcomingAndUpdatesOriginalOrderWhenUnshuffled() async {
+        let t1 = TrackInfo(id: "1", name: "Track 1", artist: "Artist A")
+        let t2 = TrackInfo(id: "2", name: "Track 2", artist: "Artist A")
+        let t3 = TrackInfo(id: "3", name: "Track 3", artist: "Artist A")
+        let t4 = TrackInfo(id: "4", name: "Track 4", artist: "Artist A")
+
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isCustomQueuePlayback = true
+            PlaybackStateStore.shared.isShuffleQueueActive = false
+            PlaybackStateStore.shared.activeCustomQueue = [t1, t2, t3, t4]
+            PlaybackStateStore.shared.originalCustomQueue = [t1, t2, t3, t4]
+            PlaybackStateStore.shared.activeCustomQueueIndex = 0
+        }
+
+        // Upcoming indices are [0: Track 2, 1: Track 3, 2: Track 4].
+        // Out of bounds must return false without mutating.
+        let invalidNeg = await QueueManager.shared.moveQueueTrack(from: -1, to: 0)
+        XCTAssertFalse(invalidNeg)
+        let invalidOver = await QueueManager.shared.moveQueueTrack(from: 5, to: 0)
+        XCTAssertFalse(invalidOver)
+
+        // Move Track 4 (upcoming index 2) to Play Next (upcoming index 0)
+        let movedToTop = await QueueManager.shared.moveQueueTrack(from: 2, to: 0)
+        XCTAssertTrue(movedToTop)
+
+        PlaybackStateStore.shared.withLock {
+            let activeIds = PlaybackStateStore.shared.activeCustomQueue.map(\.id)
+            let origIds = PlaybackStateStore.shared.originalCustomQueue.map(\.id)
+            let upcomingIds = PlaybackStateStore.shared.latestUpcomingTracks.map(\.id)
+            XCTAssertEqual(activeIds, ["1", "4", "2", "3"])
+            XCTAssertEqual(origIds, ["1", "4", "2", "3"], "Unshuffled reorder must sync originalCustomQueue")
+            XCTAssertEqual(upcomingIds, ["4", "2", "3"])
+        }
+
+        // Move Track 3 (upcoming index 2) up by 1 slot (to upcoming index 1)
+        let movedUp = await QueueManager.shared.moveQueueTrack(from: 2, to: 1)
+        XCTAssertTrue(movedUp)
+        XCTAssertEqual(PlaybackStateStore.shared.activeCustomQueue.map(\.id), ["1", "4", "3", "2"])
+    }
+
+    func testMoveQueueTrackPreservesOriginalAlbumOrderWhenShuffleDisabled() async {
+        let t1 = TrackInfo(id: "101", name: "Speak to Me", artist: "Pink Floyd")
+        let t2 = TrackInfo(id: "102", name: "Breathe", artist: "Pink Floyd")
+        let t3 = TrackInfo(id: "103", name: "Time", artist: "Pink Floyd")
+        let t4 = TrackInfo(id: "104", name: "Money", artist: "Pink Floyd")
+
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isCustomQueuePlayback = true
+            PlaybackStateStore.shared.isShuffleQueueActive = false
+            PlaybackStateStore.shared.activeCustomQueue = [t1, t2, t3, t4]
+            PlaybackStateStore.shared.originalCustomQueue = [t1, t2, t3, t4]
+            PlaybackStateStore.shared.activeCustomQueueIndex = 0
+        }
+
+        // 1. Enable Shuffle while playing Track 1
+        XCTAssertTrue(PlaybackTransportController.shared.setShuffle(true))
+        XCTAssertTrue(PlaybackStateStore.shared.isShuffleQueueActive)
+        XCTAssertEqual(PlaybackStateStore.shared.activeCustomQueue[0].id, "101")
+
+        // 2. Reorder shuffled upcoming tracks (Linn Kazoo live move)
+        let movedWhileShuffled = await QueueManager.shared.moveQueueTrack(from: 2, to: 0)
+        XCTAssertTrue(movedWhileShuffled)
+        XCTAssertEqual(
+            PlaybackStateStore.shared.originalCustomQueue.map(\.id),
+            ["101", "102", "103", "104"],
+            "originalCustomQueue must remain untouched while Shuffle is ON"
+        )
+
+        // 3. Disable Shuffle -> must restore exact original album tracklist!
+        XCTAssertTrue(PlaybackTransportController.shared.setShuffle(false))
+        XCTAssertFalse(PlaybackStateStore.shared.isShuffleQueueActive)
+        XCTAssertEqual(PlaybackStateStore.shared.activeCustomQueue.map(\.id), ["101", "102", "103", "104"])
+        XCTAssertEqual(PlaybackStateStore.shared.activeCustomQueueIndex, 0)
+        XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), ["102", "103", "104"])
+    }
+
+    func testQueueRevisionMonotonicallyIncrementsAcrossAllMutations() async {
+        let t1 = TrackInfo(id: "1", name: "One", artist: "A")
+        let t2 = TrackInfo(id: "2", name: "Two", artist: "A")
+        let t3 = TrackInfo(id: "3", name: "Three", artist: "A")
+
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isCustomQueuePlayback = true
+            PlaybackStateStore.shared.activeCustomQueue = [t1, t2]
+            PlaybackStateStore.shared.activeCustomQueueIndex = 0
+        }
+
+        let r0 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        _ = await QueueManager.shared.enqueueTrack(t3, playNext: false)
+        let r1 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r1, r0)
+
+        _ = await QueueManager.shared.moveQueueTrack(from: 1, to: 0)
+        let r2 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r2, r1)
+
+        _ = PlaybackTransportController.shared.setStopAfterCurrent(true)
+        let r3 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r3, r2)
+
+        _ = await QueueManager.shared.removeQueueTrack(at: 0)
+        let r4 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r4, r3)
+
+        _ = await QueueManager.shared.clearUpcomingQueue()
+        let r5 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r5, r4)
+
+        let queueSnapshot = await QueueManager.shared.getPlaybackQueue()
+        XCTAssertEqual(queueSnapshot.revision, r5)
+        XCTAssertTrue(queueSnapshot.stopAfterCurrent)
+    }
+
+    func testStopAfterCurrentTrackStopsCleanlyAtEOFKeepingQueueAndRepeatModeIntact() {
+        let t1 = TrackInfo(id: "1", name: "Track One", artist: "Artist X", duration: 200)
+        let t2 = TrackInfo(id: "2", name: "Track Two", artist: "Artist X", duration: 210)
+        let t3 = TrackInfo(id: "3", name: "Track Three", artist: "Artist X", duration: 220)
+
+        PlaybackStateStore.shared.withLock {
+            PlaybackStateStore.shared.isCustomQueuePlayback = true
+            PlaybackStateStore.shared.activeCustomQueue = [t1, t2, t3]
+            PlaybackStateStore.shared.activeCustomQueueIndex = 0
+            PlaybackStateStore.shared.repeatMode = "one"
+            PlaybackStateStore.shared.isUserPaused = false
+            PlaybackStateStore.shared.currentTrackPlaybackConfirmed = true
+            PlaybackStateStore.shared.hasTriggeredAdvanceForCurrentTrack = false
+        }
+
+        // Arm Stop After Current while Repeat ONE is active
+        let armed = PlaybackTransportController.shared.setStopAfterCurrent(true)
+        XCTAssertTrue(armed)
+        XCTAssertTrue(PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.stopAfterCurrentTrack })
+        XCTAssertEqual(PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }, "one")
+
+        // Simulate natural EOF transition -> must intercept Repeat ONE, stop cleanly, disarm, and prime Track Two at 0:00!
+        QueueManager.shared.advanceOrEndCustomQueueUnlocked(reason: "eof")
+
+        PlaybackStateStore.shared.withLock {
+            XCTAssertFalse(PlaybackStateStore.shared.stopAfterCurrentTrack, "Stop After Current must auto-disarm after firing")
+            XCTAssertTrue(PlaybackStateStore.shared.isUserPaused, "Playback must enter stopped/user-paused state")
+            XCTAssertTrue(PlaybackStateStore.shared.isCustomQueuePlayback, "Custom queue must remain intact")
+            XCTAssertEqual(PlaybackStateStore.shared.repeatMode, "one", "User repeatMode must remain preserved")
+            XCTAssertEqual(PlaybackStateStore.shared.activeCustomQueueIndex, 1, "Queue must be primed at next track (Track Two)")
+            XCTAssertEqual(PlaybackStateStore.shared.lastKnownPosition, 0.0, accuracy: 0.001)
+            XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), ["3"])
+            XCTAssertEqual(PlaybackStateStore.shared.latestHistoryTracks.map(\.id), ["1"])
+        }
+    }
+
+    func testExtractPrimaryArtistNameStripsCollaborationsWithoutBreakingBandNames() {
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Daft Punk feat. Pharrell Williams"), "Daft Punk")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Eminem ft. Dido"), "Eminem")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Баста при уч. Гуф"), "Баста")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Drake, 21 Savage"), "Drake")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Skrillex × Fred again.."), "Skrillex")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("Simon & Garfunkel"), "Simon & Garfunkel")
+        XCTAssertEqual(MusicKitManager.extractPrimaryArtistName("AC/DC"), "AC/DC")
+    }
+
+    func testWebUIBundleExposesLiveQueueControlsStopAfterAndArtistDeepLinks() {
+        let html = WebUIContent.indexHTML
+        let js = WebUIContent.appJS
+
+        XCTAssertTrue(html.contains("id=\"btn-stop-after-current\""))
+        XCTAssertTrue(html.contains("id=\"player-stop-after-pill\""))
+        XCTAssertTrue(html.contains("id=\"btn-track-play-next\""))
+        XCTAssertTrue(html.contains("id=\"btn-track-add-queue\""))
+        XCTAssertTrue(html.contains("id=\"btn-detail-play-next\""))
+        XCTAssertTrue(html.contains("id=\"btn-detail-add-queue\""))
+        XCTAssertTrue(html.contains("id=\"btn-go-to-artist\""))
+        XCTAssertTrue(html.contains("id=\"btn-radio-artist-detail\""))
+
+        XCTAssertTrue(js.contains("queue_move"))
+        XCTAssertTrue(js.contains("set_stop_after_current"))
+        XCTAssertTrue(js.contains("get_artist_detail"))
+        XCTAssertTrue(js.contains("function openArtistDetail("))
+        XCTAssertTrue(js.contains("function bindQueueContainerDragReorder("))
+        XCTAssertTrue(js.contains("data-queue-drag-handle=\"1\""))
+        XCTAssertTrue(WebUIContent.styleCSS.contains(".queue-drag-handle"))
+        XCTAssertTrue(WebUIContent.styleCSS.contains(".queue-drop-above"))
+        XCTAssertTrue(WebUIContent.styleCSS.contains(".queue-drop-below"))
+    }
+
+    func testDragAndDropMoveQueueTrackUpwardDownwardAndShuffleRepeatInvariants() async {
+        let tracks = [
+            TrackInfo(id: "cur", numericId: 100, name: "Current Song", artist: "Artist", duration: 200, isLocal: true, index: 1),
+            TrackInfo(id: "u0", numericId: 101, name: "Up Next 0", artist: "Artist", duration: 200, isLocal: true, index: 2),
+            TrackInfo(id: "u1", numericId: 102, name: "Up Next 1", artist: "Artist", duration: 200, isLocal: true, index: 3),
+            TrackInfo(id: "u2", numericId: 103, name: "Up Next 2", artist: "Artist", duration: 200, isLocal: true, index: 4),
+            TrackInfo(id: "u3", numericId: 104, name: "Up Next 3", artist: "Artist", duration: 200, isLocal: true, index: 5),
+            TrackInfo(id: "u4", numericId: 105, name: "Up Next 4", artist: "Artist", duration: 200, isLocal: true, index: 6)
+        ]
+
+        _ = PlaybackRouter.shared.playCustomTracks(tracks, startIndex: 0, shuffle: false, queueName: "Drag Test")
+        _ = PlaybackTransportController.shared.setRepeat(mode: "all")
+
+        let r0 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+
+        // 1. Drag upward: move upcoming[4] ("u4") -> upcoming[1]
+        let okUp = await QueueManager.shared.moveQueueTrack(from: 4, to: 1)
+        XCTAssertTrue(okUp)
+        XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), ["u0", "u4", "u1", "u2", "u3"])
+        XCTAssertEqual(PlaybackStateStore.shared.originalCustomQueue.map(\.id), ["cur", "u0", "u4", "u1", "u2", "u3"])
+
+        // 2. Drag downward: move upcoming[0] ("u0") -> upcoming[3]
+        let okDown = await QueueManager.shared.moveQueueTrack(from: 0, to: 3)
+        XCTAssertTrue(okDown)
+        XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), ["u4", "u1", "u2", "u0", "u3"])
+        XCTAssertEqual(PlaybackStateStore.shared.originalCustomQueue.map(\.id), ["cur", "u4", "u1", "u2", "u0", "u3"])
+        XCTAssertEqual(PlaybackStateStore.shared.repeatMode, "all")
+        let r2 = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.queueRevision }
+        XCTAssertGreaterThan(r2, r0)
+
+        // 3. Enable Shuffle -> drag-reorder active shuffled tail -> disable Shuffle -> original unshuffled order restored!
+        _ = PlaybackTransportController.shared.setShuffle(true)
+        XCTAssertTrue(PlaybackStateStore.shared.isShuffleQueueActive)
+        let shuffledBeforeDrag = PlaybackStateStore.shared.latestUpcomingTracks.map(\.id)
+        XCTAssertEqual(shuffledBeforeDrag.count, 5)
+
+        let okShuffledDrag = await QueueManager.shared.moveQueueTrack(from: 4, to: 0)
+        XCTAssertTrue(okShuffledDrag)
+        var expectedShuffled = shuffledBeforeDrag
+        let movedId = expectedShuffled.remove(at: 4)
+        expectedShuffled.insert(movedId, at: 0)
+        XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), expectedShuffled)
+        XCTAssertEqual(PlaybackStateStore.shared.originalCustomQueue.map(\.id), ["cur", "u4", "u1", "u2", "u0", "u3"])
+
+        _ = PlaybackTransportController.shared.setShuffle(false)
+        XCTAssertFalse(PlaybackStateStore.shared.isShuffleQueueActive)
+        XCTAssertEqual(PlaybackStateStore.shared.latestUpcomingTracks.map(\.id), ["u4", "u1", "u2", "u0", "u3"])
+        XCTAssertEqual(PlaybackStateStore.shared.repeatMode, "all")
+    }
 }

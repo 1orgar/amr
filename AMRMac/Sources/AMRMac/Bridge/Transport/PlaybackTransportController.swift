@@ -18,13 +18,16 @@ public final class PlaybackTransportController: @unchecked Sendable {
 
     public func play() -> Bool {
         let isCurrentlyStaging: Bool = PlaybackStateStore.shared.withLock {
+            let now = Date()
             PlaybackStateStore.shared.isUserPaused = false
+            PlaybackStateStore.shared.lastPlayResumeCommandTime = now
             let knownPos = max(0.0, PlaybackStateStore.shared.lastKnownPosition)
-            PlaybackStateStore.shared.lastCloudPlayTime = Date().addingTimeInterval(-knownPos)
+            PlaybackStateStore.shared.lastCloudPlayTime = now.addingTimeInterval(-knownPos)
             return PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isActivelyStagingInBuffer
         }
         PlaybackStateStore.shared.invalidateStatusCache(optimisticState: "playing")
         WLEDDDPController.shared.notifyPlaybackActiveIfNeeded()
+        ExternalAmpTCPController.shared.notifyPlaybackState(isPlaying: true)
         if PlaybackRouter.shared.isTestingEnvironment {
             return true
         }
@@ -59,6 +62,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
     }
 
     public func pause() -> Bool {
+        ExternalAmpTCPController.shared.cancelPendingWarmupWait()
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.isUserPaused = true
             PlaybackStateStore.shared.isActivelyStagingInBuffer = false
@@ -66,6 +70,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
             PlaybackStateStore.shared.activeLoadingStartedAt = nil
         }
         PlaybackStateStore.shared.invalidateStatusCache(optimisticState: "paused")
+        ExternalAmpTCPController.shared.notifyPlaybackState(isPlaying: false)
         if PlaybackRouter.shared.isTestingEnvironment {
             return true
         }
@@ -78,10 +83,12 @@ public final class PlaybackTransportController: @unchecked Sendable {
     }
 
     public func stop() -> Bool {
+        ExternalAmpTCPController.shared.cancelPendingWarmupWait()
         PlaybackStateStore.shared.clearSeekTarget()
-        let wasCustomQueue = PlaybackStateStore.shared.withLock { () -> Bool in
-            let wasCustom = PlaybackStateStore.shared.isCustomQueuePlayback
+        PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.playbackGeneration &+= 1
+            PlaybackStateStore.shared.queueRevision &+= 1
+            PlaybackStateStore.shared.stopAfterCurrentTrack = false
             PlaybackStateStore.shared.isStagingCloudTrack = false
             PlaybackStateStore.shared.isUserPaused = true
             PlaybackStateStore.shared.isActivelyStagingInBuffer = false
@@ -90,13 +97,9 @@ public final class PlaybackTransportController: @unchecked Sendable {
             PlaybackStateStore.shared.isCustomQueuePlayback = false
             PlaybackStateStore.shared.activeCustomQueue.removeAll()
             PlaybackStateStore.shared.activeCustomQueueIndex = 0
-            return wasCustom
         }
         PlaybackStateStore.shared.invalidateStatusCache(optimisticState: "stopped")
-        if wasCustomQueue {
-            PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 300.0)
-            MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
-        }
+        ExternalAmpTCPController.shared.notifyPlaybackState(isPlaying: false)
         if PlaybackRouter.shared.isTestingEnvironment {
             return true
         }
@@ -114,6 +117,9 @@ public final class PlaybackTransportController: @unchecked Sendable {
     }
 
     public func playPause() -> Bool {
+        if ExternalAmpTCPController.shared.isWarmingUp {
+            return pause()
+        }
         let cachedPlaying: Bool? = PlaybackStateStore.shared.withLock {
             if let cache = PlaybackStateStore.shared.lastPlayerStatusCache,
                Date().timeIntervalSince(cache.timestamp) < 1.5 {
@@ -124,6 +130,9 @@ public final class PlaybackTransportController: @unchecked Sendable {
         let isPlaying: Bool
         if let cachedPlaying {
             isPlaying = cachedPlaying
+        } else if AudioEngineController.shared.isHoldingTransportForHardwareClockLock
+                    && !PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isUserPaused }) {
+            isPlaying = true
         } else if let app = MusicAppProvider.shared.getMusicApp() {
             isPlaying = app.playerState == .playing
         } else {
@@ -172,6 +181,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
                 QueueManager.shared.handleEndOfQueueManualNext()
                 return true
             }
+            DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
             PlaybackStateStore.shared.withLock {
                 PlaybackStateStore.shared.isUserPaused = false
                 PlaybackStateStore.shared.lastSkipTime = now
@@ -193,6 +203,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
             return true
         }
 
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
         BitPerfectLogMonitor.shared.beginExplicitTrackSwitch()
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.isUserPaused = false
@@ -232,6 +243,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
         lastPrevTrackTime = now
         transportLock.unlock()
 
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.isUserPaused = false
             PlaybackStateStore.shared.lastSkipTime = now
@@ -308,6 +320,7 @@ public final class PlaybackTransportController: @unchecked Sendable {
                 PlaybackStateStore.shared.lastKnownPosition = clampedPos
                 PlaybackStateStore.shared.scheduledSmartTransitionStart = nil
             }
+            BitPerfectLogMonitor.shared.rearmUpgradeWindowForSameTrackReplay()
         }
         PlaybackStateStore.shared.invalidateStatusCache()
         if PlaybackRouter.shared.isTestingEnvironment {
@@ -315,6 +328,11 @@ public final class PlaybackTransportController: @unchecked Sendable {
         }
         if let app = MusicAppProvider.shared.getMusicApp() {
             app.playerPosition = clampedPos
+            if DLNADiscoveryManager.shared.hasActiveRenderer {
+                DLNADiscoveryManager.shared.refreshStreamAfterSeekIfNeeded()
+            } else if AudioEngineController.shared.isActivePipelineHook {
+                AudioEngineController.shared.requestDiscontinuityFlush()
+            }
             return true
         }
         let (ok, _) = AppleScriptExecutor.shared.execute(
@@ -322,6 +340,13 @@ public final class PlaybackTransportController: @unchecked Sendable {
             maxWait: 1.2,
             reportTimeout: false
         )
+        if ok {
+            if DLNADiscoveryManager.shared.hasActiveRenderer {
+                DLNADiscoveryManager.shared.refreshStreamAfterSeekIfNeeded()
+            } else if AudioEngineController.shared.isActivePipelineHook {
+                AudioEngineController.shared.requestDiscontinuityFlush()
+            }
+        }
         return ok
     }
 

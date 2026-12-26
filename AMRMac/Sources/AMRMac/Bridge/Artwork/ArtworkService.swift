@@ -29,6 +29,7 @@ final class SafeArtworkFetcher: NSObject, URLSessionDataDelegate, URLSessionTask
 
     private let stateLock = NSLock()
     private var tasks: [Int: TaskState] = [:]
+    internal var mockFetchHandlerForTesting: (@Sendable (URL) -> Data?)? = nil
     private lazy var session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 6.0
@@ -46,6 +47,9 @@ final class SafeArtworkFetcher: NSObject, URLSessionDataDelegate, URLSessionTask
         userAgent: String? = nil
     ) async -> Data? {
         guard ArtworkService.isAllowedRemoteArtworkURL(url) else { return nil }
+        if let mockHandler = stateLock.withLock({ mockFetchHandlerForTesting }) {
+            return mockHandler(url)
+        }
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         if let ua = userAgent {

@@ -22,7 +22,8 @@ extension WebSocketServer {
     ) async -> Bool {
         switch actionLower {
         case "get_audio_devices", "audio_devices":
-            let isDLNAActive = DLNADiscoveryManager.shared.hasActiveRenderer
+            let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer()
+            let isDLNAActive = (activeDLNA != nil)
             let dspActiveDev = isDLNAActive ? nil : AudioEngineController.shared.activeHardwareOutputDeviceInfo
             let coreDevices = CoreAudioDeviceManager.shared.getOutputDevices()
 
@@ -45,7 +46,7 @@ extension WebSocketServer {
                 devices.append(contentsOf: DLNADiscoveryManager.shared.getDiscoveredDevices())
             }
             let currentDev: [String: Any]?
-            if let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer() {
+            if let activeDLNA = activeDLNA {
                 currentDev = activeDLNA.dictionary
             } else if let dspDev = dspActiveDev,
                       var matched = coreDevices.first(where: { $0.id == dspDev.id })?.dictionary {
@@ -105,9 +106,9 @@ extension WebSocketServer {
             if hadDLNA {
                 AudioProcessTapService.shared.reconcileCaptureAfterRouteChange()
             }
+            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastAudioDevices()
             broadcastStatus(includeQueue: false)
-            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
             sendSuccess(action: action, data: ["enabled": enabled, "status": "ok"], id: id, to: connection)
             return true
@@ -128,22 +129,30 @@ extension WebSocketServer {
                 )
                 return true
             }
+            let wasDSPConfigured = (AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough)
             let hadActiveDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
             if hadActiveDLNA {
                 DLNADiscoveryManager.shared.stopPlayback()
                 DLNADiscoveryManager.shared.deselectRenderer()
             }
             restoreVolumeAfterDLNADisconnect(hadDLNA: hadActiveDLNA)
-            if AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough {
+            let postDeselectCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+            if postDeselectCfg.mode != .bitPerfectPassthrough {
                 _ = await AudioEngineController.shared.startOrReconfigurePipeline()
+            } else if wasDSPConfigured {
+                await AudioEngineController.shared.stopPipeline(
+                    restartTapAfterStop: false,
+                    restorePreviousDeviceOutput: false,
+                    committingPassthroughConfig: postDeselectCfg
+                )
             }
             RoomAcousticService.shared.refreshLocalPassthroughEQPipeline()
             if hadActiveDLNA {
                 AudioProcessTapService.shared.reconcileCaptureAfterRouteChange()
             }
+            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastAudioDevices()
             broadcastStatus(includeQueue: false)
-            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
             DispatchQueue.main.async {
                 MenuManager.shared.updateMenuState()
@@ -232,6 +241,18 @@ extension WebSocketServer {
             return true
 
         case "update_wled_palette", "wled_palette":
+            guard ClientDeviceManager.shared.canConnectionModifyLibrary(connectionId: clientId) else {
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Modifying WLED lighting settings is disabled for this device in Mac settings",
+                        "Изменение настроек подсветки WLED отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
             var colorList: [[Int]] = []
             if let rawColors = params["colors"] as? [[Any]] {
                 for arr in rawColors {
@@ -316,7 +337,7 @@ extension WebSocketServer {
             }
             return true
 
-        case "build_sonic_bridge", "sonic_bridge":
+        case "build_sonic_bridge", "sonic_bridge", "ai_sonic_bridge":
             let fromQuery = (params["from_query"] as? String) ?? (params["from"] as? String) ?? (params["point_a"] as? String) ?? ""
             let toQuery = (params["to_query"] as? String) ?? (params["to"] as? String) ?? (params["point_b"] as? String) ?? ""
             let stepCount = (params["step_count"] as? Int) ?? (params["steps"] as? Int) ?? (params["step_count"] as? NSNumber)?.intValue ?? 12
@@ -350,6 +371,18 @@ extension WebSocketServer {
             return true
 
         case "toggle_ai_pin_prompt", "pin_ai_prompt":
+            guard ClientDeviceManager.shared.canConnectionModifyLibrary(connectionId: clientId) else {
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Modifying pinned AI prompts is disabled for this device in Mac settings",
+                        "Изменение закреплённых ИИ-вайбов отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
             let prompt = (params["prompt"] as? String) ?? ""
             let label = params["label"] as? String
             let labelRu = (params["label_ru"] as? String) ?? (params["labelRu"] as? String)
@@ -400,8 +433,16 @@ extension WebSocketServer {
             return true
 
         case "set_tv_library_config":
-            guard ClientDeviceManager.shared.isConnectionAuthorized(connectionId: clientId) else {
-                sendError(action: action, error: "Device pending authorization on Mac", id: id, to: connection)
+            guard ClientDeviceManager.shared.canConnectionModifyLibrary(connectionId: clientId) else {
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Modifying TV library settings is disabled for this device in Mac settings",
+                        "Изменение настроек ТВ-медиатеки отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
                 return true
             }
             _ = TVLibraryConfigurationStore.shared.applyDictionary(params)
@@ -413,14 +454,82 @@ extension WebSocketServer {
             sendSuccess(action: action, data: payload, id: id, to: connection)
             return true
 
+        case "get_signal_path_topology", "signal_path_topology":
+            sendSuccess(action: action, data: SignalPathTopologyStore.shared.toDictionary(), id: id, to: connection)
+            return true
+
+        case "set_signal_path_topology":
+            sendError(
+                action: action,
+                error: AMRLocalization.tr(
+                    "Signal path topology is configured per output device in AMR Settings on Mac",
+                    "Настройка тракта сигнала выполняется отдельно для каждого устройства вывода в настройках приложения AMR на Mac"
+                ),
+                id: id,
+                to: connection
+            )
+            return true
+
+        case "get_software_update_status", "software_update_status":
+            sendSuccess(action: action, data: SoftwareUpdateService.shared.statusDictionary(), id: id, to: connection)
+            return true
+
+        case "check_for_updates", "check_software_update":
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let result = await SoftwareUpdateService.shared.checkForUpdatesFromRemoteClient()
+                self?.sendSuccess(action: action, data: result, id: id, to: connection)
+            }
+            return true
+
+        case "install_software_update", "start_software_update":
+            guard ClientDeviceManager.shared.canConnectionModifyLibrary(connectionId: clientId),
+                  ClientDeviceManager.shared.canConnectionSelectDAC(connectionId: clientId) else {
+                if let record = ClientDeviceManager.shared.getDeviceForConnection(connectionId: clientId) {
+                    sendEvent(name: "device_auth_status", data: record.dictionary, to: connection)
+                }
+                sendError(
+                    action: action,
+                    error: AMRLocalization.tr(
+                        "Remote software update is disabled for this device in Mac settings",
+                        "Удалённое обновление ПО сервера отключено для этого устройства в настройках Mac"
+                    ),
+                    id: id,
+                    to: connection
+                )
+                return true
+            }
+            let eligibility = SoftwareUpdateService.shared.evaluateSelfUpdateEligibility()
+            guard eligibility.canInstall else {
+                let reason = eligibility.reason ?? AMRLocalization.tr(
+                    "Automatic installation is unavailable",
+                    "Автоматическая установка недоступна"
+                )
+                sendError(action: action, error: reason, id: id, to: connection)
+                return true
+            }
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let result = await SoftwareUpdateService.shared.startInstallUpdate()
+                if (result["phase"] as? String) == SoftwareUpdatePhase.error.rawValue,
+                   let errMsg = result["error"] as? String, !errMsg.isEmpty {
+                    self?.sendError(action: action, error: errMsg, id: id, to: connection)
+                } else {
+                    self?.sendSuccess(action: action, data: result, id: id, to: connection)
+                }
+            }
+            return true
+
         case "get_info", "info":
             let ips = getLANIPAddresses()
             let primaryUrl = ips.first.map { "http://\($0):\(self.port)" } ?? "http://localhost:\(self.port)"
+            let swStatus = SoftwareUpdateService.shared.statusDictionary()
+            let curVer = SoftwareUpdateService.shared.currentVersion
             sendSuccess(action: action, data: [
                 "port": self.port,
                 "primary_url": primaryUrl,
                 "ips": ips,
-                "version": "3.0.1",
+                "version": curVer,
+                "update_available": (swStatus["update_available"] as? Bool) ?? false,
+                "latest_version": (swStatus["latest_version"] as? String) ?? curVer,
                 "git_commit": ClientDeviceManager.shared.gitCommitShort,
                 "git_commit_date": ClientDeviceManager.shared.gitCommitDate,
                 "ai_curator_enabled": NativeMusicCuratorService.shared.isEnabled,
@@ -514,10 +623,14 @@ extension WebSocketServer {
                 let status = MusicBridge.shared.getPlayerStatus()
                 if status.isPlaying {
                     AudioProcessTapService.shared.startCapture()
-                    let (streamURL, imageURL, fullTitle, metadata) = DLNADiscoveryManager.shared.resolveStreamAndImageURLs()
-                    DLNADiscoveryManager.shared.setAVTransportURI(uri: streamURL, metadata: metadata, imageURL: imageURL, title: fullTitle) { success, _ in
-                        if success, !dlnaDev.isBluOS {
-                            DLNADiscoveryManager.shared.play()
+                    if dlnaDev.isSDMLink {
+                        DLNADiscoveryManager.shared.play(forceStreamRefresh: true)
+                    } else {
+                        let (streamURL, imageURL, fullTitle, metadata) = DLNADiscoveryManager.shared.resolveStreamAndImageURLs()
+                        DLNADiscoveryManager.shared.setAVTransportURI(uri: streamURL, metadata: metadata, imageURL: imageURL, title: fullTitle) { success, _ in
+                            if success, !dlnaDev.isBluOS {
+                                DLNADiscoveryManager.shared.sendTransportPlayOnly()
+                            }
                         }
                     }
                 } else {
@@ -555,11 +668,11 @@ extension WebSocketServer {
         let isKnownLocalDevice = targetId.map { tid in
             CoreAudioDeviceManager.shared.getOutputDevices().contains(where: { $0.id == tid })
         } ?? false
-        let isDSPConfigured = (AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough)
+        let wasDSPConfigured = (AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough)
 
         if let devId = targetId,
            isKnownLocalDevice,
-           (CoreAudioDeviceManager.shared.setDefaultOutputDevice(id: devId) || isDSPConfigured) {
+           (CoreAudioDeviceManager.shared.setDefaultOutputDevice(id: devId) || wasDSPConfigured) {
             let hadDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
             if hadDLNA {
                 DLNADiscoveryManager.shared.stopPlayback()
@@ -567,17 +680,27 @@ extension WebSocketServer {
             }
             restoreVolumeAfterDLNADisconnect(hadDLNA: hadDLNA)
 
-            if isDSPConfigured {
+            let postCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+            if postCfg.mode != .bitPerfectPassthrough {
                 await AudioEngineController.shared.handleUserSelectedLocalDevice(id: devId)
+            } else {
+                if wasDSPConfigured {
+                    await AudioEngineController.shared.stopPipeline(
+                        restartTapAfterStop: false,
+                        restorePreviousDeviceOutput: false,
+                        committingPassthroughConfig: postCfg
+                    )
+                }
+                _ = CoreAudioDeviceManager.shared.setDefaultOutputDevice(id: devId)
             }
             RoomAcousticService.shared.refreshLocalPassthroughEQPipeline()
             if hadDLNA {
                 AudioProcessTapService.shared.reconcileCaptureAfterRouteChange()
             }
 
+            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastAudioDevices()
             broadcastStatus(includeQueue: false)
-            broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
             DispatchQueue.main.async {
                 MenuManager.shared.updateMenuState()

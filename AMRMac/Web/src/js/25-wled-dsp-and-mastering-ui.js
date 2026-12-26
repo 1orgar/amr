@@ -31,17 +31,52 @@
     if (data.mastering_restoration && typeof data.mastering_restoration === 'object') {
       updateMasteringRestorationUI(data.mastering_restoration, { skipSignalRefresh: true });
     }
-    if (data.mode !== undefined) state.dspMode = String(data.mode || 'passthrough');
+    if (data.mode !== undefined) {
+      const nextMode = String(data.mode || 'passthrough');
+      state.dspMode = nextMode;
+      state.dspSelectedMode = nextMode;
+    }
+    if (data.hires_bridge_installed !== undefined) {
+      state.hiresBridgeInstalled = Boolean(data.hires_bridge_installed);
+    }
     if (data.dsd_rate !== undefined) state.dspRate = Number(data.dsd_rate) || 256;
     if (data.profile !== undefined) {
       const p = String(data.profile || 'balanced');
       state.dspProfileKey = p;
       state.dspProfile = (p === 'transient') ? '7EC-Transient' : ((p === 'superWide') ? '7EC-Super' : '7EC-Balanced');
     }
-    if (data.clock_policy !== undefined) state.dspClockPolicy = String(data.clock_policy || 'strictSACD44k1');
+    if (data.clock_policy !== undefined) state.dspClockPolicy = String(data.clock_policy || 'adaptiveDualGrid');
     if (data.oversampler_backend !== undefined) state.dspOversamplerBackend = String(data.oversampler_backend || 'accelerateAMX');
+    if (data.oversampler_taps !== undefined) state.dspOversamplerTaps = Number(data.oversampler_taps) || 65536;
     if (data.phase_mode !== undefined) state.dspPhaseMode = String(data.phase_mode || 'linearPhase');
-    if (data.trellis_order !== undefined) state.dspTrellisOrder = Number(data.trellis_order) || 8;
+    if (data.nos_dither_mode !== undefined) state.dspNosDitherMode = String(data.nos_dither_mode || 'lns15');
+    if (data.nos_target_bits !== undefined) state.dspNosTargetBits = Number(data.nos_target_bits) || 24;
+    if (data.zoh_compensation !== undefined) state.dspZohCompensation = Boolean(data.zoh_compensation);
+    if (data.trellis_order !== undefined) {
+      const cfgOrder = Number(data.trellis_order) || 8;
+      state.dspConfiguredTrellisOrder = cfgOrder;
+      if (data.active_trellis_order === undefined) {
+        state.dspTrellisOrder = cfgOrder;
+      }
+      if (data.configured_trellis_branches === undefined) {
+        state.dspConfiguredTrellisBranches = (cfgOrder === 1) ? 4 : ((cfgOrder === 4) ? 8 : ((cfgOrder === 16) ? 32 : 16));
+      }
+      if (data.trellis_branches === undefined) {
+        state.dspTrellisBranches = state.dspConfiguredTrellisBranches;
+      }
+    }
+    if (data.active_trellis_order !== undefined) {
+      state.dspTrellisOrder = Number(data.active_trellis_order) || state.dspConfiguredTrellisOrder || 8;
+    }
+    if (data.trellis_branches !== undefined) {
+      state.dspTrellisBranches = Number(data.trellis_branches) || 16;
+    }
+    if (data.configured_trellis_branches !== undefined) {
+      state.dspConfiguredTrellisBranches = Number(data.configured_trellis_branches) || state.dspTrellisBranches || 16;
+    }
+    if (data.trellis_governor_active !== undefined) {
+      state.dspTrellisGovernorActive = Boolean(data.trellis_governor_active);
+    }
     if (data.output_sample_rate !== undefined) state.dspOutputSampleRate = Number(data.output_sample_rate) || 0;
     if (data.dop_carrier_rate !== undefined) state.dspDoPCarrierRate = Number(data.dop_carrier_rate) || 0;
     if (data.is_hog_mode !== undefined) state.dspIsHogMode = Boolean(data.is_hog_mode);
@@ -50,10 +85,18 @@
     if (data.ring_buffer_fill_percent !== undefined) state.dspRingBufferFillPercent = Number(data.ring_buffer_fill_percent) || 0;
 
     if (data.usb_dac_available !== undefined) state.usbDacAvailable = Boolean(data.usb_dac_available);
+    if (data.unselected_usb_dac_name !== undefined) state.unselectedUsbDacName = String(data.unselected_usb_dac_name || '');
     if (data.supports_nos_pcm !== undefined) state.dspSupportsNos = Boolean(data.supports_nos_pcm);
     if (data.supports_dsd_dop !== undefined) state.dspSupportsDsd = Boolean(data.supports_dsd_dop);
     if (data.max_dsd_rate !== undefined) state.dspMaxDsdRate = Number(data.max_dsd_rate) || 0;
     if (data.active_output_transport !== undefined) state.dspActiveOutputTransport = String(data.active_output_transport || '');
+    if (data.is_upnp_native_dsd !== undefined) state.isUpnpNativeDsd = Boolean(data.is_upnp_native_dsd);
+    if (data.is_sdm_link !== undefined) state.isSdmLink = Boolean(data.is_sdm_link);
+    if (data.sdm_link_transport !== undefined) state.sdmLinkTransport = String(data.sdm_link_transport || '');
+    if (data.sdm_link_wire_format !== undefined) state.sdmLinkWireFormat = String(data.sdm_link_wire_format || '');
+    if (data.sdm_link_buffer_permille !== undefined) state.sdmLinkBufferPermille = Number(data.sdm_link_buffer_permille) || 0;
+    if (data.upnp_dsd_container !== undefined) state.upnpDsdContainer = String(data.upnp_dsd_container || 'dff');
+    if (data.upnp_dsd_mime !== undefined) state.upnpDsdMime = String(data.upnp_dsd_mime || 'audio/x-dff');
 
     if (data.active_preset_id !== undefined) {
       state.dspActivePresetId = String(data.active_preset_id || 'builtin_passthrough');
@@ -73,23 +116,55 @@
       : null;
     const isNetDev = Boolean(
       state.isDlnaActive ||
-      (activeDev && (activeDev.isNetwork || activeDev.is_network || activeDev.protocol === 'dlna' || activeDev.protocol === 'bluos'))
+      (activeDev && (
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
     );
+    const isNetworkDspCapable = Boolean(
+      state.isUpnpNativeDsd ||
+      state.isSdmLink ||
+      state.dspActiveOutputTransport === 'upnp_native_dsd' ||
+      (activeDev && (activeDev.protocol === 'upnp_native_dsd' || activeDev.supportsNOS || activeDev.supports_nos || activeDev.supportsDSDDoP || activeDev.supports_dsd_dop))
+    );
+    const rawCont = String(state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || '').toLowerCase();
+    const isUpnpNativeDsd = Boolean(
+      isNetworkDspCapable &&
+      rawCont !== 'dop_s32_le' &&
+      rawCont !== 's32_le' &&
+      (state.isUpnpNativeDsd || (activeDev && (activeDev.supportsNativeDSD || activeDev.supports_native_dsd)))
+    );
+    const isBlockedNetDev = isNetDev && !isNetworkDspCapable;
     const devSupportsNos = state.dspSupportsNos !== undefined
       ? Boolean(state.dspSupportsNos)
-      : Boolean(activeDev && (activeDev.supportsNOS || activeDev.supports_nos));
+      : Boolean(activeDev ? (activeDev.supportsNOS || activeDev.supports_nos) : isUpnpNativeDsd);
     const devSupportsDsd = state.dspSupportsDsd !== undefined
       ? Boolean(state.dspSupportsDsd)
-      : Boolean(activeDev && (activeDev.supportsDSDDoP || activeDev.supports_dsd_dop));
+      : Boolean(activeDev ? (activeDev.supportsDSDDoP || activeDev.supports_dsd_dop) : isUpnpNativeDsd);
     const hasEligibleUsbDac = state.usbDacAvailable !== undefined
       ? Boolean(state.usbDacAvailable)
       : (devSupportsNos || devSupportsDsd);
 
-    if (!isNetDev && devSupportsDsd && state.dspMode === 'sdm_dop') {
-      state.dspBadge = `DSD${state.dspRate || 256} DoP · ${state.dspProfile || '7EC-Balanced'}`;
-    } else if (!isNetDev && devSupportsNos && state.dspMode === 'hq_nos_pcm') {
-      const khz = ((state.dspDoPCarrierRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
-      state.dspBadge = `HQ NOS PCM · ${khz} kHz`;
+    if (!isBlockedNetDev && devSupportsDsd && state.dspMode === 'sdm_dop') {
+      const outRate = Number(state.dspOutputSampleRate) || 0;
+      let effDsdMult = Number(state.dspRate) || 256;
+      if (outRate >= 2822400) {
+        const gridBase = (outRate % 48000 === 0) ? 48000 : 44100;
+        effDsdMult = Math.max(64, Math.round(outRate / gridBase));
+      } else if (Number(state.dspMaxDsdRate) >= 64) {
+        effDsdMult = Math.min(effDsdMult, Number(state.dspMaxDsdRate));
+      }
+      state.dspBadge = `DSD${effDsdMult} ${isUpnpNativeDsd ? 'Native' : 'DoP'} · ${state.dspProfile || '7EC-Balanced'}`;
+    } else if (!isBlockedNetDev && devSupportsNos && state.dspMode === 'hq_nos_pcm') {
+      const khz = ((state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
+      const nosModeKey = String(state.dspNosDitherMode || 'lns15');
+      const shaperShort = (nosModeKey === 'tpdf')
+        ? 'TPDF'
+        : ((nosModeKey === 'ns9_r2r20') ? 'NS9 20-bit' : ((nosModeKey === 'lns15_r2r20') ? 'LNS15 20-bit' : 'LNS15'));
+      state.dspBadge = `HQ NOS PCM · ${shaperShort} · ${khz} ${IS_EN ? 'kHz' : 'кГц'}`;
     } else {
       state.dspBadge = '';
     }
@@ -101,7 +176,15 @@
       const pMode = String(p.mode || (p.configuration && p.configuration.mode) || '');
       if (pMode === 'passthrough' || pMode === 'bitPerfectPassthrough') return true;
       if (pMode === 'hq_nos_pcm') return devSupportsNos;
-      if (pMode === 'sdm_dop') return devSupportsDsd;
+      if (pMode === 'sdm_dop') {
+        if (!devSupportsDsd) return false;
+        const pDsdRate = Number(p.dsd_rate || (p.configuration && p.configuration.dsdRate) || 0);
+        const maxDsd = Number(state.dspMaxDsdRate) || (isUpnpNativeDsd ? 512 : 0);
+        if (pDsdRate > 256) {
+          return maxDsd >= pDsdRate;
+        }
+        return maxDsd === 0 || pDsdRate <= maxDsd;
+      }
       return hasEligibleUsbDac;
     };
 
@@ -116,10 +199,17 @@
           const isBuiltIn = Boolean(p.is_builtin !== undefined ? p.is_builtin : p.isBuiltIn);
           const rawName = String(p.name || p.id);
           opt.textContent = isBuiltIn ? translateTextToEn(rawName) : `★ ${rawName}`;
-          opt.disabled = isNetDev || !isPresetSupportedByHardware(p);
+          opt.disabled = isBlockedNetDev || !isPresetSupportedByHardware(p);
           presetSel.appendChild(opt);
         });
-        if (!isNetDev && hasEligibleUsbDac && state.dspActivePresetId === 'unsaved_custom') {
+        const targetId = String(state.dspActivePresetId || '');
+        const matchingOpt = targetId
+          ? Array.from(presetSel.options).find((o) => o.value === targetId)
+          : null;
+        const needsUnsavedFallback = !isBlockedNetDev && hasEligibleUsbDac && (
+          targetId === 'unsaved_custom' || (matchingOpt && matchingOpt.disabled)
+        );
+        if (needsUnsavedFallback && !Array.from(presetSel.options).some((o) => o.value === 'unsaved_custom')) {
           const customOpt = document.createElement('option');
           customOpt.value = 'unsaved_custom';
           customOpt.disabled = true;
@@ -127,25 +217,32 @@
           presetSel.appendChild(customOpt);
         }
       }
-      if (isNetDev || !hasEligibleUsbDac) {
+      if (isBlockedNetDev || !hasEligibleUsbDac) {
         presetSel.value = 'builtin_passthrough';
         presetSel.disabled = true;
       } else if (state.dspActivePresetId) {
-        presetSel.value = state.dspActivePresetId;
+        const chosenOpt = Array.from(presetSel.options).find((o) => o.value === String(state.dspActivePresetId));
+        presetSel.value = (chosenOpt && !chosenOpt.disabled) ? state.dspActivePresetId : 'unsaved_custom';
         presetSel.disabled = (state.allowDspPresetSelection === false);
       }
     }
 
     const subEl = document.getElementById('dsp-preset-subtitle');
     if (subEl) {
-      if (isNetDev) {
+      if (isBlockedNetDev) {
         subEl.textContent = IS_EN
-          ? 'External network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
-          : 'Активен внешний сетевой плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
+          ? 'PCM-only network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
+          : 'Активен PCM-плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
       } else if (!hasEligibleUsbDac) {
-        subEl.textContent = IS_EN
-          ? 'No external USB / Thunderbolt DAC connected: DSD and HQ NOS modes require a USB or Thunderbolt DAC (≥ 24-bit / 176.4 kHz)'
-          : 'Внешний USB / Thunderbolt ЦАП не подключён: режимы DSD и HQ NOS доступны только для USB / Thunderbolt ЦАП (≥ 24-бит / 176.4 кГц)';
+        if (state.unselectedUsbDacName) {
+          subEl.textContent = IS_EN
+            ? `External DAC '${state.unselectedUsbDacName}' is connected, but not selected as Default Output — select it in Audio Output to unlock DSD & HQ NOS`
+            : `Внешний ЦАП «${state.unselectedUsbDacName}» подключён, но не выбран по умолчанию — выберите его в «Аудиовыход» для разблокировки DSD и HQ NOS`;
+        } else {
+          subEl.textContent = IS_EN
+            ? 'No external USB DAC or Native-DSD UPnP endpoint selected: DSD and HQ NOS require a USB DAC or UPnP Native DSD renderer'
+            : 'Не выбран внешний USB ЦАП или UPnP Native DSD эндпоинт: режимы DSD и HQ NOS доступны для USB ЦАП и UPnP Native DSD рендереров';
+        }
       } else if (state.dspActivePresetSubtitle) {
         subEl.textContent = translateTextToEn(state.dspActivePresetSubtitle);
       }
@@ -154,24 +251,30 @@
     applyDeviceCapabilityPermissionsUI();
     renderNowPlaying();
     updateSignalPathDetails();
+    if (typeof syncHiResBridgeRequirementBannerUI === 'function') {
+      syncHiResBridgeRequirementBannerUI();
+    }
   }
 
   function pushDSPSettingsToServer() {
-    if (state.isDlnaActive) {
+    const isUpnpNativeDsd = Boolean(
+      state.isUpnpNativeDsd || state.dspActiveOutputTransport === 'upnp_native_dsd'
+    );
+    if (state.isDlnaActive && !isUpnpNativeDsd) {
       const presetSel = document.getElementById('dsp-preset-select');
       if (presetSel) presetSel.value = 'builtin_passthrough';
       showToast(IS_EN
-        ? 'DSP presets are disabled when outputting to BluOS / DLNA network players'
-        : 'Выбор пресета DSP отключён при выводе на сетевой плеер BluOS / DLNA');
+        ? 'DSP presets are disabled when outputting to PCM-only BluOS / DLNA network players'
+        : 'Выбор пресета DSP отключён при выводе на PCM-плеер BluOS / DLNA');
       return;
     }
     const presetSel = document.getElementById('dsp-preset-select');
     if (!presetSel || !presetSel.value || presetSel.value === 'unsaved_custom') return;
-    if (presetSel.value !== 'builtin_passthrough' && state.usbDacAvailable === false) {
+    if (presetSel.value !== 'builtin_passthrough' && state.usbDacAvailable === false && !isUpnpNativeDsd) {
       presetSel.value = 'builtin_passthrough';
       showToast(IS_EN
-        ? 'DSD & HQ NOS modes are available only for external USB / Thunderbolt DACs'
-        : 'Режимы DSD и HQ NOS доступны только для внешних USB / Thunderbolt ЦАП');
+        ? 'DSD & HQ NOS modes require an external USB DAC or Native-DSD UPnP endpoint'
+        : 'Режимы DSD и HQ NOS доступны для внешних USB ЦАП и UPnP Native DSD рендереров');
       return;
     }
     if (state.allowDspPresetSelection === false) {
@@ -182,6 +285,24 @@
       return;
     }
     triggerHaptic('light');
+    if (presetSel.value === 'builtin_passthrough') {
+      state.dspSelectedMode = 'passthrough';
+    } else {
+      const matchedPreset = Array.isArray(state.dspPresets)
+        ? state.dspPresets.find((p) => p && String(p.id) === String(presetSel.value))
+        : null;
+      const pMode = String(
+        (matchedPreset && (matchedPreset.mode || (matchedPreset.configuration && matchedPreset.configuration.mode))) ||
+        (String(presetSel.value).includes('nos') ? 'hq_nos_pcm' : 'sdm_dop')
+      );
+      state.dspSelectedMode = (pMode === 'hq_nos_pcm' || pMode === 'sdm_dop') ? pMode : 'sdm_dop';
+      if (state.hiresBridgeInstalled === false && !isUpnpNativeDsd) {
+        showToast('⚠️ Установите драйвер AMR Hi-Res в «Настройках → Гибридный DSP» на Mac для захвата 192 кГц', 4200);
+      }
+    }
+    if (typeof syncHiResBridgeRequirementBannerUI === 'function') {
+      syncHiResBridgeRequirementBannerUI();
+    }
     send({
       action: 'select_dsp_preset',
       params: {

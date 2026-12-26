@@ -124,6 +124,7 @@
     'Не удалось добавить в плейлисты': 'Failed to add to playlists',
     'Добавлено ✓': 'Added ✓',
     'Добавление...': 'Adding...',
+    'Буклет': 'Booklet',
     'Буклет PDF': 'Booklet PDF',
     'БУКЛЕТ PDF': 'BOOKLET PDF',
     'Загрузка треков...': 'Loading tracks...',
@@ -243,6 +244,7 @@
     'ИСТОЧНИК': 'SOURCE',
     'АУДИОДВИЖОК': 'AUDIO ENGINE',
     'ВЫХОДНОЙ ЦАП': 'OUTPUT DAC',
+    'ВСТРОЕННЫЙ АУДИОВЫХОД': 'BUILT-IN MAC AUDIO',
     'УСИЛИТЕЛЬ': 'AMPLIFIER',
     'В плейлист': 'Save as Playlist',
     'Сохранить очередь в плейлист Apple Music': 'Save queue as Apple Music playlist',
@@ -488,6 +490,8 @@
     'Атака и драйв (DSD128 • 7EC-Transient)': 'Attack & Drive (DSD128 • 7EC-Transient)',
     'Оптика / Коаксиал S/PDIF (DSD64 DoP)': 'Optical / Coax S/PDIF (DSD64 DoP)',
     'Мультибит / R2R (HQ PCM NOS • LNS15)': 'Multibit / R2R (HQ PCM NOS • LNS15)',
+    'Мультибит / R2R 24-bit (Sinc-M 262k • LNS15)': 'Multibit / R2R 24-bit (Sinc-M 262k • LNS15)',
+    'Дискретный R2R 20-bit (0% предзвона • LNS15)': 'Discrete R2R 20-bit (Zero Pre-Ring • LNS15)',
     'Локальный USB DSP приостановлен: активен сетевой Bit-Perfect PCM поток (DLNA / BluOS)': 'Local USB DSP paused: Bit-Perfect network PCM stream active (DLNA / BluOS)',
     '🌙 Ночной режим (DRC)': '🌙 Late-Night Mode (DRC)',
     'Включить или выключить ночной режим (Late-Night DRC)': 'Enable or disable Late-Night Mode (DRC)',
@@ -714,8 +718,13 @@
     'Записана тишина — убедитесь, что доступ к микрофону разрешён и громкость системы достаточна': 'Silence recorded — check microphone permission and speaker volume',
     'Не удалось инициализировать vDSP FFT': 'Failed to initialize vDSP FFT',
     'DoP 705.6 кГц • Trellis M=8 • AMX Min-Phase • ISI • Референсный баланс': 'DoP 705.6 kHz • Trellis M=8 • AMX Min-Phase • ISI • Reference Balance',
+    'DoP 705.6/768 кГц • Dual-Grid (без ресемплинга) • Trellis M=8 • AMX Min-Phase • ISI': 'DoP 705.6/768 kHz • Dual-Grid (0 ASRC) • Trellis M=8 • AMX Min-Phase • ISI',
     'DoP 705.6 кГц • Trellis M=16 • Metal GPU Sinc-M (262k) • Глубокая сцена': 'DoP 705.6 kHz • Trellis M=16 • Metal GPU Sinc-M (262k) • Deep Soundstage',
+    'DoP 705.6/768 кГц • Dual-Grid (без ресемплинга) • Trellis M=16 • Metal GPU Sinc-M (262k)': 'DoP 705.6/768 kHz • Dual-Grid (0 ASRC) • Trellis M=16 • Metal GPU Sinc-M (262k)',
+    'DoP 705.6 кГц (SACD 44.1k) / UPnP Dual-Grid • Trellis M=16 (32 ветви) • Metal Sinc-M (262k)': 'DoP 705.6 kHz (SACD 44.1k) / UPnP Dual-Grid • Trellis M=16 (32 branches) • Metal Sinc-M (262k)',
     'DoP 352.8 кГц • OBG 1.38 • Min-Phase без предзвона • Панч для рока и метала': 'DoP 352.8 kHz • OBG 1.38 • Zero Pre-Ring Min-Phase • Rock & Metal Punch',
+    'DoP 352.8/384 кГц • Dual-Grid (без ресемплинга) • OBG 1.38 • Min-Phase • Панч для рока': 'DoP 352.8/384 kHz • Dual-Grid (0 ASRC) • OBG 1.38 • Min-Phase • Rock & metal punch',
+    'DoP 352.8 кГц (SACD 44.1k) / UPnP Dual-Grid • OBG 1.38 • Min-Phase • Панч для рока': 'DoP 352.8 kHz (SACD 44.1k) / UPnP Dual-Grid • OBG 1.38 • Min-Phase • Rock & metal punch',
     'DoP 176.4 кГц / 24-bit • Совместимость с S/PDIF и классическими ЦАП': 'DoP 176.4 kHz / 24-bit • S/PDIF & Classic DAC Compatibility',
     'PCM 705.6/768 кГц в обход ЦФ ЦАП • Metal Linear-Phase • Шейпер 15-го порядка': 'PCM 705.6/768 kHz DAC Filter Bypass • Metal Linear-Phase • 15th-Order Shaper',
     'Любимые треки и персональные рекомендации': 'Favorite tracks & personal recommendations',
@@ -736,7 +745,246 @@
     'Главные новинки': 'New Music Daily',
     'Хиты сегодня': "Today's Hits",
     'Чистый релакс': 'Pure Chill',
-    'Энергия тренировки': 'Pure Workout'
+    'Энергия тренировки': 'Pure Workout',
+    'После трека': 'Stop After',
+    'Остановится после трека': 'Stops after track',
+    'Нажмите, чтобы отменить остановку после текущего трека': 'Click to cancel stopping after current track',
+    'Мягко остановить воспроизведение по окончании текущего трека': 'Gently stop playback when the current track finishes',
+    'Остановить по окончании текущего трека': 'Stop when current track finishes',
+    'Остановить после текущего трека': 'Stop After Current Track',
+    'Отменить остановку после трека': 'Cancel Stop After Current Track',
+    'Мягкая остановка строго по окончании песни': 'Stop cleanly at the exact end of this song',
+    'Активно — воспроизведение остановится в конце песни': 'Armed — playback will stop when this song ends',
+    '⏸ Остановится по окончании трека': '⏸ Will stop after current track',
+    '▶ Остановка после трека отменена': '▶ Stop after current track cancelled',
+    '⏸ Воспроизведение остановлено по окончании трека': '⏸ Playback stopped after current track',
+    'Играть следующим': 'Play Next',
+    'Играть след.': 'Play Next',
+    'Вставить сразу после текущего трека': 'Insert right after the current track',
+    'Вставить в очередь сразу после текущего трека': 'Insert into queue right after the current track',
+    'Добавить в очередь': 'Add to Queue',
+    'В очередь': 'Queue',
+    'Поставить в конец активной очереди': 'Append to the end of the active queue',
+    'Добавить все треки в конец очереди': 'Append all tracks to the end of the queue',
+    'Поднять выше в очереди (Shift+клик — играть следующим)': 'Move up in queue (Shift+click — Play Next)',
+    'Перетащите для изменения порядка в очереди': 'Drag to reorder in queue',
+    'Удалить из очереди': 'Remove from queue',
+    'Убрать позицию из предстоящих треков': 'Remove item from upcoming tracks',
+    'Убрать': 'Remove',
+    'Настройки экрана и подсветки': 'Display & lighting settings',
+    'Очередь очищена': 'Upcoming queue cleared',
+    'Перейти к исполнителю': 'Go to Artist',
+    'ИСПОЛНИТЕЛЬ APPLE MUSIC': 'APPLE MUSIC ARTIST',
+    'ПОПУЛЯРНЫЕ ТРЕКИ': 'TOP SONGS',
+    'АЛЬБОМЫ И РЕЛИЗЫ': 'ALBUMS & RELEASES',
+    'Загрузка страницы исполнителя...': 'Loading artist page...',
+    'Не удалось загрузить страницу исполнителя': 'Could not load artist page',
+    'Создать радиостанцию по исполнителю': 'Start artist radio station',
+    'Показать полную дискографию в Apple Music →': 'Browse Full Discography on Apple Music →',
+    'Очередь': 'Queue',
+    'Питание усилителя': 'Amplifier Power',
+    'Питание усилителя (Вкл / Standby)': 'Amplifier Power (On / Standby)',
+    'Усилитель включён — нажмите для перевода в Standby': 'Amplifier ON — click to enter Standby',
+    'Усилитель в Standby — нажмите для включения': 'Amplifier in Standby — click to power ON',
+    'Включить усилитель': 'Power on amplifier',
+    'Перевести усилитель в режим ожидания (Standby)': 'Put amplifier into Standby',
+    'Прогрев и включение усилителя…': 'Powering on amplifier…',
+    'Тише на 1%': 'Volume down 1%',
+    'Громче на 1%': 'Volume up 1%',
+    'Точный шаг громкости −1%': 'Fine volume step −1%',
+    'Точный шаг громкости +1%': 'Fine volume step +1%',
+    'ВКЛ': 'ON',
+    'ПРОГРЕВ': 'WARM-UP',
+    'Управление усилителем отключено для этого устройства в настройках Mac': 'Amplifier control is disabled for this device in Mac settings',
+    'УЧАСТНИКИ ЗАПИСИ И СТУДИЙНАЯ КОМАНДА': 'ALBUM CREDITS & STUDIO PERSONNEL',
+    'Нажмите на участника, студию или лейбл для перехода к работам': 'Tap any contributor, studio, or label to explore their works',
+    'ПРОДЮСИРОВАНИЕ, ЗАПИСЬ И МАСТЕРИНГ': 'PRODUCTION, MIXING & MASTERING',
+    'АВТОРЫ И КОМПОЗИТОРЫ': 'WRITERS & COMPOSERS',
+    'МУЗЫКАНТЫ И ВОКАЛ': 'MUSICIANS & VOCALS',
+    'СТУДИИ И ЛЕЙБЛ': 'RECORDING STUDIOS & LABEL',
+    'Воспроизвести трек из этого альбома': 'Play this track from the album',
+    'Установите драйвер AMR Hi-Res на Mac': 'Install AMR Hi-Res driver on Mac',
+    'Откройте «Настройки → Гибридный DSP» на Mac, чтобы установить драйвер AMR Hi-Res (192/384 кГц)': 'Open "Settings → Hybrid DSP" on your Mac to install the AMR Hi-Res driver (192/384 kHz)',
+    'Требуется драйвер AMR Hi-Res (192/384 кГц)': 'AMR Hi-Res Driver Required (192/384 kHz)',
+    'Для DSD (DoP) требуется драйвер AMR Hi-Res (192/384 кГц)': 'AMR Hi-Res Driver (192/384 kHz) Required for DSD (DoP)',
+    'Для HQ NOS PCM требуется драйвер AMR Hi-Res (192/384 кГц)': 'AMR Hi-Res Driver (192/384 kHz) Required for HQ NOS PCM',
+    'Для захвата 176.4 / 192 кГц без урезания до 96 кГц в Hog Mode откройте «Настройки → Гибридный DSP» на Mac и нажмите «Установить драйвер…».': 'For 1:1 176.4 / 192 kHz capture without a 96 kHz fallback in Hog Mode, open "Settings → Hybrid DSP" on your Mac and click "Install Driver…".',
+    '⚠️ Установите драйвер AMR Hi-Res в «Настройках → Гибридный DSP» на Mac для захвата 192 кГц': '⚠️ Install the AMR Hi-Res driver in Mac Settings → Hybrid DSP for 192 kHz capture',
+    'Нет связи с усилителем': 'No connection to amplifier',
+    'Нет связи с усилителем по TCP': 'No TCP connection to amplifier',
+    'НЕТ СВЯЗИ': 'OFFLINE',
+    'ПОДКЛЮЧЕНИЕ…': 'CONNECTING…',
+    'Проверка подключения по TCP…': 'Checking TCP connection…',
+    'Переподключить': 'Reconnect',
+    'Немедленно повторить подключение к усилителю': 'Retry amplifier TCP connection now',
+    'ОНЛАЙН': 'ONLINE',
+    'Связь': 'Reconnect',
+    'Настроить тракт': 'Configure Chain',
+    'Настроить визуальную схему физических устройств тракта (DDC, ЦАП, Пред, Мощник)': 'Configure visual hardware chain stages (DDC, DAC, Preamp, Power Amp)',
+    'Устройства физического тракта': 'Hardware Signal Path Topology',
+    'Чисто визуальная схема цепочки (USB → DDC → ЦАП → Пред → Мощник). Не меняет аудиопоток.': 'Purely visual hardware chain (USB → DDC → DAC → Preamp → Power Amp). Does not alter the audio stream.',
+    'Отображение узла ЦАП (опционально — если Mac подключён к USB DDC)': 'DAC Node Display (optional — when Mac connects via USB DDC)',
+    'Название ЦАП (напр. LAiV Harmony DAC 2)': 'DAC Name (e.g. LAiV Harmony DAC 2)',
+    'Вход ЦАП (I²S LVDS)': 'DAC Input (I²S LVDS)',
+    'Добавить промежуточное устройство': 'Add Intermediate Stage',
+    'DDC-конвертер (USB → I²S / AES)': 'DDC Converter (USB → I²S / AES)',
+    'USB-реклокер / Мастер-клок': 'USB Reclocker / Master Clock',
+    'Сетевой транспорт / мост': 'Network Transport / Bridge',
+    'Внешний ЦАП (после DDC)': 'External DAC (after DDC)',
+    'Предварительный усилитель (Пред)': 'Preamplifier',
+    'Усилитель мощности (Мощник)': 'Power Amplifier',
+    'Интегральный усилитель': 'Integrated Amplifier',
+    'Усилитель для наушников': 'Headphone Amplifier',
+    'Акустика / Наушники': 'Speakers / Headphones',
+    'Другое устройство тракта': 'Other Audio Component',
+    'До ЦАП (цифровой)': 'Before DAC (digital)',
+    'После ЦАП (аналоговый)': 'After DAC (analog)',
+    'В конце тракта': 'End of Chain',
+    'Модель / Название (напр. DDC, Пред, Мощник)': 'Model / Name (e.g. DDC, Preamp, Power Amp)',
+    'Интерфейс (XLR)': 'Connection (XLR)',
+    '+ Добавить': '+ Add',
+    'Сбросить': 'Reset',
+    'Готово': 'Done',
+    'Доступна новая версия AMR': 'New AMR version available',
+    'ОБНОВЛЕНИЕ': 'UPDATE',
+    'Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS': 'Verified via SHA-256 & Apple Notarization • restarts with no macOS quarantine prompts',
+    'Открыть сведения о версии и обновлении': 'Open version and update details',
+    'Подробнее': 'Details',
+    'Скачать, проверить подпись Apple и перезапустить сервер': 'Download, verify Apple signature, and restart server',
+    'Обновить сервер': 'Update Server',
+    'ОБНОВЛЕНИЕ СЕРВЕРА': 'SERVER UPDATE',
+    'АКТУАЛЬНО': 'UP TO DATE',
+    'Установлена актуальная версия v3.1.0': 'AMR v3.1.0 is up to date',
+    'Проверить обновления': 'Check for Updates',
+    'Обновить и перезапустить': 'Update & Restart',
+    'ПРОВЕРКА…': 'CHECKING…',
+    'ЗАГРУЗКА': 'DOWNLOADING',
+    'ПРОВЕРКА ПОДПИСИ': 'VERIFYING',
+    'УСТАНОВКА': 'INSTALLING',
+    'ПЕРЕЗАПУСК': 'RESTARTING',
+    'ОШИБКА': 'ERROR',
+    'Проверка обновлений на GitHub Releases…': 'Checking GitHub Releases for updates…',
+    'Проверка SHA-256, цифровой подписи Apple и Gatekeeper…': 'Verifying SHA-256, Apple Developer ID & Gatekeeper…',
+    'Установка обновления и перезапуск сервера…': 'Installing update and restarting server…',
+    'Сервер перезапускается — связь восстановится автоматически через несколько секунд…': 'Server is restarting — connection will resume automatically in a few seconds…',
+    'Удалённое обновление ПО сервера отключено для этого устройства в настройках Mac': 'Remote software update is disabled for this device in Mac settings',
+    'Удалённое обновление недоступно для этого устройства (режим чтения)': 'Remote update is disabled for this device (read-only mode)',
+    'Запущено вне пакета .app (режим разработки)': 'Running outside an .app bundle (development build)',
+    'Переместите Audio & Music Remote.app в папку /Applications перед обновлением': 'Move Audio & Music Remote.app to /Applications before updating',
+    'Автоматическая установка недоступна': 'Automatic installation is unavailable',
+    'Запуск обновления сервера AMR…': 'Starting AMR server update…',
+    'Установлена актуальная версия AMR': 'AMR is up to date',
+    'Сетевой Native DSD512 (UPnP / AMR NAA • 7EC-Balanced)': 'Network Native DSD512 (UPnP / AMR NAA • 7EC-Balanced)',
+    'Native DSD 22.58/24.58 МГц (.dff/.dsf) • Dual-Grid (без ресемплинга) • Trellis M=8 (авто M=4 на M1) • Linux UPnP / MPD': 'Native DSD 22.58/24.58 MHz (.dff/.dsf) • Dual-Grid (0 ASRC) • Trellis M=8 (auto M=4 on M1) • Linux UPnP / MPD',
+    'DoP 705.6 кГц (SACD 44.1k) • 256-tap FP64 ASRC • Trellis M=8 (16 ветвей, L=20) • AMX Min-Phase': 'DoP 705.6 kHz (SACD 44.1k) • 256-tap FP64 ASRC • Trellis M=8 (16 branches, L=20) • AMX Min-Phase',
+    'PCM 705.6/768 кГц • Sinc-M 262k Linear-Phase FP64 • ZOH sinc⁻¹ • Gerzon-Craven LNS15 (-48 дБ)': 'PCM 705.6/768 kHz • Sinc-M 262k Linear-Phase FP64 • ZOH sinc⁻¹ • Gerzon-Craven LNS15 (-48 dB)',
+    'Выбор пресета DSP отключён при выводе на PCM-плеер BluOS / DLNA': 'DSP preset selection is disabled while outputting to a PCM BluOS / DLNA player',
+    'Настройки пресетов DSP недоступны при выводе на PCM-плеер BluOS / DLNA': 'DSP preset settings are unavailable while outputting to a PCM BluOS / DLNA player',
+    'DSD512 доступен только для сетевого UPnP Native DSD рендерера (потолок локального CoreAudio DoP — DSD256)': 'DSD512 is available only on network Native DSD endpoints (local CoreAudio DoP ceiling is DSD256)',
+    'Режимы DSD и HQ NOS требуют внешний USB ЦАП или сетевой UPnP Native DSD рендерер': 'DSD and HQ NOS modes require an external USB DAC or network Native DSD endpoint',
+    'SDM-Link Прямой (:49153)': 'SDM-Link Direct (:49153)',
+    'Сетевой UPnP / DLNA': 'Network UPnP / DLNA',
+    'UPnP Native DSD (AMR NAA)': 'UPnP Native DSD (AMR NAA)',
+    'Сетевой транспорт UPnP Native DSD (AMR NAA / Roon Bridge)': 'UPnP Native DSD Network Transport (AMR NAA / Roon Bridge)',
+    'AMR NAA • LAN • ПРЯМОЙ 1-БИТ DSD': 'AMR NAA • LAN • DIRECT 1-BIT DSD',
+    'ПРЯМОЙ ПОТОК DSD • СЕТЬ LAN • БЕЗ DOP': 'DIRECT DSD STREAM • LAN • NO DOP',
+    'SDM-LINK • ПРЯМОЙ TCP :49153 • АСИНХРОННЫЙ КЛОК NAA': 'SDM-LINK • DIRECT :49153 • ASYNC NAA CLOCK',
+    'Том приложения доступен только для чтения — переместите приложение в /Applications': 'Application volume is read-only — move the app to /Applications',
+    'Папка приложения требует прав администратора macOS для перезаписи': 'Application folder requires macOS administrator privileges to overwrite',
+    'Некорректный ответ от GitHub Releases': 'Invalid response from GitHub Releases',
+    'Неверный формат JSON релиза GitHub': 'Malformed GitHub Release JSON',
+    'Последняя запись на GitHub является черновиком или пре-релизом': 'Latest GitHub entry is a draft/prerelease',
+    'В релизе GitHub отсутствует tag_name': 'Missing tag_name in GitHub Release',
+    'В релизе отсутствует обязательный файл проверки AMR-Universal.dmg.sha256': 'Release is missing mandatory AMR-Universal.dmg.sha256 verification file',
+    'Некорректный файл контрольной суммы SHA-256 в релизе': 'Invalid SHA-256 checksum file on GitHub Release',
+    'Контрольная сумма SHA-256 образа AMR-Universal.dmg не совпала': 'SHA-256 checksum mismatch for AMR-Universal.dmg',
+    'Внутри образа DMG не найдено корректное приложение Audio & Music Remote.app': 'Audio & Music Remote.app not found inside update DMG',
+    'Не удалось подготовить обновлённый пакет приложения': 'Failed to stage updated application bundle',
+    'В пакете обновления отсутствует Contents/Info.plist': 'Staged update is missing Contents/Info.plist',
+    'В пакете обновления отсутствует исполняемый файл': 'Staged update executable is missing',
+    'Проверка цифровой подписи Apple пакета обновления завершилась ошибкой': 'Apple code signature verification failed on update bundle',
+    'macOS Gatekeeper отклонил пакет обновления (отсутствует или недействительна нотаризация Apple)': 'macOS Gatekeeper rejected the update (notarization ticket missing or invalid)',
+    'Не удалось запустить фоновый процесс установки обновления': 'Failed to launch update helper process',
+    'Не удалось загрузить файл контрольной суммы SHA-256': 'Failed to download SHA-256 verification file',
+    'Раздел тракта сигнала': 'Signal Path Section',
+    'Тракт и Выход': 'Path & Output',
+    'DSP и Комната': 'DSP & Room',
+    'Анализ': 'Analysis',
+    'Приоритет стерео-мастера (без Atmos 48 кГц)': 'Enforce Stereo Master (No 48 kHz Atmos)',
+    'Исключает даунмикс Dolby Atmos E-AC-3 в пользу честного стерео ALAC': 'Prevents Dolby Atmos E-AC-3 downmix in favor of true stereo ALAC',
+    'DSP, A/B и Room Auto-PEQ': 'DSP, A/B & Room Auto-PEQ',
+    '64-БИТ DSP, МАСТЕРИНГ И DRC': '64-BIT DSP, MASTERING & DRC',
+    'Мастеринг и Ночной режим (DRC)': 'Mastering & Late-Night Mode (DRC)',
+    'МГНОВЕННОЕ СРАВНЕНИЕ A / B': 'INSTANT A / B COMPARE',
+    'Переключайте пресеты на лету для оценки тембра и сцены': 'Switch presets on the fly to compare timbre and soundstage',
+    'Слепой тест': 'Blind Test',
+    'Слепой ВКЛ': 'Blind ON',
+    'Байпас': 'Bypass',
+    'Скрыто': 'Hidden',
+    'Пресет слота A': 'Slot A Preset',
+    'Пресет слота B': 'Slot B Preset',
+    'Пресеты A и B случайно перемешаны и скрыты. Переключайтесь вслепую и нажмите «Раскрыть» для проверки.': 'Presets A and B are randomly shuffled and hidden. Switch blindly and tap "Reveal" to check.',
+    'Раскрыть': 'Reveal',
+    'Сравнить PEQ A / B / Байпас': 'Compare PEQ A / B / Bypass',
+    'Профиль 1': 'Profile 1',
+    'Профиль 2': 'Profile 2',
+    'Таймер сна': 'Sleep Timer',
+    'Таймер': 'Timer',
+    'ТАЙМЕР СНА АКТИВЕН': 'SLEEP TIMER ACTIVE',
+    'ДЛИТЕЛЬНОСТЬ ТАЙМЕРА': 'TIMER DURATION',
+    'мин': 'min',
+    'После текущего трека': 'End of Current Track',
+    'После текущего альбома': 'End of Current Album',
+    'После альбома': 'After Album',
+    'Остановить при переходе к другому альбому': 'Stop when playback moves to another album',
+    'ПРИ ЗАВЕРШЕНИИ': 'ON COMPLETION',
+    'Плавное затухание громкости (30 с)': 'Smooth Volume Fade-Out (30s)',
+    'Бережно убавляет уровень на последних 30 секундах и возвращает исходную громкость после паузы': 'Gently ramps down volume over the final 30 seconds and restores it after pausing',
+    'Перевести усилитель в Standby': 'Put Amplifier into Standby',
+    'Автоматически отключить питание усилителя по TCP после остановки': 'Automatically power down amplifier over TCP after playback stops',
+    '🌙 Таймер сна отменён': '🌙 Sleep Timer cancelled',
+    '🌙 Таймер сна завершён': '🌙 Sleep Timer finished',
+    'Опции очереди': 'Queue Options',
+    'Сохранить как плейлист…': 'Save as Playlist…',
+    'Создать плейлист с треком…': 'Create Playlist with Track…',
+    'Новый плейлист': 'New Playlist',
+    'Введите название плейлиста для сохранения в медиатеке Apple Music.': 'Enter a playlist name to save to your Apple Music library.',
+    'Название плейлиста': 'Playlist Name',
+    'Создать': 'Create',
+    'Далее': 'Next',
+    'Буклет': 'Booklet',
+    'Артист': 'Artist',
+    'Полная дискография': 'Full Discography',
+    'В медиатеке': 'In Library',
+    'Весь альбом': 'Full Album',
+    'Добавить весь альбом': 'Add Full Album',
+    'Слушать': 'Play',
+    'Включить далее': 'Play Next',
+    'Открыть альбом': 'Open Album',
+    'Открыть плейлист': 'Open Playlist',
+    'Слушать плейлист': 'Play Playlist',
+    'Перейти к артисту': 'Go to Artist',
+    'Радио по артисту': 'Artist Radio',
+    'Добавить в медиатеку': 'Add to Library',
+    'Удалить из медиатеки': 'Remove from Library',
+    'Удалить плейлист': 'Delete Playlist',
+    'Удалить': 'Delete',
+    'Ещё действия…': 'More Actions…',
+    'Экран и защита OLED': 'Display & OLED Protection',
+    'Экран и визуализация StandBy': 'StandBy Display & Visualization',
+    'Настройки экрана и подсветки': 'Display & Lighting Settings',
+    'Экран и Подсветка': 'Display & Lighting',
+    'Фон StandBy / TV': 'StandBy / TV Backdrop',
+    '32-полосный RTA спектр': '32-Band RTA Spectrum',
+    'Минимализм OLED': 'Minimal OLED',
+    'Сдвиг пикселей и автозатемнение': 'Pixel Shift & Auto-Dim',
+    'Tandem OLED Shield (орбита ±4 px и dim через 5 мин)': 'Tandem OLED Shield (±4 px orbit & dim after 5 min)',
+    'Режим работы WLED DDP': 'WLED DDP Mode',
+    'ИНТЕРФЕЙС ГРОМКОСТИ': 'VOLUME INTERFACE',
+    'СКРЫТО': 'HIDDEN',
+    'Кнопки громкости «− / +»': 'Volume Step Buttons "− / +"',
+    'Кнопки громкости − / +': 'Volume Step Buttons − / +',
+    'Локальная настройка этого устройства: кнопки точного шага ±1% по бокам слайдера громкости': 'Local setting for this device: ±1% fine-step buttons next to the volume slider'
   };
 
 // === MODULE: 02-i18n-identity-and-state.js ===
@@ -753,6 +1001,17 @@
       .replace(/^✨\s*ИИ-подбор по вайбу «(.+)»$/i, '✨ AI Vibe Mix from "$1"')
       .replace(/^ИИ-микс:\s*(.+)$/i, 'AI Mix: $1')
       .replace(/^Перейти к альбому «(.+)»$/i, 'Go to Album "$1"')
+      .replace(/^Перейти к исполнителю «(.+)»$/i, 'Go to Artist "$1"')
+      .replace(/^«(.+)» сыграет следующим$/i, 'Playing next: "$1"')
+      .replace(/^«(.+)» добавлен в очередь$/i, 'Added to queue: "$1"')
+      .replace(/^В очередь \(след\.\):\s*(.+)$/i, 'Playing next: $1')
+      .replace(/^Добавлено в очередь:\s*(.+)$/i, 'Added to queue: $1')
+      .replace(/^Включение усилителя\s+(.+)\s+\((\d+)\s*с\)…$/i, 'Powering on $1 ($2s)…')
+      .replace(/^Включение усилителя\s+(.+)…$/i, 'Powering on $1…')
+      .replace(/^⚡\s*Включение усилителя\s+(.+)\.\.\.$/i, '⚡ Powering on $1...')
+      .replace(/^🌙\s*(.+)\s+переведён в Standby$/i, '🌙 $1 set to Standby')
+      .replace(/^Найти в каталоге:\s*«(.+)»$/i, 'Search catalog for "$1"')
+      .replace(/^В медиатеке сохранено\s*(\d+)\s*трек(?:ов|а)?\s*этого исполнителя$/i, '$1 songs by this artist saved in your Library')
       .replace(/^Поиск:\s*(.+)$/i, 'Search: $1')
       .replace(/^Запуск «Моей станции»\.\.\.$/i, 'Starting My Station...')
       .replace(/^Запуск «Станции открытий»\.\.\.$/i, 'Starting Discovery Station...')
@@ -773,6 +1032,12 @@
       .replace(/^Запуск\s+(.+)\.\.\.$/i, 'Starting $1...')
       .replace(/^Очередь AMR\s*·\s*(\d+)\s*трек(?:ов|а)?$/i, 'AMR Queue · $1 tracks')
       .replace(/^(\d+)\s*трек(?:ов|а)?\s+в очереди$/i, '$1 tracks in queue')
+      .replace(/^Установлена актуальная версия\s+v?([\d.\-a-z]+)$/i, 'AMR v$1 is up to date')
+      .replace(/^Установленная версия:\s*AMR\s+v?([\d.\-a-z]+)$/i, 'Installed version: AMR v$1')
+      .replace(/^Доступна новая версия:\s*AMR\s+v?([\d.\-a-z]+)(.*)$/i, 'New version available: AMR v$1$2')
+      .replace(/^Загрузка AMR\s+v?([\d.\-a-z]+)\s*\((\d+)%\)…$/i, 'Downloading AMR v$1 ($2%)…')
+      .replace(/^Установка AMR\s+v?([\d.\-a-z]+)\s+и перезапуск сервера…$/i, 'Installing AMR v$1 and restarting server…')
+      .replace(/^Обновить до\s+v?([\d.\-a-z]+)$/i, 'Update to v$1')
       .replace(/Последний коммит:\s*([^\s(]+)\s*\(([^)]+)\)\s*•\s*(.+)/i, 'Latest commit: $1 ($2) • $3')
       .replace(/UID:\s*([^\s•]+)\s*•\s*Авторизовано на Mac/i, 'UID: $1 • Authorized on Mac')
       .replace(/Попытка переподключения через (\d+)с\.\.\. \(попытка (\d+)\)/i, 'Reconnecting in $1s... (attempt $2)')
@@ -824,6 +1089,11 @@
       .replace(/Сетевой (Hi-Res|Lossless|PCM) стриминг \(([^)]+)\)\s*•\s*(.+)/i, 'Network $1 Streaming ($2) • $3')
       .replace(/Сетевой стример\s*•\s*До 192 кГц Hi-Res\s*•\s*(.+)/i, 'Network Streamer • Up to 192 kHz Hi-Res • $1')
       .replace(/\((\d+)\s*частот\)/i, '($1 rates)')
+      .replace(/(\d+)\s*из\s*(\d+)\s*ветв(?:ей|и|ь)\s*\(Авто\)/gi, '$1 of $2 branches (Auto)')
+      .replace(/(\d+)\s*из\s*(\d+)\s*ветв(?:ей|и|ь)/gi, '$1 of $2 branches')
+      .replace(/(\d+)\/(\d+)\s*ветв(?:ей|и|ь)\s*\(Авто\)/gi, '$1/$2 branches (Auto)')
+      .replace(/(\d+)\/(\d+)\s*ветв(?:ей|и|ь)/gi, '$1/$2 branches')
+      .replace(/(\d+)\s*ветв(?:ей|и|ь)/gi, '$1 branches')
       .replace(/Буфер\s*(\d+(?:\.\d+)?)%/gi, 'Buffer $1%')
       .replace(/Ширина M\/S:/g, 'M/S Width:')
       .replace(/Баланс L\/R:/g, 'L/R Balance:')
@@ -860,6 +1130,9 @@
       .replace(/(\d+)\s*из\s*(\d+)\s*(?:трек(?:ов|а)?|tracks)\s*в медиатеке/gi, '$1 of $2 tracks in Library')
       .replace(/(\d+)\s*из\s*(\d+)\s*в медиатеке/gi, '$1 of $2 in Library')
       .replace(/^Удалено из медиатеки:\s*(.+)$/i, 'Removed from Library: $1')
+      .replace(/^🌙\s*Таймер сна:\s*(\d+)\s*мин$/i, '🌙 Sleep Timer: $1 min')
+      .replace(/^Альбом:\s*(.+)$/i, 'Album: $1')
+      .replace(/^Артист:\s*(.+)$/i, 'Artist: $1')
       .replace(/(\d+)\s*стр\./gi, '$1 pp.')
       .replace(/Страница\s*(\d+)/gi, 'Page $1');
     return out;
@@ -1236,6 +1509,31 @@
     inviteToken: initialDeviceProfile.inviteToken || '',
     shareAccessUrl: '',
     lockScreenControls: initialDeviceProfile.lockScreenControls,
+    showVolumeStepButtons: (() => {
+      try {
+        return localStorage.getItem('amr_show_vol_step_buttons') === 'true';
+      } catch (_) {
+        return false;
+      }
+    })(),
+    stereoMasterEnforced: true,
+    isDucked: false,
+    signalActiveTab: 'path',
+    standbyVisualMode: (() => {
+      try {
+        const saved = localStorage.getItem('amr_standby_visual_mode');
+        if (saved === 'minimal') return 'minimal';
+      } catch (_) {}
+      return 'rta';
+    })(),
+    standbyOledProtection: (() => {
+      try {
+        return localStorage.getItem('amr_standby_oled_protection') !== 'false';
+      } catch (_) {
+        return true;
+      }
+    })(),
+    wledEnabled: false,
     allowDacSelection: true,
     allowDspPresetSelection: true,
     allowRoomMeasurement: true,
@@ -1284,6 +1582,9 @@
     searchReqSeq: 0,
     lastAiCurateSentAt: 0,
     lastLibraryAddTarget: '',
+    lastLibraryAddTrack: null,
+    optimisticAddedTracks: [],
+    searchReturnToBooklet: false,
     isAddingDetailToLibrary: false,
     lastDetailLibraryAddKey: '',
     lastDetailLibraryAddId: '',
@@ -1303,14 +1604,21 @@
     duration: 0,
     volume: (() => {
       try {
+        const isAmp = localStorage.getItem('amr_amp_volume_control') === 'true' && localStorage.getItem('amr_lock_volume_100') !== 'false';
+        const ampCap = Number(localStorage.getItem('amr_amp_max_volume')) || 80;
         const raw = localStorage.getItem('amr_last_volume');
         if (raw !== null && !isNaN(Number(raw))) {
-          return Math.max(0, Math.min(100, Number(raw)));
+          const parsed = Math.max(0, Math.min(100, Number(raw)));
+          if (isAmp) {
+            return Math.min(ampCap, parsed >= 95 ? 20 : parsed);
+          }
+          return parsed;
         }
+        if (isAmp) return 20;
       } catch (_) {}
-      return 100;
+      return 25;
     })(),
-    previousVolume: 100,
+    previousVolume: 25,
     lockVolume100: (() => {
       try {
         const raw = localStorage.getItem('amr_lock_volume_100');
@@ -1352,6 +1660,20 @@
       }
     })(),
     ampConnected: false,
+    hasReceivedAmpStatusFromServer: false,
+    ampFirstDisconnectedSeenAt: 0,
+    ampEndpoint: '',
+    ampReconnecting: false,
+    ampReconnectAttempt: 0,
+    ampNextRetrySec: null,
+    ampLastError: '',
+    ampManualReconnectPendingUntil: 0,
+    ampPoweredOn: null,
+    ampWarmingUp: false,
+    ampWarmupRemainingSec: 0,
+    ampPowerOnDelaySec: 5,
+    ampIdleStandbySec: 900,
+    pendingAmpPowerUntil: 0,
     isDlnaActive: (() => {
       try {
         return localStorage.getItem('amr_is_dlna_active') === 'true';
@@ -1362,6 +1684,8 @@
     isDraggingVolume: false,
     shuffle: false,
     repeatMode: 'off', // 'off', 'one', 'all'
+    stopAfterCurrent: false,
+    pendingStopAfterUntil: 0,
     audioQuality: 'Lossless (ALAC 24-bit/48kHz)',
     track: null,
     queue: {
@@ -1369,8 +1693,13 @@
       history: [],
       currentIndex: 0,
       totalTracks: 0,
-      playlist: ''
+      playlist: '',
+      revision: 0
     },
+    pendingQueueMutations: 0,
+    queueMutationSeq: 0,
+    lastSentQueueMutationId: 0,
+    lastQueueMutationSentAt: 0,
     playlists: [],
     libraryAlbums: [],
     libraryRecent: {
@@ -1382,6 +1711,9 @@
     libraryArtistsLoaded: false,
     libraryArtistFilter: '',
     currentLibraryArtistDetail: null,
+    currentArtistSource: 'catalog',
+    artistDetailReturnOrigin: null,
+    artistFallbackToSearchOnEmpty: false,
     librarySongs: [],
     librarySongsLoaded: false,
     librarySongsFilter: '',
@@ -1424,6 +1756,37 @@
     dacMutingGuardEnabled: false,
     dacMutingGuardMs: 100,
     audioDevices: [],
+    dspSelectedMode: 'passthrough',
+    hiresBridgeInstalled: true,
+    dspTrellisOrder: 8,
+    dspConfiguredTrellisOrder: 8,
+    dspTrellisBranches: 16,
+    dspConfiguredTrellisBranches: 16,
+    dspTrellisGovernorActive: false,
+    signalPathTopologyLoaded: false,
+    signalPathTopology: {
+      device_uid: '',
+      device_name: '',
+      nodes: [],
+      dac_name_override: '',
+      dac_connection_label: '',
+      amp_role: 'integrated_amp',
+      amp_name_override: '',
+      amp_connection_label: ''
+    },
+    softwareUpdateLoaded: false,
+    softwareUpdate: {
+      current_version: '3.1.0',
+      latest_version: '3.1.0',
+      phase: 'idle',
+      update_available: false,
+      is_busy: false,
+      progress: 0,
+      can_install_remotely: true,
+      cannot_install_reason: '',
+      error: '',
+      release: null
+    },
 
     // Apple MusicKit & User Token (region & locale resolved dynamically from account)
     hasUserToken: false,
@@ -1577,7 +1940,16 @@
     headerAccountText: document.getElementById('header-account-text'),
     btnHeaderLogout: document.getElementById('btn-header-logout'),
 
-    // Home Account Card & Diagnostic Modal
+    // Home Account Card, Amplifier Offline Plaque & Diagnostic Modal
+    homeAmpOfflineBanner: document.getElementById('home-amp-offline-banner'),
+    homeAmpOfflineTitle: document.getElementById('home-amp-offline-title'),
+    homeAmpOfflineBadge: document.getElementById('home-amp-offline-badge'),
+    homeAmpOfflineSubtext: document.getElementById('home-amp-offline-subtext'),
+    btnHomeAmpReconnect: document.getElementById('btn-home-amp-reconnect'),
+    btnHomeAmpReconnectLabel: document.getElementById('btn-home-amp-reconnect-label'),
+    playerAmpOfflineBanner: document.getElementById('player-amp-offline-banner'),
+    playerAmpOfflineText: document.getElementById('player-amp-offline-text'),
+    btnPlayerAmpReconnect: document.getElementById('btn-player-amp-reconnect'),
     homeAccountCard: document.getElementById('home-account-card'),
     accountCardEmail: document.getElementById('account-card-email'),
     accountCardBadge: document.getElementById('account-card-badge'),
@@ -1629,6 +2001,13 @@
     playerTitle: document.getElementById('player-title'),
     playerArtist: document.getElementById('player-artist'),
     playerAlbum: document.getElementById('player-album'),
+    playerStopAfterPill: document.getElementById('player-stop-after-pill'),
+    playerStopAfterText: document.getElementById('player-stop-after-text'),
+    playerHiResBridgePill: document.getElementById('player-hires-bridge-pill'),
+    playerHiResBridgePillText: document.getElementById('player-hires-bridge-pill-text'),
+    dspHiResBridgeBanner: document.getElementById('dsp-hires-bridge-banner'),
+    dspHiResBridgeTitle: document.getElementById('dsp-hires-bridge-title'),
+    dspHiResBridgeDesc: document.getElementById('dsp-hires-bridge-desc'),
     btnGoToAlbum: document.getElementById('btn-go-to-album'),
     btnAiTrackVibe: document.getElementById('btn-ai-track-vibe'),
     btnCreateStation: document.getElementById('btn-create-station'),
@@ -1647,8 +2026,19 @@
     stationModalTrackArt: document.getElementById('station-modal-track-art'),
     stationModalTrackTitle: document.getElementById('station-modal-track-title'),
     stationModalTrackSub: document.getElementById('station-modal-track-sub'),
+    btnTrackPlayNext: document.getElementById('btn-track-play-next'),
+    stationOptPlayNextSub: document.getElementById('station-opt-play-next-sub'),
+    btnTrackAddQueue: document.getElementById('btn-track-add-queue'),
+    stationOptAddQueueSub: document.getElementById('station-opt-add-queue-sub'),
+    btnTrackRemoveFromQueue: document.getElementById('btn-track-remove-from-queue'),
+    stationOptRemoveQueueSub: document.getElementById('station-opt-remove-queue-sub'),
+    btnModalStopAfterCurrent: document.getElementById('btn-modal-stop-after-current'),
+    stationOptStopAfterTitle: document.getElementById('station-opt-stop-after-title'),
+    stationOptStopAfterSub: document.getElementById('station-opt-stop-after-sub'),
     btnAddTrackLibrary: document.getElementById('btn-add-track-library'),
     btnRemoveTrackLibrary: document.getElementById('btn-remove-track-library'),
+    btnGoToArtist: document.getElementById('btn-go-to-artist'),
+    stationOptCatalogArtistName: document.getElementById('station-opt-catalog-artist-name'),
     btnGoToLibraryArtist: document.getElementById('btn-go-to-library-artist'),
     stationOptLibArtistName: document.getElementById('station-opt-lib-artist-name'),
     btnRemoveArtistLibrary: document.getElementById('btn-remove-artist-library'),
@@ -1696,6 +2086,8 @@
     queueCurrentGroup: document.getElementById('queue-current-group'),
     queueCurrentTrack: document.getElementById('queue-current-track'),
     queueUpcomingList: document.getElementById('queue-upcoming-list'),
+    btnStopAfterCurrent: document.getElementById('btn-stop-after-current'),
+    btnStopAfterText: document.getElementById('btn-stop-after-text'),
     btnSaveQueuePlaylist: document.getElementById('btn-save-queue-playlist'),
     btnSaveQueueText: document.getElementById('btn-save-queue-text'),
     btnClearQueue: document.getElementById('btn-clear-queue'),
@@ -1728,12 +2120,15 @@
     btnRefreshLibraryDesktop: document.getElementById('btn-refresh-library-desktop'),
     libraryArtistDetailPane: document.getElementById('library-artist-detail-pane'),
     btnBackToArtists: document.getElementById('btn-back-to-artists'),
+    artistDetailBackLabel: document.getElementById('artist-detail-back-label'),
+    artistDetailBadge: document.getElementById('artist-detail-badge'),
     artistDetailArtwork: document.getElementById('artist-detail-artwork'),
     artistDetailInitials: document.getElementById('artist-detail-initials'),
     artistDetailTitle: document.getElementById('artist-detail-title'),
     artistDetailMeta: document.getElementById('artist-detail-meta'),
     btnPlayArtistLibrary: document.getElementById('btn-play-artist-library'),
     btnShuffleArtistLibrary: document.getElementById('btn-shuffle-artist-library'),
+    btnRadioArtistDetail: document.getElementById('btn-radio-artist-detail'),
     btnRemoveArtistDetailLibrary: document.getElementById('btn-remove-artist-detail-library'),
     artistDetailContent: document.getElementById('artist-detail-content'),
     playlistDetailPane: document.getElementById('playlist-detail-pane'),
@@ -1745,6 +2140,8 @@
     detailMeta: document.getElementById('detail-meta'),
     btnPlayPlaylist: document.getElementById('btn-play-playlist'),
     btnShufflePlaylist: document.getElementById('btn-shuffle-playlist'),
+    btnDetailPlayNext: document.getElementById('btn-detail-play-next'),
+    btnDetailAddQueue: document.getElementById('btn-detail-add-queue'),
     btnAddPlaylistLibrary: document.getElementById('btn-add-playlist-library'),
     btnAddPlaylistLibraryText: document.getElementById('btn-add-playlist-library-text'),
     btnRemoveDetailLibrary: document.getElementById('btn-remove-detail-library'),
@@ -1758,6 +2155,7 @@
     btnConfirmDeleteOk: document.getElementById('btn-confirm-delete-ok'),
 
     // Search Elements
+    btnBackSearchBooklet: document.getElementById('btn-back-search-booklet'),
     searchInput: document.getElementById('search-input'),
     btnClearSearch: document.getElementById('btn-clear-search'),
     filterChips: document.querySelectorAll('.filter-chip'),
@@ -1769,7 +2167,10 @@
 
     // Volume Section
     volumeSection: document.getElementById('volume-section'),
+    btnAmpPower: document.getElementById('btn-amp-power'),
     btnVolumeMute: document.getElementById('btn-volume-mute'),
+    btnVolStepDown: document.getElementById('btn-vol-step-down'),
+    btnVolStepUp: document.getElementById('btn-vol-step-up'),
     volumeIcon: document.getElementById('volume-icon'),
     volumeInput: document.getElementById('volume-input'),
     volumeTrackFill: document.getElementById('volume-track-fill'),
@@ -1778,7 +2179,10 @@
     playerBottomNotice: document.querySelector('.player-bottom-notice .dac-notice-text'),
     // StandBy / TV Mode Inline Volume Bar
     standbyVolumeSection: document.getElementById('standby-volume-section'),
+    standbyBtnAmpPower: document.getElementById('standby-btn-amp-power'),
     standbyBtnVolumeMute: document.getElementById('standby-btn-volume-mute'),
+    standbyBtnVolDown: document.getElementById('standby-btn-vol-down'),
+    standbyBtnVolUp: document.getElementById('standby-btn-vol-up'),
     standbyVolFill: document.getElementById('standby-vol-fill'),
     standbyVolThumb: document.getElementById('standby-vol-thumb'),
     standbyVolLoupe: document.getElementById('standby-vol-loupe'),
@@ -1788,6 +2192,9 @@
     // Signal Path Modal
     qualityModal: document.getElementById('quality-modal'),
     btnCloseModal: document.getElementById('btn-close-modal'),
+    signalCustomBeforeDac: document.getElementById('signal-custom-before-dac'),
+    signalCustomAfterDac: document.getElementById('signal-custom-after-dac'),
+    signalCustomAfterAmp: document.getElementById('signal-custom-after-amp'),
     signalSourceBadge: document.getElementById('signal-source-badge'),
     signalSourceTitle: document.getElementById('signal-source-title'),
     signalSourceDetails: document.getElementById('signal-source-details'),
@@ -1797,6 +2204,11 @@
     signalConnectorAmp: document.getElementById('signal-connector-amp'),
     signalNodeAmp: document.getElementById('signal-node-amp'),
     signalAmpDot: document.getElementById('signal-amp-dot'),
+    signalAmpStatusPill: document.getElementById('signal-amp-status-pill'),
+    btnSignalAmpReconnect: document.getElementById('btn-signal-amp-reconnect'),
+    signalAmpReconnectLabel: document.getElementById('signal-amp-reconnect-label'),
+    btnSignalAmpPower: document.getElementById('btn-signal-amp-power'),
+    signalAmpPowerLabel: document.getElementById('signal-amp-power-label'),
     signalAmpVolumeBadge: document.getElementById('signal-amp-volume-badge'),
     signalAmpName: document.getElementById('signal-amp-name'),
     signalAmpDetails: document.getElementById('signal-amp-details'),
@@ -1867,7 +2279,10 @@
         message.includes('очереди') ||
         message.includes('Apple Music')
       );
-      const safetyMs = isLongOp ? 25000 : 10000;
+      const ampWarmupPadMs = (state.lockVolume100 && state.ampVolumeControlEnabled && state.ampPoweredOn === false)
+        ? ((Math.max(0, Number(state.ampPowerOnDelaySec) || 5) + 8) * 1000)
+        : 0;
+      const safetyMs = Math.max(isLongOp ? 25000 : 10000, ampWarmupPadMs);
       busyTimeout = setTimeout(() => {
         if (!state.aiCurateTimeoutId) {
           state.isAiCurating = false;
@@ -1996,6 +2411,7 @@
       state.lastQueueReceivedAt = 0;
       state.lastAiSettingsReceivedAt = 0;
       state.initialAuthFetched = false;
+      spectralRpcInFlightAt = 0;
       recentGetRpcSentAt.clear();
       trendsInFlightCountry = '';
       trendsInFlightSince = 0;
@@ -2035,8 +2451,25 @@
       state.connected = false;
       state.pendingPingSentAt = 0;
       recentGetRpcSentAt.clear();
-      if (state.isMeasuringRoom) {
+      const serverMicInFlight = Boolean(
+        state.isServerMicMeasuring &&
+        state.serverMicMeasureStartedAt &&
+        (Date.now() - state.serverMicMeasureStartedAt < 40000)
+      );
+      if (state.isMeasuringRoom && !activeRoomMeasureCtx && !serverMicInFlight) {
         stopRoomMeasurementSession(false);
+      }
+      if (serverMicInFlight) {
+        const statusTxt = document.getElementById('room-measure-status-text');
+        if (statusTxt) {
+          statusTxt.textContent = IS_EN
+            ? 'Recording via Continuity Microphone on Mac...'
+            : 'Идёт запись через микрофон Continuity на Mac...';
+        }
+        reconnectAttempt = 0;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectWebSocket, 600);
+        return;
       }
       dom.overlay.classList.remove('hidden');
       pauseSilentAudioAfterDisconnectGrace();
@@ -2048,6 +2481,14 @@
     socket.onerror = function () {
       state.connected = false;
       state.pendingPingSentAt = 0;
+      const serverMicInFlight = Boolean(
+        state.isServerMicMeasuring &&
+        state.serverMicMeasureStartedAt &&
+        (Date.now() - state.serverMicMeasureStartedAt < 40000)
+      );
+      if (serverMicInFlight) {
+        return;
+      }
       dom.overlay.classList.remove('hidden');
       pauseSilentAudioAfterDisconnectGrace();
       syncMotionVideoPlaybackState();
@@ -2061,6 +2502,28 @@
     dom.connectionStatusText.textContent = `Попытка переподключения через ${Math.round(delay / 1000)}с... (попытка ${reconnectAttempt})`;
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(connectWebSocket, delay);
+  }
+
+  function reconnectImmediatelyOnForeground() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+      reconnectAttempt = 0;
+      connectWebSocket();
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        reconnectImmediatelyOnForeground();
+      }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', reconnectImmediatelyOnForeground);
+    window.addEventListener('online', reconnectImmediatelyOnForeground);
   }
 
   function send(msgObj) {
@@ -2184,6 +2647,21 @@
     return true;
   }
 
+  function sendBinary(binaryPayload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    if (typeof socket.bufferedAmount === 'number' && socket.bufferedAmount > 4 * 1024 * 1024) {
+      return false;
+    }
+    try {
+      socket.send(binaryPayload);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
 // === MODULE: 04-server-message-dispatcher.js ===
   // --- Server Message Dispatcher ---
   function handleServerMessage(msg) {
@@ -2192,6 +2670,12 @@
     state.pendingPingSentAt = 0;
     const type = (msg.event || msg.action || msg.type || '').toLowerCase();
     if (type === 'ping' || type === 'pong') return;
+    if (typeof interceptContextCollectionRpc === 'function' && interceptContextCollectionRpc(msg)) {
+      return;
+    }
+    if (typeof interceptRoomAcousticWSRpc === 'function' && interceptRoomAcousticWSRpc(msg)) {
+      return;
+    }
     const data = msg.data !== undefined ? msg.data : msg;
 
     if (msg.status === 'cancelled' || (data && typeof data === 'object' && data.status === 'cancelled')) {
@@ -2209,7 +2693,20 @@
       state.isAiCurating = false;
       state.pendingStandbyAiAutoPlay = false;
       state.sonicBridgeAutoPlay = false;
+      state.waitingForPlayback = false;
+      state.activeLoadingStationId = null;
+      state.ampWarmingUp = false;
+      state.ampWarmupRemainingSec = 0;
+      if (state.isLaunchingStation) {
+        state.isLaunchingStation = false;
+        if (state.stationLaunchTimeout) {
+          clearTimeout(state.stationLaunchTimeout);
+          state.stationLaunchTimeout = null;
+        }
+      }
+      clearTransportLoading();
       setUIBusy(false);
+      renderNowPlaying();
       return;
     }
 
@@ -2223,10 +2720,21 @@
       type === 'get_booklet_info' ||
       type === 'get_tv_library_config' ||
       type === 'tv_library_config' ||
+      type === 'get_signal_path_topology' ||
+      type === 'signal_path_topology' ||
+      type === 'get_spectral_rta' ||
+      type === 'spectral_rta' ||
+      type === 'get_spectral_analysis' ||
+      type === 'spectral_analysis' ||
+      type === 'get_software_update_status' ||
+      type === 'software_update_status' ||
       type === 'client_log'
     );
 
     if (msg.status === 'error') {
+      if (type === 'get_spectral_rta' || type === 'spectral_rta' || type === 'get_spectral_analysis' || type === 'spectral_analysis') {
+        spectralRpcInFlightAt = 0;
+      }
       const isAiErrorType = (
         type === 'ai_curate' ||
         type === 'ai_curate_from_track' ||
@@ -2279,10 +2787,33 @@
           if (dom.libraryArtistsList && dom.libraryArtistsList.querySelector('.loading-state')) {
             dom.libraryArtistsList.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
           }
-        } else if (type === 'get_library_artist_detail' || type === 'library_artist_detail') {
+        } else if (type === 'get_library_artist_detail' || type === 'library_artist_detail' || type === 'get_artist_detail' || type === 'artist_detail') {
+          if (state.artistFallbackToSearchOnEmpty && (type === 'get_artist_detail' || type === 'artist_detail')) {
+            const fallbackName = (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.artist) || '';
+            state.artistFallbackToSearchOnEmpty = false;
+            if (fallbackName && typeof navigateToCatalogSearchQuery === 'function') {
+              const fromBooklet = state.artistDetailReturnOrigin === 'booklet';
+              if (fromBooklet) {
+                state.artistDetailReturnOrigin = null;
+              }
+              navigateToCatalogSearchQuery(fallbackName, { fromBooklet });
+              return;
+            }
+          }
           if (dom.artistDetailContent && dom.artistDetailContent.querySelector('.loading-state')) {
             dom.artistDetailContent.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
           }
+        } else if (
+          type === 'queue_add' ||
+          type === 'add_to_queue' ||
+          type === 'queue_play_next' ||
+          type === 'queue_move' ||
+          type === 'move_queue_track' ||
+          type === 'queue_remove' ||
+          type === 'queue_clear'
+        ) {
+          state.pendingQueueMutations = 0;
+          send({ action: 'get_queue' });
         } else if (type === 'get_library_songs' || type === 'library_songs') {
           if (dom.librarySongsList && dom.librarySongsList.querySelector('.loading-state')) {
             dom.librarySongsList.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
@@ -2416,6 +2947,71 @@
         updateQueue(data);
         break;
 
+      case 'queue_add':
+      case 'add_to_queue':
+      case 'queue_play_next':
+      case 'queue_move':
+      case 'move_queue_track':
+      case 'queue_remove':
+      case 'queue_clear':
+        if (typeof handleQueueMutationAck === 'function') {
+          handleQueueMutationAck(data, msg);
+        }
+        break;
+
+      case 'set_stop_after_current':
+      case 'toggle_stop_after_current':
+      case 'stop_after_current':
+        if (data && data.stop_after_current !== undefined) {
+          state.pendingStopAfterUntil = 0;
+          state.stopAfterCurrent = Boolean(data.stop_after_current);
+          if (data.queue_revision !== undefined && Number(data.queue_revision) > 0) {
+            state.queue.revision = Math.max(state.queue.revision || 0, Number(data.queue_revision));
+          }
+          if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+          if (typeof syncSleepTimerUI === 'function') syncSleepTimerUI();
+        }
+        break;
+
+      case 'set_stereo_master_enforcement':
+        if (data && data.stereo_master_enforced !== undefined) {
+          state.stereoMasterEnforced = Boolean(data.stereo_master_enforced);
+          updateSignalPathDetails();
+        }
+        break;
+
+      case 'set_ducking':
+        if (data && data.is_ducked !== undefined) {
+          state.isDucked = Boolean(data.is_ducked);
+        }
+        break;
+
+      case 'step_volume':
+      case 'amp_step_volume':
+        if (data && data.volume !== undefined && !state.isDraggingVolume) {
+          const maxVol = (state.lockVolume100 && state.ampVolumeControlEnabled) ? (state.ampMaxVolume || 80) : 100;
+          state.volume = Math.max(0, Math.min(maxVol, Number(data.volume)));
+          if (data.amp_muted !== undefined) {
+            state.ampMuted = Boolean(data.amp_muted);
+          }
+          renderVolumeUI();
+        }
+        break;
+
+      case 'set_amp_power':
+      case 'toggle_amp_power':
+        if (data && data.powered_on !== undefined) {
+          state.pendingAmpPowerUntil = 0;
+          state.ampPoweredOn = Boolean(data.powered_on);
+          if (!state.ampPoweredOn) {
+            state.ampWarmingUp = false;
+            state.ampWarmupRemainingSec = 0;
+          }
+          renderVolumeUI();
+          syncTrackLoadingIndicatorUI();
+        }
+        break;
+
       case 'playlists':
       case 'get_playlists':
       case 'playlists_result':
@@ -2441,6 +3037,8 @@
 
       case 'library_artist_detail':
       case 'get_library_artist_detail':
+      case 'artist_detail':
+      case 'get_artist_detail':
         updateLibraryArtistDetail(data);
         break;
 
@@ -2462,6 +3060,13 @@
       case 'set_tv_library_config':
       case 'tv_library_config_changed':
         handleTvLibraryConfig(data);
+        break;
+
+      case 'signal_path_topology':
+      case 'get_signal_path_topology':
+        if (typeof handleSignalPathTopologyMessage === 'function') {
+          handleSignalPathTopologyMessage(data);
+        }
         break;
 
       case 'playlist_tracks':
@@ -2542,12 +3147,26 @@
       case 'get_room_acoustic_settings':
       case 'start_room_test_signal':
       case 'stop_room_test_signal':
+      case 'start_mac_room_measurement':
+      case 'cancel_mac_room_measurement':
+      case 'begin_pwa_room_pcm_stream':
+      case 'finalize_pwa_room_pcm_stream':
+      case 'abort_pwa_room_pcm_stream':
       case 'submit_room_measurement':
       case 'set_room_correction_enabled':
       case 'select_room_profile':
       case 'rename_room_profile':
       case 'delete_room_profile':
         updateRoomAcousticUI(data);
+        break;
+
+      case 'room_pcm_chunk':
+        break;
+
+      case 'room_measurement_progress':
+        if (typeof handleServerRoomMeasurementProgress === 'function') {
+          handleServerRoomMeasurementProgress(data);
+        }
         break;
 
       case 'late_night_drc_settings':
@@ -2614,11 +3233,29 @@
         handleSpectralAnalysisMessage(data);
         break;
 
+      case 'get_software_update_status':
+      case 'software_update_status':
+      case 'check_for_updates':
+      case 'check_software_update':
+      case 'install_software_update':
+      case 'start_software_update':
+        if (typeof handleSoftwareUpdateStatus === 'function') {
+          handleSoftwareUpdateStatus(data, type);
+        }
+        break;
+
       case 'get_info':
       case 'info':
         if (data && data.version) {
+          state.softwareUpdate.current_version = String(data.version);
           const vEls = document.querySelectorAll('.brand-ver');
           vEls.forEach(el => { el.textContent = `v${data.version}`; });
+        }
+        if (data && typeof data.update_available === 'boolean') {
+          state.softwareUpdate.update_available = data.update_available;
+        }
+        if (data && data.latest_version) {
+          state.softwareUpdate.latest_version = String(data.latest_version);
         }
         if (data && data.git_commit) {
           state.gitCommit = String(data.git_commit);
@@ -2631,7 +3268,17 @@
           syncAiCuratorEnabledUI();
         }
         syncDeviceInfoUI();
+        if (typeof syncSoftwareUpdateUI === 'function') {
+          syncSoftwareUpdateUI();
+        }
         break;
+
+      case 'track_added_to_library': {
+        if (data && data.status !== 'error' && data.name) {
+          recordOptimisticAddedTrackClient(data);
+        }
+        break;
+      }
 
       case 'add_playlist_to_library':
       case 'add_album_to_library':
@@ -2681,17 +3328,18 @@
         }
         if (ok) {
           if (isTrackTarget) {
+            const addedTrack = state.lastLibraryAddTrack || ((data && data.name) ? data : null);
             state.lastLibraryAddTarget = '';
-            if (state.actionTargetTrack) state.actionTargetTrack.is_local = true;
-            if (state.track && state.actionTargetTrack && state.track.name === state.actionTargetTrack.name) {
-              state.track.is_local = true;
+            state.lastLibraryAddTrack = null;
+            if (addedTrack) {
+              recordOptimisticAddedTrackClient(addedTrack);
             }
             state.libraryRecent.loaded = false;
             state.libraryArtistsLoaded = false;
             state.librarySongsLoaded = false;
-            send({ action: 'get_library_songs' });
-            send({ action: 'get_library_recent' });
-            send({ action: 'get_library_albums' });
+            send({ action: 'get_library_songs', params: { refresh: true } });
+            send({ action: 'get_library_recent', params: { refresh: true } });
+            send({ action: 'get_library_albums', params: { refresh: true } });
             showToast(translateTextToEn('★ Трек добавлен в медиатеку Apple Music'));
             break;
           }
@@ -2769,7 +3417,11 @@
           showToast(translateTextToEn(isAlb ? '★ Альбом добавлен в медиатеку Apple Music' : '★ Плейлист добавлен в плейлисты Apple Music'));
         } else {
           if (isTrackTarget) {
+            if (state.lastLibraryAddTrack) {
+              removeOptimisticAddedTrackClient(state.lastLibraryAddTrack);
+            }
             state.lastLibraryAddTarget = '';
+            state.lastLibraryAddTrack = null;
           }
           if ((!targetSource || targetSource === 'detail') && matchesDetailTarget && dom.btnAddPlaylistLibrary && !dom.btnAddPlaylistLibrary.classList.contains('added')) {
             dom.btnAddPlaylistLibrary.disabled = false;
@@ -2781,7 +3433,7 @@
             aiSaveBtn.disabled = false;
             if (aiSaveText) aiSaveText.textContent = translateTextToEn('В плейлисты');
           }
-          showToast(translateTextToEn((data && data.message) || msg.error || (isAlb ? 'Не удалось добавить в медиатеку' : 'Не удалось добавить в плейлисты')));
+          showToast(translateTextToEn((data && data.message) || msg.error || ((isAlb || isTrackTarget) ? 'Не удалось добавить в медиатеку' : 'Не удалось добавить в плейлисты')));
         }
         break;
       }
@@ -2888,20 +3540,74 @@
   }
 
 // === MODULE: 05-player-state-sync.js ===
+  function getCanonicalTrackSignature(t) {
+    if (!t) return '';
+    const name = String(t.name || '').trim().toLowerCase();
+    const artist = String(t.artist || '').trim().toLowerCase();
+    if (name) return `${artist}|${name}`;
+    const cid = String(t.catalog_id || t.catalogId || '').trim();
+    if (cid && cid !== '0') return `cid:${cid}`;
+    const id = String(t.id || '').trim();
+    if (id && id !== '0') return `id:${id}`;
+    return '';
+  }
+
+  function areTracksSameIdentity(a, b) {
+    if (!a || !b) return false;
+    const aCid = String(a.catalog_id || a.catalogId || '').trim();
+    const bCid = String(b.catalog_id || b.catalogId || '').trim();
+    if (aCid && bCid && aCid !== '0' && bCid !== '0' && aCid === bCid) {
+      return true;
+    }
+    const aName = String(a.name || '').trim().toLowerCase();
+    const bName = String(b.name || '').trim().toLowerCase();
+    const aArtist = String(a.artist || '').trim().toLowerCase();
+    const bArtist = String(b.artist || '').trim().toLowerCase();
+    if (aName && bName && aName === bName && aArtist === bArtist) {
+      return true;
+    }
+    const aId = String(a.id || '').trim();
+    const bId = String(b.id || '').trim();
+    if (aId && bId && aId !== '0' && bId !== '0' && aId === bId && (!aName || !bName || aName === bName)) {
+      return true;
+    }
+    return false;
+  }
+
   function updatePlayerState(data) {
     if (!data) return;
 
     clearTransportLoading();
 
     const oldTrack = state.track;
-    const newTrack = data.track || null;
+    let incomingState = data.player_state || data.playerState || 'stopped';
+    let newTrack = data.track || null;
+
+    // Guard against transient mid-switch `stopped + track:null` pulses right after starting a new track
+    // (e.g. while CoreAudio switches USB DAC clock grids 44.1 <-> 96 kHz at 0:00) when the user did not stop/pause.
+    if (
+      !newTrack &&
+      oldTrack &&
+      incomingState === 'stopped' &&
+      state.playerState === 'playing' &&
+      !state.pendingPauseUntil &&
+      state.lastTrackChangeAtMs &&
+      (Date.now() - state.lastTrackChangeAtMs) < 2500 &&
+      (Number(state.position) || 0) < 2.5
+    ) {
+      newTrack = oldTrack;
+      incomingState = 'playing';
+    }
+
     const isNewTrack = Boolean(
-      (newTrack && (!oldTrack || newTrack.id !== oldTrack.id || newTrack.name !== oldTrack.name || newTrack.artist !== oldTrack.artist)) ||
+      (newTrack && (!oldTrack || !areTracksSameIdentity(oldTrack, newTrack))) ||
       (!newTrack && oldTrack)
     );
+    if (newTrack && (!oldTrack || !areTracksSameIdentity(oldTrack, newTrack))) {
+      state.lastTrackChangeAtMs = Date.now();
+    }
 
-    const incomingState = data.player_state || data.playerState || 'stopped';
-    const incomingTrack = data.track || null;
+    const incomingTrack = newTrack;
     const incomingSig = (incomingTrack && incomingTrack.name) ? `${incomingTrack.name}:${incomingTrack.artist || ''}` : '';
     const isRadioNow = Boolean(data.is_radio || data.isRadio || (data.playlist && data.playlist.includes('Станция')));
     state.isRadio = isRadioNow;
@@ -2912,6 +3618,17 @@
 
     if (state.isAiCurating) {
       // Do not dismiss the busy spinner while the Mac is still generating the AI selection
+    } else if (state.waitingForPlayback && Boolean(data.amp_warming_up !== undefined ? data.amp_warming_up : state.ampWarmingUp)) {
+      state.playerState = 'playing';
+      const remSec = Math.max(0, Number(data.amp_warmup_remaining_sec !== undefined ? data.amp_warmup_remaining_sec : state.ampWarmupRemainingSec) || 0);
+      const brand = String(data.amp_brand_name || state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель'));
+      if (dom.busyOverlay && !dom.busyOverlay.classList.contains('hidden') && dom.busyMessage) {
+        dom.busyMessage.textContent = translateTextToEn(
+          remSec > 0
+            ? `Включение усилителя ${brand} (${remSec} с)…`
+            : `Включение усилителя ${brand}…`
+        );
+      }
     } else if (state.waitingForPlayback) {
       // We are waiting for a newly launched track/queue to start.
       // Do NOT dismiss spinner if player is still reporting the OLD track!
@@ -3018,6 +3735,7 @@
     }
 
     if (isNewTrack) {
+      spectralPollTickCount = 0;
       state.hasStartedAdvancingForTrack = reportedPos > 0.08;
       state.lastSyncPos = reportedPos;
       state.position = reportedPos;
@@ -3031,7 +3749,8 @@
         state.hasStartedAdvancingForTrack = true;
       }
       const now = performance.now();
-      const waitingForFirstAudioFrame = state.isBuffering || (!state.hasStartedAdvancingForTrack && reportedPos <= 0.08);
+      const incomingWarmingUp = Boolean(data.amp_warming_up !== undefined ? data.amp_warming_up : state.ampWarmingUp);
+      const waitingForFirstAudioFrame = incomingWarmingUp || state.isBuffering || (!state.hasStartedAdvancingForTrack && reportedPos <= 0.08);
       if (state.playerState !== 'playing' || waitingForFirstAudioFrame) {
         state.lastSyncPos = reportedPos;
         state.position = reportedPos;
@@ -3087,6 +3806,16 @@
       state.repeatMode = 'off';
       state.pendingRepeatUntil = 0;
     }
+    if (data.stop_after_current !== undefined || data.stopAfterCurrent !== undefined) {
+      const incomingStopAfter = data.stop_after_current !== undefined
+        ? Boolean(data.stop_after_current)
+        : Boolean(data.stopAfterCurrent);
+      if (!state.pendingStopAfterUntil || Date.now() >= state.pendingStopAfterUntil) {
+        state.stopAfterCurrent = incomingStopAfter;
+      } else if (incomingStopAfter === state.stopAfterCurrent) {
+        state.pendingStopAfterUntil = 0;
+      }
+    }
     state.audioQuality = data.audio_quality || data.audioQuality || 'Lossless (ALAC 24-bit/48kHz)';
     if (newTrack && state.pendingFavoriteUntil && Date.now() < state.pendingFavoriteUntil) {
       const incomingKey = `${newTrack.artist || ''}|${newTrack.name || ''}`;
@@ -3128,6 +3857,14 @@
     if (data.is_bit_perfect !== undefined || data.isBitPerfect !== undefined) {
       state.isBitPerfect = data.is_bit_perfect !== undefined ? Boolean(data.is_bit_perfect) : Boolean(data.isBitPerfect);
     }
+    if (data.stereo_master_enforced !== undefined || data.isStereoMasterEnforced !== undefined) {
+      state.stereoMasterEnforced = data.stereo_master_enforced !== undefined
+        ? Boolean(data.stereo_master_enforced)
+        : Boolean(data.isStereoMasterEnforced);
+    }
+    if (data.is_ducked !== undefined || data.isDucked !== undefined) {
+      state.isDucked = data.is_ducked !== undefined ? Boolean(data.is_ducked) : Boolean(data.isDucked);
+    }
     if (data.is_clock_synced_dsp !== undefined || data.isClockSyncedDsp !== undefined) {
       state.isClockSyncedDsp = data.is_clock_synced_dsp !== undefined ? Boolean(data.is_clock_synced_dsp) : Boolean(data.isClockSyncedDsp);
     }
@@ -3138,11 +3875,27 @@
       state.dacMutingGuardMs = Number(data.dac_muting_guard_ms || data.dacMutingGuardMs) || 100;
     }
     const prevDlnaActive = Boolean(state.isDlnaActive);
+    const prevUpnpNativeDsd = Boolean(state.isUpnpNativeDsd);
     if (data.is_dlna_active !== undefined || data.isDlnaActive !== undefined) {
       state.isDlnaActive = Boolean(data.is_dlna_active !== undefined ? data.is_dlna_active : data.isDlnaActive);
       try { localStorage.setItem('amr_is_dlna_active', String(state.isDlnaActive)); } catch (_) {}
     }
-    const dlnaActiveChanged = (Boolean(state.isDlnaActive) !== prevDlnaActive);
+    if (data.is_upnp_native_dsd !== undefined || data.isUpnpNativeDsd !== undefined) {
+      state.isUpnpNativeDsd = Boolean(
+        data.is_upnp_native_dsd !== undefined ? data.is_upnp_native_dsd : data.isUpnpNativeDsd
+      );
+      try { localStorage.setItem('amr_is_upnp_native_dsd', String(state.isUpnpNativeDsd)); } catch (_) {}
+    } else if (!state.isDlnaActive) {
+      state.isUpnpNativeDsd = false;
+      state.isSdmLink = false;
+      state.sdmLinkTransport = '';
+      try { localStorage.setItem('amr_is_upnp_native_dsd', 'false'); } catch (_) {}
+    }
+    if (data.upnp_dsd_container || data.upnpDsdContainer) {
+      state.upnpDsdContainer = String(data.upnp_dsd_container || data.upnpDsdContainer);
+    }
+    const dlnaActiveChanged = (Boolean(state.isDlnaActive) !== prevDlnaActive)
+      || (Boolean(state.isUpnpNativeDsd) !== prevUpnpNativeDsd);
     if (data.room_correction_active !== undefined || data.roomCorrectionActive !== undefined) {
       state.roomCorrectionActive = Boolean(data.room_correction_active !== undefined ? data.room_correction_active : data.roomCorrectionActive);
     }
@@ -3194,6 +3947,16 @@
     if (data.dsp_mode !== undefined || data.dspMode !== undefined) {
       state.dspMode = data.dsp_mode || data.dspMode || 'passthrough';
     }
+    if (data.dsp_configured_mode !== undefined || data.dspConfiguredMode !== undefined) {
+      state.dspSelectedMode = String(
+        data.dsp_configured_mode !== undefined ? data.dsp_configured_mode : data.dspConfiguredMode || 'passthrough'
+      );
+    }
+    if (data.hires_bridge_installed !== undefined || data.hiresBridgeInstalled !== undefined) {
+      state.hiresBridgeInstalled = Boolean(
+        data.hires_bridge_installed !== undefined ? data.hires_bridge_installed : data.hiresBridgeInstalled
+      );
+    }
     if (data.dsp_badge !== undefined || data.dspBadge !== undefined) {
       state.dspBadge = data.dsp_badge || data.dspBadge || '';
     }
@@ -3218,8 +3981,25 @@
     if (data.dsp_ring_buffer_fill_percent !== undefined || data.dspRingBufferFillPercent !== undefined) {
       state.dspRingBufferFillPercent = Number(data.dsp_ring_buffer_fill_percent !== undefined ? data.dsp_ring_buffer_fill_percent : data.dspRingBufferFillPercent) || 0;
     }
+    if (data.dsp_trellis_order !== undefined || data.dspTrellisOrder !== undefined) {
+      const nextOrder = Number(data.dsp_trellis_order !== undefined ? data.dsp_trellis_order : data.dspTrellisOrder);
+      if (nextOrder > 0) state.dspTrellisOrder = nextOrder;
+    }
+    if (data.dsp_trellis_branches !== undefined || data.dspTrellisBranches !== undefined) {
+      const nextBr = Number(data.dsp_trellis_branches !== undefined ? data.dsp_trellis_branches : data.dspTrellisBranches);
+      if (nextBr > 0) state.dspTrellisBranches = nextBr;
+    }
+    if (data.dsp_configured_trellis_branches !== undefined || data.dspConfiguredTrellisBranches !== undefined) {
+      const nextCfgBr = Number(data.dsp_configured_trellis_branches !== undefined ? data.dsp_configured_trellis_branches : data.dspConfiguredTrellisBranches);
+      if (nextCfgBr > 0) state.dspConfiguredTrellisBranches = nextCfgBr;
+    }
+    if (data.dsp_trellis_governor_active !== undefined || data.dspTrellisGovernorActive !== undefined) {
+      state.dspTrellisGovernorActive = Boolean(
+        data.dsp_trellis_governor_active !== undefined ? data.dsp_trellis_governor_active : data.dspTrellisGovernorActive
+      );
+    }
     const hasTrackSwitched = Boolean(
-      oldTrack && newTrack && (newTrack.name !== oldTrack.name || newTrack.artist !== oldTrack.artist)
+      oldTrack && newTrack && !areTracksSameIdentity(oldTrack, newTrack)
     );
     const incomingSa = data.spectral_analysis || data.spectralAnalysis;
     if (hasTrackSwitched) {
@@ -3265,8 +4045,44 @@
       state.ampMuted = Boolean(data.amp_muted);
       try { localStorage.setItem('amr_amp_muted', String(state.ampMuted)); } catch (_) {}
     }
-    if (data.amp_connected !== undefined) {
-      state.ampConnected = Boolean(data.amp_connected);
+    if (data.amp_connected !== undefined || data.ampConnected !== undefined) {
+      state.hasReceivedAmpStatusFromServer = true;
+      state.ampConnected = Boolean(data.amp_connected !== undefined ? data.amp_connected : data.ampConnected);
+      if (state.ampConnected) {
+        state.ampFirstDisconnectedSeenAt = 0;
+        state.ampManualReconnectPendingUntil = 0;
+        state.ampReconnecting = false;
+        state.ampReconnectAttempt = 0;
+        state.ampNextRetrySec = null;
+        state.ampLastError = '';
+      } else if (!state.ampFirstDisconnectedSeenAt) {
+        state.ampFirstDisconnectedSeenAt = Date.now();
+      }
+    } else if (data.amp_volume_control === false) {
+      state.hasReceivedAmpStatusFromServer = true;
+      state.ampFirstDisconnectedSeenAt = 0;
+      state.ampManualReconnectPendingUntil = 0;
+    }
+    if (data.amp_endpoint !== undefined || data.ampEndpoint !== undefined) {
+      state.ampEndpoint = String(data.amp_endpoint || data.ampEndpoint || '');
+    }
+    if (data.amp_reconnecting !== undefined || data.ampReconnecting !== undefined) {
+      state.ampReconnecting = Boolean(
+        data.amp_reconnecting !== undefined ? data.amp_reconnecting : data.ampReconnecting
+      );
+    }
+    if (data.amp_reconnect_attempt !== undefined || data.ampReconnectAttempt !== undefined) {
+      const rawAtt = data.amp_reconnect_attempt !== undefined ? data.amp_reconnect_attempt : data.ampReconnectAttempt;
+      state.ampReconnectAttempt = Math.max(0, Number(rawAtt) || 0);
+    }
+    if (data.amp_next_retry_sec !== undefined || data.ampNextRetrySec !== undefined) {
+      const rawRem = data.amp_next_retry_sec !== undefined ? data.amp_next_retry_sec : data.ampNextRetrySec;
+      state.ampNextRetrySec = (rawRem !== null && rawRem !== undefined && Number(rawRem) > 0)
+        ? Math.max(1, Math.round(Number(rawRem)))
+        : null;
+    }
+    if (data.amp_last_error !== undefined || data.ampLastError !== undefined) {
+      state.ampLastError = String(data.amp_last_error || data.ampLastError || '').trim();
     }
     if (data.amp_volume !== undefined && data.amp_volume !== null) {
       state.ampVolume = Math.max(0, Math.min(state.ampMaxVolume || 100, Number(data.amp_volume)));
@@ -3283,6 +4099,28 @@
     if (data.amp_base_volume !== undefined && data.amp_base_volume !== null) {
       state.ampBaseVolume = Number(data.amp_base_volume);
     }
+    if (data.amp_warming_up !== undefined) {
+      state.ampWarmingUp = Boolean(data.amp_warming_up);
+    }
+    if (data.amp_warmup_remaining_sec !== undefined && data.amp_warmup_remaining_sec !== null) {
+      state.ampWarmupRemainingSec = Math.max(0, Number(data.amp_warmup_remaining_sec) || 0);
+    } else if (!state.ampWarmingUp) {
+      state.ampWarmupRemainingSec = 0;
+    }
+    if (data.amp_powered_on !== undefined) {
+      const incomingPow = Boolean(data.amp_powered_on);
+      if (!state.pendingAmpPowerUntil || Date.now() >= state.pendingAmpPowerUntil) {
+        state.ampPoweredOn = incomingPow;
+      } else if (incomingPow === state.ampPoweredOn) {
+        state.pendingAmpPowerUntil = 0;
+      }
+    }
+    if (data.amp_power_on_delay_sec !== undefined && data.amp_power_on_delay_sec !== null) {
+      state.ampPowerOnDelaySec = Math.max(0, Number(data.amp_power_on_delay_sec) || 0);
+    }
+    if (data.amp_idle_standby_sec !== undefined && data.amp_idle_standby_sec !== null) {
+      state.ampIdleStandbySec = Math.max(0, Number(data.amp_idle_standby_sec) || 0);
+    }
 
     const maxVol = (state.lockVolume100 && state.ampVolumeControlEnabled) ? (state.ampMaxVolume || 80) : 100;
     if (data.volume !== undefined && !state.isDraggingVolume) {
@@ -3298,7 +4136,10 @@
 
     if (dlnaActiveChanged) {
       if (state.lastDspSettings && typeof state.lastDspSettings === 'object') {
-        state.lastDspSettings = Object.assign({}, state.lastDspSettings, { is_dlna_active: state.isDlnaActive });
+        state.lastDspSettings = Object.assign({}, state.lastDspSettings, {
+          is_dlna_active: state.isDlnaActive,
+          is_upnp_native_dsd: Boolean(state.isUpnpNativeDsd)
+        });
         updateDSPSettingsUI(state.lastDspSettings);
       } else {
         applyDeviceCapabilityPermissionsUI();
@@ -3306,6 +4147,12 @@
     }
 
     renderNowPlaying();
+    if (typeof evaluateSleepTimerOnPlayerStateUpdate === 'function') {
+      evaluateSleepTimerOnPlayerStateUpdate(oldTrack, newTrack, state.playerState);
+    }
+    if (typeof syncHiResBridgeRequirementBannerUI === 'function') {
+      syncHiResBridgeRequirementBannerUI();
+    }
     if (dom.qualityModal && !dom.qualityModal.classList.contains('hidden')) {
       updateSignalPathDetails();
     }
@@ -3340,6 +4187,13 @@
       q.set('name', track.name);
       if (track.artist) q.set('artist', track.artist);
       if (track.album) q.set('album', track.album);
+      const rawCid = String(track.catalog_id || track.catalogId || track.id || '').trim();
+      const numericCid = /^\d{7,}$/.test(rawCid)
+        ? rawCid
+        : (rawCid.startsWith('catalog:') ? rawCid.slice(8).trim() : '');
+      if (/^\d{7,}$/.test(numericCid)) {
+        q.set('cid', numericCid);
+      }
       return appendDeviceIdToUrl(`/api/artwork/search?${q.toString()}`);
     }
     if (track.id && Number(track.id) > 0) {
@@ -3356,7 +4210,9 @@
     activeLayer: 'a', // 'a' or 'b'
     currentPaletteKey: '',
     lastRequestedPaletteUrl: '',
+    lastRequestedPaletteTrackSig: '',
     serverPaletteAppliedForUrl: '',
+    serverPaletteAppliedForTrackSig: '',
     offscreenCanvas: null,
     offscreenCtx: null,
 
@@ -3594,16 +4450,23 @@
       ];
     },
 
-    updateFromImage(img, artUrl) {
+    updateFromImage(img, artUrl, trackSig = '') {
       if (!dom.ambientBackdrop) return;
       if (!artUrl || artUrl === 'apple-touch-icon.svg') {
         this.clear();
         return;
       }
 
-      // Request Apple Neural Engine Vision Saliency palette at most ONCE per artwork URL
-      if (state.aiCuratorEnabled && this.lastRequestedPaletteUrl !== artUrl) {
+      const alreadyRequestedForSameTrack = Boolean(
+        trackSig &&
+        this.lastRequestedPaletteTrackSig === trackSig &&
+        this.lastRequestedPaletteUrl
+      );
+
+      // Request Apple Neural Engine Vision Saliency palette at most ONCE per track / artwork URL
+      if (state.aiCuratorEnabled && this.lastRequestedPaletteUrl !== artUrl && !alreadyRequestedForSameTrack) {
         this.lastRequestedPaletteUrl = artUrl;
+        this.lastRequestedPaletteTrackSig = trackSig || '';
         send({
           action: 'get_artwork_palette',
           params: {
@@ -3613,8 +4476,11 @@
         });
       }
 
-      // Do not overwrite an already-applied Vision ANE palette for this exact cover URL
-      if (this.serverPaletteAppliedForUrl === artUrl) {
+      // Do not overwrite an already-applied Vision ANE palette for this exact cover URL or same track
+      if (
+        this.serverPaletteAppliedForUrl === artUrl ||
+        (trackSig && this.serverPaletteAppliedForTrackSig === trackSig)
+      ) {
         return;
       }
 
@@ -3709,6 +4575,7 @@
       ];
       const serverKey = 'vision|' + tunedBlobs.join('|');
       this.serverPaletteAppliedForUrl = this.lastRequestedPaletteUrl || currentLoadedArtworkUrl || '';
+      this.serverPaletteAppliedForTrackSig = this.lastRequestedPaletteTrackSig || currentLoadedArtworkTrackSig || '';
       if (serverKey === this.currentPaletteKey) return;
       this.currentPaletteKey = serverKey;
 
@@ -3739,14 +4606,21 @@
       if (dom.ambientLayerB) dom.ambientLayerB.classList.remove('visible');
       this.currentPaletteKey = '';
       this.lastRequestedPaletteUrl = '';
+      this.lastRequestedPaletteTrackSig = '';
       this.serverPaletteAppliedForUrl = '';
+      this.serverPaletteAppliedForTrackSig = '';
     }
   };
 
   let currentLoadedArtworkUrl = '';
-  function setPlayerArtwork(artUrl) {
+  let currentLoadedArtworkTrackSig = '';
+  function setPlayerArtwork(artUrl, trackSig = '') {
     artUrl = artUrl ? appendDeviceIdToUrl(artUrl) : 'apple-touch-icon.svg';
+    const cleanSig = String(trackSig || '');
     if (dom.playerArtwork.dataset.targetSrc === artUrl) {
+      if (cleanSig && artUrl !== 'apple-touch-icon.svg') {
+        currentLoadedArtworkTrackSig = cleanSig;
+      }
       return;
     }
     dom.playerArtwork.dataset.targetSrc = artUrl;
@@ -3755,6 +4629,7 @@
       dom.playerArtwork.src = artUrl;
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = artUrl;
+      currentLoadedArtworkTrackSig = '';
       if (dom.miniArt) {
         dom.miniArt.src = artUrl;
         dom.miniArt.style.opacity = '1';
@@ -3763,8 +4638,16 @@
       return;
     }
 
-    // Immediately dim/fade the artwork elements so the old track's image NEVER lingers
-    if (currentLoadedArtworkUrl && currentLoadedArtworkUrl !== artUrl) {
+    const isSameTrackArtworkUpgrade = Boolean(
+      cleanSig &&
+      currentLoadedArtworkTrackSig === cleanSig &&
+      currentLoadedArtworkUrl &&
+      currentLoadedArtworkUrl !== 'apple-touch-icon.svg'
+    );
+
+    // Immediately dim/fade ONLY when switching to a different track so the old song's cover never lingers,
+    // while keeping the active song's cover seamlessly visible (opacity 1) across same-track URL upgrades!
+    if (currentLoadedArtworkUrl && currentLoadedArtworkUrl !== artUrl && !isSameTrackArtworkUpgrade) {
       dom.playerArtwork.style.opacity = '0';
       if (dom.miniArt) dom.miniArt.style.opacity = '0.3';
     }
@@ -3774,18 +4657,26 @@
       dom.playerArtwork.src = artUrl;
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = artUrl;
+      currentLoadedArtworkTrackSig = cleanSig;
       if (dom.miniArt) {
         dom.miniArt.src = artUrl;
         dom.miniArt.style.opacity = '1';
       }
-      AmbientBackgroundManager.updateFromImage(loadedImg, artUrl);
+      AmbientBackgroundManager.updateFromImage(loadedImg, artUrl, cleanSig);
     };
 
     const applyFallbackIcon = () => {
       if (dom.playerArtwork.dataset.targetSrc !== artUrl) return;
+      if (isSameTrackArtworkUpgrade && currentLoadedArtworkUrl && currentLoadedArtworkUrl !== 'apple-touch-icon.svg') {
+        dom.playerArtwork.dataset.targetSrc = currentLoadedArtworkUrl;
+        dom.playerArtwork.style.opacity = '1';
+        if (dom.miniArt) dom.miniArt.style.opacity = '1';
+        return;
+      }
       dom.playerArtwork.src = 'apple-touch-icon.svg';
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = 'apple-touch-icon.svg';
+      currentLoadedArtworkTrackSig = '';
       if (dom.miniArt) {
         dom.miniArt.src = 'apple-touch-icon.svg';
         dom.miniArt.style.opacity = '1';
@@ -3896,7 +4787,8 @@
     if (t) {
       const titleText = t.name || translateTextToEn('Без названия');
       const albumText = (t.album || '').trim();
-      const artistText = t.artist || translateTextToEn('Неизвестный исполнитель');
+      const artistRaw = (t.artist || '').trim();
+      const artistText = artistRaw || translateTextToEn('Неизвестный исполнитель');
       if (dom.playerTitle.textContent !== titleText) {
         dom.playerTitle.textContent = titleText;
       }
@@ -3904,6 +4796,9 @@
       if (dom.playerArtist.textContent !== artistText) {
         dom.playerArtist.textContent = artistText;
       }
+      const isValidArtistLink = Boolean(artistRaw && artistRaw.toLowerCase() !== 'apple music');
+      dom.playerArtist.classList.toggle('clickable-artist', isValidArtistLink);
+      dom.playerArtist.title = isValidArtistLink ? translateTextToEn(`Перейти к исполнителю «${artistRaw}»`) : '';
       if (dom.playerAlbum.textContent !== albumText) {
         dom.playerAlbum.textContent = albumText;
       }
@@ -3921,7 +4816,7 @@
           : translateTextToEn('✨ ИИ-подбор по вайбу текущего трека');
       }
       const art = getArtworkSrc(t);
-      setPlayerArtwork(art);
+      setPlayerArtwork(art, getCanonicalTrackSignature(t));
       dom.btnFavorite.classList.toggle('active', Boolean(t.favorited));
       if (dom.miniBtnFavorite) dom.miniBtnFavorite.classList.toggle('active', Boolean(t.favorited));
 
@@ -3942,6 +4837,8 @@
       if (dom.playerArtist.textContent !== 'Apple Music') {
         dom.playerArtist.textContent = 'Apple Music';
       }
+      dom.playerArtist.classList.remove('clickable-artist');
+      dom.playerArtist.title = '';
       if (dom.playerAlbum.textContent !== '') {
         dom.playerAlbum.textContent = '';
       }
@@ -4034,13 +4931,19 @@
 
     // Only update scrubber UI here if stopped, paused, or buffering at 0:00.
     // When actively playing, the 60fps scrubberAnimationLoop handles smooth rendering without jitter!
-    if (!state.isScrubbing && (state.playerState !== 'playing' || !(state.duration > 0) || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08))) {
+    if (!state.isScrubbing && (state.playerState !== 'playing' || !(state.duration > 0) || state.ampWarmingUp || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08))) {
       updateScrubberUI(state.lastSyncPos, state.duration);
     }
     syncTrackLoadingIndicatorUI();
     ensureScrubberLoopRunning();
 
     renderVolumeUI();
+    if (typeof syncStopAfterCurrentUI === 'function') {
+      syncStopAfterCurrentUI();
+    }
+    if (typeof syncSleepTimerUI === 'function') {
+      syncSleepTimerUI();
+    }
     renderCurrentQueueTrack(dom.queueCurrentTrack);
     if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
       renderStandbyQueueModal();
@@ -4107,6 +5010,15 @@
     }
   }
 
+  function isExternalAmpVolumeInteractive() {
+    return Boolean(
+      state.hasReceivedAmpStatusFromServer &&
+      state.ampConnected &&
+      state.ampPoweredOn !== false &&
+      !state.ampWarmingUp
+    );
+  }
+
   function syncSignalPathAmpNode() {
     const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
     if (dom.signalConnectorAmp) {
@@ -4117,51 +5029,304 @@
     }
     if (!isExtAmpMode) return;
 
-    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    const topo = state.signalPathTopology || {};
+    const ampRoleKey = String(topo.amp_role || 'integrated_amp').trim().toLowerCase();
+    const AMP_ROLE_BADGES = {
+      preamp: IS_EN ? 'PREAMPLIFIER' : 'ПРЕДУСИЛИТЕЛЬ',
+      av_processor: IS_EN ? 'AV PROCESSOR' : 'AV-ПРОЦЕССОР',
+      headphone_amp: IS_EN ? 'HEADPHONE AMPLIFIER' : 'УСИЛИТЕЛЬ НАУШНИКОВ',
+      power_amp: IS_EN ? 'POWER AMPLIFIER' : 'УСИЛИТЕЛЬ МОЩНОСТИ',
+      integrated_amp: IS_EN ? 'AMPLIFIER' : 'УСИЛИТЕЛЬ'
+    };
+    const ampBadgeText = AMP_ROLE_BADGES[ampRoleKey] || AMP_ROLE_BADGES.integrated_amp;
+    const ampOverrideName = String(topo.amp_name_override || '').trim();
+    const ampConnLabel = String(topo.amp_connection_label || '').trim();
+    const brand = ampOverrideName || state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
     const maxVol = Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80));
     const vol = Math.max(0, Math.min(maxVol, Number(state.volume) || 0));
+    const isConnected = Boolean(state.ampConnected);
+    const isWarming = Boolean(isConnected && state.ampWarmingUp);
+    const isStandby = Boolean(isConnected && !isWarming && state.ampPoweredOn === false);
+    const attempt = Math.max(0, Number(state.ampReconnectAttempt) || 0);
+    const isManualPending = Boolean(state.ampManualReconnectPendingUntil && Date.now() < state.ampManualReconnectPendingUntil);
 
+    if (dom.signalNodeAmp) {
+      const badgeEl = dom.signalNodeAmp.querySelector('.signal-node-badge');
+      if (badgeEl) {
+        badgeEl.textContent = ampBadgeText;
+      }
+    }
     if (dom.signalAmpDot) {
-      dom.signalAmpDot.classList.toggle('active', Boolean(state.ampConnected));
+      dom.signalAmpDot.classList.toggle('active', Boolean(isConnected && !isStandby && !isWarming));
+      dom.signalAmpDot.classList.toggle('warn', Boolean(isConnected && (isStandby || isWarming)));
+      dom.signalAmpDot.classList.toggle('bad', !isConnected);
     }
     if (dom.signalAmpName) {
+      dom.signalAmpName.dataset.dynamicText = 'true';
       dom.signalAmpName.textContent = brand;
     }
+    if (dom.signalAmpStatusPill) {
+      dom.signalAmpStatusPill.classList.remove('highlight-green', 'highlight-warn', 'highlight-bad');
+      if (!isConnected) {
+        dom.signalAmpStatusPill.classList.add('highlight-bad');
+        if (isManualPending) {
+          dom.signalAmpStatusPill.textContent = IS_EN ? 'CONNECTING…' : 'ПОДКЛЮЧЕНИЕ…';
+        } else if (state.ampReconnecting && attempt > 0) {
+          dom.signalAmpStatusPill.textContent = IS_EN ? `RETRY #${attempt}` : `ПОПЫТКА #${attempt}`;
+        } else {
+          dom.signalAmpStatusPill.textContent = IS_EN ? 'OFFLINE' : 'НЕТ СВЯЗИ';
+        }
+      } else if (isWarming) {
+        const rem = Math.max(0, Number(state.ampWarmupRemainingSec) || 0);
+        dom.signalAmpStatusPill.classList.add('highlight-warn');
+        dom.signalAmpStatusPill.textContent = rem > 0
+          ? (IS_EN ? `WARM-UP ${rem}s` : `ПРОГРЕВ ${rem}с`)
+          : (IS_EN ? 'WARM-UP…' : 'ПРОГРЕВ…');
+      } else if (isStandby) {
+        dom.signalAmpStatusPill.classList.add('highlight-warn');
+        dom.signalAmpStatusPill.textContent = 'STANDBY';
+      } else {
+        dom.signalAmpStatusPill.classList.add('highlight-green');
+        dom.signalAmpStatusPill.textContent = IS_EN ? 'ONLINE' : 'ОНЛАЙН';
+      }
+    }
+    if (dom.btnSignalAmpReconnect) {
+      dom.btnSignalAmpReconnect.classList.toggle('hidden', isConnected);
+      dom.btnSignalAmpReconnect.disabled = isManualPending;
+      if (dom.signalAmpReconnectLabel) {
+        dom.signalAmpReconnectLabel.textContent = isManualPending
+          ? (IS_EN ? 'Wait…' : 'Связь…')
+          : (IS_EN ? 'Reconnect' : 'Связь');
+      }
+    }
+    if (dom.btnSignalAmpPower) {
+      dom.btnSignalAmpPower.disabled = !isConnected;
+      dom.btnSignalAmpPower.classList.toggle('is-on', isConnected && !isStandby && !isWarming);
+      dom.btnSignalAmpPower.classList.toggle('is-standby', !isConnected || isStandby);
+      dom.btnSignalAmpPower.classList.toggle('is-warming', isWarming);
+      dom.btnSignalAmpPower.title = !isConnected
+        ? translateTextToEn('Нет связи с усилителем по TCP')
+        : translateTextToEn(
+          isStandby ? 'Включить усилитель' : 'Перевести усилитель в режим ожидания (Standby)'
+        );
+    }
+    if (dom.signalAmpPowerLabel) {
+      if (!isConnected) {
+        dom.signalAmpPowerLabel.textContent = IS_EN ? 'OFFLINE' : 'ОФЛАЙН';
+      } else if (isWarming) {
+        const rem = Math.max(0, Number(state.ampWarmupRemainingSec) || 0);
+        dom.signalAmpPowerLabel.textContent = rem > 0 ? `${rem}s` : 'WAKE…';
+      } else if (isStandby) {
+        dom.signalAmpPowerLabel.textContent = 'STANDBY';
+      } else {
+        dom.signalAmpPowerLabel.textContent = translateTextToEn('ВКЛ');
+      }
+    }
     if (dom.signalAmpVolumeBadge) {
-      dom.signalAmpVolumeBadge.textContent = state.ampMuted ? 'MUTE' : `${vol}%`;
+      const hideVolBadge = !isConnected || isStandby;
+      dom.signalAmpVolumeBadge.classList.toggle('hidden', hideVolBadge);
+      if (!hideVolBadge) {
+        dom.signalAmpVolumeBadge.textContent = state.ampMuted ? 'MUTE' : `${vol}%`;
+      }
     }
     if (dom.signalAmpDetails) {
-      let scNote = '';
+      let scLine = '';
       if (state.ampSoundCheckEnabled && state.ampSoundCheckGainDb !== null && state.ampSoundCheckGainDb !== undefined && !isNaN(state.ampSoundCheckGainDb)) {
         const gainVal = Number(state.ampSoundCheckGainDb);
         const gainSign = gainVal >= 0 ? '+' : '';
         const offVal = Number(state.ampSoundCheckOffset) || 0;
         const offSign = offVal >= 0 ? '+' : '';
         const baseVol = state.ampBaseVolume !== undefined ? Number(state.ampBaseVolume) : vol;
-        scNote = IS_EN
-          ? ` • SoundCheck ${gainSign}${gainVal.toFixed(1)} dB (${offSign}${offVal}%, base ${baseVol}%)`
-          : ` • SoundCheck ${gainSign}${gainVal.toFixed(1)} дБ (${offSign}${offVal}%, база ${baseVol}%)`;
+        scLine = IS_EN
+          ? `\nSoundCheck ${gainSign}${gainVal.toFixed(1)} dB (${offSign}${offVal}%, base ${baseVol}%)`
+          : `\nSoundCheck ${gainSign}${gainVal.toFixed(1)} дБ (${offSign}${offVal}%, база ${baseVol}%)`;
       } else if (state.ampSoundCheckEnabled) {
-        scNote = IS_EN ? ' • SoundCheck iTunNORM' : ' • SoundCheck iTunNORM';
+        scLine = '\nSoundCheck iTunNORM';
       }
-      dom.signalAmpDetails.textContent = state.ampConnected
-        ? (IS_EN ? `TCP Volume Control • Cap ${maxVol}%${scNote}` : `Управление громкостью по TCP • Лимит до ${maxVol}%${scNote}`)
-        : (IS_EN ? `Waiting for TCP connection • Cap ${maxVol}%${scNote}` : `Ожидание подключения по TCP • Лимит до ${maxVol}%${scNote}`);
+      const pwrNote = isWarming
+        ? (IS_EN ? ' • Warming up…' : ' • Прогрев…')
+        : (isStandby ? ' • Standby' : '');
+      const endpointNote = state.ampEndpoint ? ` (${state.ampEndpoint})` : '';
+      const connPrefix = ampConnLabel
+        ? (IS_EN ? `Input: ${ampConnLabel} • ` : `Вход: ${ampConnLabel} • `)
+        : '';
+      if (isConnected) {
+        dom.signalAmpDetails.textContent = IS_EN
+          ? `${connPrefix}TCP Volume & Power${endpointNote} • Cap ${maxVol}%${pwrNote}${scLine}`
+          : `${connPrefix}Управление громкостью и питанием по TCP${endpointNote} • Лимит до ${maxVol}%${pwrNote}${scLine}`;
+      } else {
+        const errText = formatLocalizedAmpOfflineReason(state.ampLastError);
+        const nextSec = state.ampNextRetrySec ? Number(state.ampNextRetrySec) : null;
+        const retryPart = attempt > 0
+          ? (nextSec
+            ? (IS_EN ? ` • retry #${attempt} (in ${nextSec}s)` : ` • попытка #${attempt} (через ${nextSec} с)`)
+            : (IS_EN ? ` • retry #${attempt}` : ` • попытка #${attempt}`))
+          : '';
+        const errLine = errText ? `\n${errText}` : '';
+        dom.signalAmpDetails.textContent = IS_EN
+          ? `${connPrefix}No TCP connection${endpointNote}${retryPart} • Cap ${maxVol}%${errLine}${scLine}`
+          : `${connPrefix}Нет подключения по TCP${endpointNote}${retryPart} • Лимит до ${maxVol}%${errLine}${scLine}`;
+      }
+    }
+  }
+
+  let ampOfflineGraceTimer = null;
+
+  function formatLocalizedAmpOfflineReason(rawErr) {
+    const clean = String(rawErr || '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (lower.includes('connection reset by peer') || lower.includes('сброшено усилителем') || lower.includes('error 54') || lower.includes('ошибка 54')) {
+      return IS_EN
+        ? 'Connection reset by amplifier (TCP slot occupied by another client or rebooting)'
+        : 'Соединение сброшено усилителем (TCP-слот занят другим клиентом или перезагрузка)';
+    }
+    if (lower.includes('connection refused') || lower.includes('отклонил подключение') || lower.includes('error 61') || lower.includes('ошибка 61')) {
+      return IS_EN
+        ? 'TCP port refused connection (amplifier powered off or Network Standby disabled)'
+        : 'TCP-порт отклонил подключение (усилитель выключен или отключён Network Standby)';
+    }
+    if (lower.includes('timed out') || lower.includes('таймаут') || lower.includes('время ожидания')) {
+      return IS_EN
+        ? 'Network connection timed out'
+        : 'Превышено время ожидания ответа по сети';
+    }
+    if (lower.includes('unreachable') || lower.includes('недоступен в локальной сети') || lower.includes('no route') || lower.includes('host is down')) {
+      return IS_EN
+        ? 'Amplifier unreachable on local network'
+        : 'Усилитель недоступен в локальной сети';
+    }
+    return IS_EN ? translateTextToEn(clean) : clean;
+  }
+
+  function syncAmpOfflineBannerUI() {
+    if (ampOfflineGraceTimer) {
+      clearTimeout(ampOfflineGraceTimer);
+      ampOfflineGraceTimer = null;
+    }
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (!isExtAmpMode || !state.hasReceivedAmpStatusFromServer || state.ampConnected) {
+      if (dom.homeAmpOfflineBanner) dom.homeAmpOfflineBanner.classList.add('hidden');
+      if (dom.playerAmpOfflineBanner) dom.playerAmpOfflineBanner.classList.add('hidden');
+      return;
+    }
+
+    const now = Date.now();
+    const attempt = Math.max(0, Number(state.ampReconnectAttempt) || 0);
+    const hasConfirmedFailure = attempt >= 1 || Boolean(state.ampLastError);
+    const offlineElapsedMs = state.ampFirstDisconnectedSeenAt ? (now - state.ampFirstDisconnectedSeenAt) : 0;
+    if (!hasConfirmedFailure && offlineElapsedMs < 1300) {
+      if (dom.homeAmpOfflineBanner) dom.homeAmpOfflineBanner.classList.add('hidden');
+      if (dom.playerAmpOfflineBanner) dom.playerAmpOfflineBanner.classList.add('hidden');
+      ampOfflineGraceTimer = setTimeout(() => {
+        ampOfflineGraceTimer = null;
+        syncAmpOfflineBannerUI();
+      }, Math.max(120, 1320 - offlineElapsedMs));
+      return;
+    }
+
+    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    const endpoint = state.ampEndpoint ? String(state.ampEndpoint) : '';
+    const isManualPending = Boolean(state.ampManualReconnectPendingUntil && now < state.ampManualReconnectPendingUntil);
+    const errReason = formatLocalizedAmpOfflineReason(state.ampLastError);
+    const nextSec = state.ampNextRetrySec ? Number(state.ampNextRetrySec) : null;
+
+    if (dom.homeAmpOfflineBanner) {
+      dom.homeAmpOfflineBanner.classList.remove('hidden');
+    }
+    if (dom.homeAmpOfflineTitle) {
+      dom.homeAmpOfflineTitle.textContent = IS_EN
+        ? `No connection to ${brand}`
+        : `Нет связи с усилителем ${brand}`;
+    }
+    if (dom.homeAmpOfflineBadge) {
+      if (isManualPending) {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? 'CONNECTING…' : 'ПОДКЛЮЧЕНИЕ…';
+      } else if (state.ampReconnecting && attempt > 0) {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? `RETRY #${attempt}` : `ПОПЫТКА #${attempt}`;
+      } else {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? 'OFFLINE' : 'НЕТ СВЯЗИ';
+      }
+    }
+    if (dom.homeAmpOfflineSubtext) {
+      const line1Parts = [];
+      if (endpoint) {
+        line1Parts.push(`TCP ${endpoint}`);
+      }
+      if (isManualPending) {
+        line1Parts.push(IS_EN ? 'Reconnecting now…' : 'Выполняется повторное подключение…');
+      } else if (state.ampReconnecting && attempt > 0) {
+        line1Parts.push(
+          nextSec
+            ? (IS_EN ? `Auto-retry in ${nextSec}s` : `Автоповтор через ${nextSec} с`)
+            : (IS_EN ? 'Auto-reconnecting…' : 'Автоматическое переподключение…')
+        );
+      } else {
+        line1Parts.push(IS_EN ? 'Amplifier unreachable over TCP' : 'Усилитель не отвечает по TCP');
+      }
+      const line1 = line1Parts.join(' • ');
+      dom.homeAmpOfflineSubtext.textContent = errReason ? `${line1}\n${errReason}` : line1;
+    }
+    if (dom.btnHomeAmpReconnect) {
+      dom.btnHomeAmpReconnect.disabled = isManualPending;
+    }
+    if (dom.btnHomeAmpReconnectLabel) {
+      dom.btnHomeAmpReconnectLabel.textContent = isManualPending
+        ? (IS_EN ? 'Connecting…' : 'Подключение…')
+        : (IS_EN ? 'Reconnect' : 'Переподключить');
+    }
+    if (dom.playerAmpOfflineBanner) {
+      dom.playerAmpOfflineBanner.classList.add('hidden');
+    }
+  }
+
+  function syncAmpControlButtonsUI(isExtAmpMode) {
+    const ampInteractive = !isExtAmpMode || isExternalAmpVolumeInteractive();
+    const showStepBtns = Boolean(state.showVolumeStepButtons && (!state.lockVolume100 || isExtAmpMode));
+    [dom.btnVolStepDown, dom.btnVolStepUp, dom.standbyBtnVolDown, dom.standbyBtnVolUp].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('hidden', !showStepBtns);
+      btn.disabled = Boolean(isExtAmpMode && !ampInteractive);
+    });
+    [dom.btnVolumeMute, dom.standbyBtnVolumeMute, dom.volumeInput, dom.standbyVolumeInput].forEach((ctrl) => {
+      if (!ctrl) return;
+      ctrl.disabled = Boolean(isExtAmpMode && !ampInteractive);
+    });
+    if (dom.volumeSection) {
+      dom.volumeSection.classList.toggle('is-amp-disabled', Boolean(isExtAmpMode && !ampInteractive));
+    }
+    if (dom.standbyVolumeSection) {
+      dom.standbyVolumeSection.classList.toggle('is-amp-disabled', Boolean(isExtAmpMode && !ampInteractive));
     }
   }
 
   function renderVolumeUI() {
     const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
     const isDlnaHardwareVol = Boolean(state.isDlnaActive && !state.lockVolume100 && !isExtAmpMode);
+    const isUpnpNativeDsd = Boolean(
+      state.isDlnaActive && (state.isUpnpNativeDsd || state.dspActiveOutputTransport === 'upnp_native_dsd')
+    );
     syncSignalPathAmpNode();
+    syncAmpControlButtonsUI(isExtAmpMode);
+    syncAmpOfflineBannerUI();
 
     if (state.lockVolume100 && !isExtAmpMode) {
       if (dom.volumeSection) dom.volumeSection.classList.add('hidden');
       if (dom.standbyVolumeSection) dom.standbyVolumeSection.classList.add('hidden');
       if (dom.playerBottomNotice) {
-        dom.playerBottomNotice.textContent = state.isDlnaActive
-          ? translateTextToEn('Сетевой вывод BluOS / DLNA (Bit-Perfect PCM • 100%)')
-          : translateTextToEn('Прямой вывод CoreAudio (Bit-Perfect DAC • 100%)');
+        if (isUpnpNativeDsd && state.dspMode === 'sdm_dop') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP Native DSD Network Output (1-bit Bitstream • 100%)'
+            : 'Сетевой вывод UPnP Native DSD (1-бит поток • 100%)';
+        } else if (isUpnpNativeDsd && state.dspMode === 'hq_nos_pcm') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP HQ NOS PCM Network Output (24-bit WAV • 100%)'
+            : 'Сетевой вывод UPnP HQ NOS PCM (24-бит WAV • 100%)';
+        } else {
+          dom.playerBottomNotice.textContent = state.isDlnaActive
+            ? translateTextToEn('Сетевой вывод BluOS / DLNA (Bit-Perfect PCM • 100%)')
+            : translateTextToEn('Прямой вывод CoreAudio (Bit-Perfect DAC • 100%)');
+        }
       }
       return;
     }
@@ -4174,7 +5339,7 @@
       const maxVol = Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80));
       const vol = Math.max(0, Math.min(maxVol, Number(state.volume) || 0));
       const pct = Math.max(0, Math.min(100, (vol / maxVol) * 100));
-      const labelStr = state.ampMuted ? `${brand} • MUTE` : `${brand} • ${vol}%`;
+      const labelStr = `${vol}%`;
 
       if (dom.playerBottomNotice) {
         let scBadge = '';
@@ -4224,9 +5389,19 @@
     } else {
       const labelStr = `${state.volume}%`;
       if (dom.playerBottomNotice) {
-        dom.playerBottomNotice.textContent = isDlnaHardwareVol
-          ? 'Сетевой вывод BluOS / DLNA (Bit-Perfect PCM 100% • Аппаратная громкость плеера)'
-          : 'Прямой вывод CoreAudio (Регулируемая громкость)';
+        if (isDlnaHardwareVol && isUpnpNativeDsd && state.dspMode === 'sdm_dop') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP Native DSD Output (1-bit • Renderer Hardware Volume)'
+            : 'Сетевой вывод UPnP Native DSD (1-бит • Аппаратная громкость эндпоинта)';
+        } else if (isDlnaHardwareVol && isUpnpNativeDsd && state.dspMode === 'hq_nos_pcm') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP HQ NOS PCM Output (24-bit • Renderer Hardware Volume)'
+            : 'Сетевой вывод UPnP HQ NOS PCM (24-бит • Аппаратная громкость эндпоинта)';
+        } else {
+          dom.playerBottomNotice.textContent = isDlnaHardwareVol
+            ? 'Сетевой вывод BluOS / DLNA (Bit-Perfect PCM 100% • Аппаратная громкость плеера)'
+            : 'Прямой вывод CoreAudio (Регулируемая громкость)';
+        }
       }
       if (dom.volumeInput) {
         dom.volumeInput.max = '100';
@@ -4957,13 +6132,22 @@
 
   function syncTrackLoadingIndicatorUI() {
     const isPlaying = state.playerState === 'playing';
+    const isAmpWarming = Boolean(state.ampWarmingUp);
     const isCloudLoading = Boolean(isPlaying && state.isBuffering);
     const elapsedLoadingMs = state.loadingStartedAtMs ? Math.max(0, Date.now() - state.loadingStartedAtMs) : 0;
-    const showLoadingUI = isCloudLoading && elapsedLoadingMs >= 200;
-    const showShimmer = isCloudLoading;
+    const showLoadingUI = isAmpWarming || (isCloudLoading && elapsedLoadingMs >= 200);
+    const showShimmer = isAmpWarming || isCloudLoading;
 
     let statusText = '';
-    if (showLoadingUI) {
+    if (isAmpWarming) {
+      const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+      const remSec = Math.max(0, Math.ceil(Number(state.ampWarmupRemainingSec) || 0));
+      statusText = translateTextToEn(
+        remSec > 0
+          ? `Включение усилителя ${brand} (${remSec} с)…`
+          : `Включение усилителя ${brand}…`
+      );
+    } else if (showLoadingUI) {
       if (state.isStreamStalled) {
         statusText = IS_EN ? 'Waiting for Apple Music CDN…' : 'Ожидание CDN Apple Music…';
       } else {
@@ -4972,9 +6156,9 @@
     }
 
     const t = state.track;
-    const miniText = t ? (t.artist || 'Apple Music') : 'Apple Music';
+    const miniText = isAmpWarming ? statusText : (t ? (t.artist || 'Apple Music') : 'Apple Music');
 
-    const renderKey = `${showLoadingUI ? 1 : 0}|${showShimmer ? 1 : 0}|${statusText}|${miniText}`;
+    const renderKey = `${showLoadingUI ? 1 : 0}|${isAmpWarming ? 1 : 0}|${showShimmer ? 1 : 0}|${statusText}|${miniText}`;
     if (renderKey === lastLoadingPillKey) {
       return;
     }
@@ -4982,6 +6166,7 @@
 
     if (dom.playerLoadingStatus) {
       dom.playerLoadingStatus.classList.toggle('hidden', !showLoadingUI);
+      dom.playerLoadingStatus.classList.toggle('is-amp-warmup', isAmpWarming);
       dom.playerLoadingStatus.classList.remove('is-buffer');
     }
     if (dom.playerLoadingText && statusText) {
@@ -4989,6 +6174,7 @@
     }
     if (dom.standbyLoadingStatus) {
       dom.standbyLoadingStatus.classList.toggle('hidden', !showLoadingUI);
+      dom.standbyLoadingStatus.classList.toggle('is-amp-warmup', isAmpWarming);
       dom.standbyLoadingStatus.classList.remove('is-buffer');
     }
     if (dom.standbyLoadingText && statusText) {
@@ -5051,12 +6237,12 @@
   }
 
   function stepScrubberFrame(tsFrame) {
-    if ((state.isStagingBuffer || state.isBuffering) && (tsFrame - lastLoadingTickCheckMs >= 250)) {
+    if ((state.ampWarmingUp || state.isStagingBuffer || state.isBuffering) && (tsFrame - lastLoadingTickCheckMs >= 250)) {
       lastLoadingTickCheckMs = tsFrame;
       syncTrackLoadingIndicatorUI();
     }
     if (!state.isScrubbing && state.duration > 0) {
-      const waitingForFirstAudioFrame = state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08);
+      const waitingForFirstAudioFrame = state.ampWarmingUp || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08);
       const deltaSec = waitingForFirstAudioFrame ? 0 : ((tsFrame - state.lastSyncTime) / 1000);
       const rawPos = state.lastSyncPos + deltaSec;
       const currentPos = Math.min(state.duration, rawPos);
@@ -5522,7 +6708,8 @@
     const up = quality.toUpperCase();
     const isCdnStall = Boolean(state.isStreamStalled) || up.includes('ОЖИДАНИЕ CDN');
     const isBufferingStream = !isCdnStall && (Boolean(state.isBuffering) || up.includes('ЗАПУСК ИЗ ОБЛАКА') || up.includes('STARTING CLOUD STREAM') || up.includes('БУФЕРИЗАЦИЯ') || up.includes('ОПРЕДЕЛЕНИЕ'));
-    const isLossy = up.includes('AAC') || up.includes('MP3');
+    const isSpatialAtmos = up.includes('ATMOS') || up.includes('DOLBY') || up.includes('SPATIAL');
+    const isLossy = up.includes('AAC') || up.includes('MP3') || isSpatialAtmos;
     const devRateHz = state.audioDeviceSampleRate || 44100;
     const rateKhz = (devRateHz / 1000).toFixed(1).replace(/\.0$/, '');
     const outBitDepth = isLossy ? 16 : (state.audioDeviceBitDepth || (devRateHz >= 48000 ? 24 : 16));
@@ -5532,6 +6719,8 @@
       formatBadge = IS_EN ? 'CDN Timeout' : 'Таймаут CDN';
     } else if (isBufferingStream) {
       formatBadge = IS_EN ? 'Buffering…' : 'Буферизация…';
+    } else if (isSpatialAtmos) {
+      formatBadge = 'Dolby Atmos';
     } else if (up.includes('192') || up.includes('HI-RES')) {
       formatBadge = 'ALAC Hi-Res';
     } else if (isLossy) {
@@ -5555,12 +6744,33 @@
       || (t && (t.bit_rate || t.bitRate) ? Number(t.bit_rate || t.bitRate) : null)
       || (isLossy ? 256 : null);
 
-    const activeDev = (state.audioDevices || []).find(d => d.name === state.audioDeviceName || d.isDefault || d.is_default);
+    const activeDev = (state.audioDevices || []).find(d => state.audioDeviceName && d.name === state.audioDeviceName)
+      || (state.audioDevices || []).find(d => d.isDefault || d.is_default);
     const isNetworkRenderer = Boolean(
       state.isDlnaActive ||
-      (activeDev && (activeDev.type === 'dlna' || activeDev.isNetwork || activeDev.is_network || activeDev.protocol === 'dlna' || activeDev.protocol === 'bluos'))
+      (activeDev && (
+        activeDev.type === 'dlna' ||
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
     );
-    const isLocalDspActive = !isNetworkRenderer && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm');
+    const isNetworkDspCapable = Boolean(
+      state.isUpnpNativeDsd ||
+      state.isSdmLink ||
+      state.dspActiveOutputTransport === 'upnp_native_dsd' ||
+      (activeDev && (activeDev.protocol === 'upnp_native_dsd' || activeDev.supportsNOS || activeDev.supports_nos || activeDev.supportsDSDDoP || activeDev.supports_dsd_dop))
+    );
+    const rawUpnpCont = String(state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || '').toLowerCase();
+    const isUpnpNativeDsd = Boolean(
+      isNetworkDspCapable &&
+      rawUpnpCont !== 'dop_s32_le' &&
+      rawUpnpCont !== 's32_le' &&
+      (state.isUpnpNativeDsd || (activeDev && (activeDev.supportsNativeDSD || activeDev.supports_native_dsd)))
+    );
+    const isLocalDspActive = (!isNetworkRenderer || isNetworkDspCapable) && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm');
     const srcRateVal = sourceRateHz || 44100;
     const srcBitsVal = sourceBitDepth || (isLossy ? 16 : (srcRateVal >= 48000 ? 24 : 16));
     const srcBitratePerCh = srcRateVal * srcBitsVal;
@@ -5569,7 +6779,14 @@
     const dsdMult = outDspRateHz >= 2822400
       ? Math.round(outDspRateHz / ((outDspRateHz % 48000 === 0) ? 48000 : 44100))
       : (badgeDsdMatch ? Number(badgeDsdMatch[1]) : (Number(state.dspRate) || 256));
-    const dsdBaseGrid = (srcRateVal % 48000 === 0 && state.dspClockPolicy !== 'strict_sacd_44k1') ? 48000 : 44100;
+    const policyNorm = String(state.dspClockPolicy || 'adaptiveDualGrid');
+    const policyLower = policyNorm.toLowerCase();
+    const uses48kDsdGrid = (srcRateVal % 48000 === 0) && (
+      policyLower === 'forcedualgriddop' ||
+      policyLower === 'force_dual_grid_dop' ||
+      ((policyLower === 'adaptivedualgrid' || policyLower === 'adaptive_dual_grid') && isUpnpNativeDsd)
+    );
+    const dsdBaseGrid = uses48kDsdGrid ? 48000 : 44100;
     const dsdClockHz = outDspRateHz >= 2822400 ? outDspRateHz : (dsdMult * dsdBaseGrid);
     const dsdFallbackToPcm = state.dspMode === 'sdm_dop' && outDspRateHz > 0 && outDspRateHz < 2822400;
     const isInsufficientDsd = Boolean(
@@ -5604,28 +6821,71 @@
     const saEnabled = sa.is_enabled !== false && sa.isEnabled !== false && sa.verdict !== 'disabled';
     const saVerdict = saEnabled ? (sa.verdict || 'analyzing') : '';
     const analyzedFrames = Number(sa.analyzed_frames_count !== undefined ? sa.analyzed_frames_count : (sa.analyzedFramesCount || 0));
-    const isPendingValidation = !saEnabled || !saVerdict || saVerdict === 'analyzing' || (state.playerState !== 'playing' && analyzedFrames === 0);
+    const isPendingValidation = Boolean(
+      saEnabled && (!saVerdict || saVerdict === 'analyzing' || (state.playerState !== 'playing' && analyzedFrames === 0))
+    );
     const isSpectralFake = !isPendingValidation && (saVerdict === 'upsampled' || saVerdict === 'lossy_transcode' || saVerdict === 'lossy_upscaled');
     const isSpectralZeroPad = !isPendingValidation && saVerdict === 'zero_padded';
 
-    // Color the play icon (.icon-dac) inside quality badges according to quality match / mismatch,
-    // or reset to gray (no color class) when a new track starts / while analyzing
+    // Detect active Lossy -> Lossless/Hi-Res and Lossless -> Hi-Res conversions immediately
+    const isLossyToLosslessOrHiRes = Boolean(
+      isLossy && (
+        isLocalDspActive ||
+        devRateHz > (sourceRateHz || 44100) + 500 ||
+        (Number(state.audioDeviceBitDepth) > 16 && !ratesMatch)
+      )
+    );
+    const isDspLosslessToHiRes = Boolean(
+      !isLossy && isLocalDspActive && srcRateVal <= 48500 && !isInsufficientDsd
+    );
+    const isCoreAudioLosslessToHiRes = Boolean(
+      !isLossy && !isLocalDspActive && srcRateVal <= 48500 && devRateHz > 48500
+    );
+
+    // Color the play icon (.icon-dac) inside quality badges according to quality match, active conversion, or spectral mismatch
     const sbDacBadge = document.getElementById('standby-dac-badge');
     const qualityBadges = [dom.audioQualityBadge, dom.mobileDacBadge, dom.desktopDacBadge, sbDacBadge].filter(Boolean);
+    const srcKhzShort = (srcRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+    const outSummaryLabel = isLocalDspActive
+      ? (state.dspMode === 'sdm_dop' ? `DSD${dsdMult}` : `NOS ${((Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600)) / 1000).toFixed(1).replace(/\.0$/, '')} ${IS_EN ? 'kHz' : 'кГц'}`)
+      : `${outBitDepth}-${IS_EN ? 'bit' : 'бит'} / ${rateKhz} ${IS_EN ? 'kHz' : 'кГц'}`;
+
     qualityBadges.forEach(badge => {
-      badge.classList.remove('quality-ok', 'quality-warn', 'quality-bad');
+      badge.classList.remove('quality-ok', 'quality-warn', 'quality-bad', 'quality-convert');
       if (isCdnStall) {
         badge.classList.add('quality-warn');
         badge.title = IS_EN
           ? 'Music.app receives 0 bytes from Apple Music CDN (aod.itunes.apple.com) — check DNS (1.1.1.1 / 8.8.8.8) or network route'
           : 'Music.app не получает аудиопоток с CDN Apple Music (aod.itunes.apple.com) — проверьте DNS (1.1.1.1 / 8.8.8.8) или маршрут сети';
       } else if (!isBufferingStream) {
-        badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
-        if (!isPendingValidation) {
-          const badgeQualityClass = isSpectralFake
-            ? 'quality-bad'
-            : ((isSpectralZeroPad || (!isLossy && !isHardwareMatched)) ? 'quality-warn' : 'quality-ok');
-          badge.classList.add(badgeQualityClass);
+        if (isSpectralFake) {
+          badge.classList.add('quality-bad');
+          badge.title = IS_EN
+            ? 'Spectral alert: lossy transcode or fake Hi-Res container detected'
+            : 'Спектральное предупреждение: обнаружен транскод из Lossy или апсемплинг в Hi-Res';
+        } else if (isLossyToLosslessOrHiRes) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN
+            ? `Lossy → Lossless/Hi-Res conversion (${formatBadge} → ${outSummaryLabel})`
+            : `Конвертация Lossy → Lossless/Hi-Res (${formatBadge} → ${outSummaryLabel})`;
+        } else if (isCoreAudioLosslessToHiRes) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN
+            ? `Lossless → Hi-Res conversion (${srcBitsVal}/${srcKhzShort} → ${outSummaryLabel})`
+            : `Конвертация Lossless → Hi-Res (${srcBitsVal}/${srcKhzShort} кГц → ${outSummaryLabel})`;
+        } else if (isSpectralZeroPad || (!isLossy && !isHardwareMatched)) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN ? 'Sample rate / bit-depth conversion active' : 'Активно преобразование частоты или разрядности';
+        } else if (isDspLosslessToHiRes) {
+          badge.classList.add('quality-convert');
+          badge.title = IS_EN
+            ? `Lossless → Hi-Res 64-bit DSP conversion (${srcBitsVal}/${srcKhzShort} kHz → ${outSummaryLabel})`
+            : `Конвертация Lossless → Hi-Res 64-бит DSP (${srcBitsVal}-бит/${srcKhzShort} кГц → ${outSummaryLabel})`;
+        } else if (!isPendingValidation) {
+          badge.classList.add('quality-ok');
+          badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
+        } else {
+          badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
         }
       } else {
         badge.title = IS_EN ? 'Buffering Apple Music stream…' : 'Буферизация потока Apple Music…';
@@ -5679,6 +6939,31 @@
     const bitUnit = IS_EN ? 'bit' : 'бит';
     const khzUnit = IS_EN ? 'kHz' : 'кГц';
 
+    const trellisBranchesFromOrder = (ord) => (ord === 1 ? 4 : (ord === 4 ? 8 : (ord === 16 ? 32 : 16)));
+    const ruBranchesWord = (n) => {
+      const mod100 = Math.abs(Math.round(n)) % 100;
+      const mod10 = mod100 % 10;
+      if (mod100 >= 11 && mod100 <= 19) return 'ветвей';
+      if (mod10 === 1) return 'ветвь';
+      if (mod10 >= 2 && mod10 <= 4) return 'ветви';
+      return 'ветвей';
+    };
+    const activeTrellisOrder = Number(state.dspTrellisOrder) || 8;
+    const activeTrellisBranches = Number(state.dspTrellisBranches) || trellisBranchesFromOrder(activeTrellisOrder);
+    const configuredTrellisBranches = Number(state.dspConfiguredTrellisBranches) || trellisBranchesFromOrder(Number(state.dspConfiguredTrellisOrder) || activeTrellisOrder);
+    const isTrellisGovStepped = Boolean(state.dspTrellisGovernorActive) && configuredTrellisBranches > activeTrellisBranches;
+    const activeBranchesLabel = IS_EN
+      ? `${activeTrellisBranches} branches`
+      : `${activeTrellisBranches} ${ruBranchesWord(activeTrellisBranches)}`;
+    const pillBranchesLabel = isTrellisGovStepped
+      ? (IS_EN ? `${activeTrellisBranches}/${configuredTrellisBranches} branches` : `${activeTrellisBranches}/${configuredTrellisBranches} ветвей`)
+      : activeBranchesLabel;
+    const detailBranchesLabel = isTrellisGovStepped
+      ? (IS_EN
+        ? `${activeTrellisBranches} of ${configuredTrellisBranches} branches (Auto)`
+        : `${activeTrellisBranches} из ${configuredTrellisBranches} ветвей (Авто)`)
+      : activeBranchesLabel;
+
     const signalNodeSourceEl = document.getElementById('signal-node-source');
     if (signalNodeSourceEl) {
       signalNodeSourceEl.classList.toggle('dsp-origin-highlight', Boolean(isLocalDspActive));
@@ -5686,9 +6971,11 @@
 
     if (dom.signalSourceBadge) {
       if (!isCdnStall && !isBufferingStream && isLocalDspActive) {
-        dom.signalSourceBadge.textContent = isLossy
-          ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
-          : `ALAC ${srcBitsVal}/${srcKhzFormatted}`;
+        dom.signalSourceBadge.textContent = isSpatialAtmos
+          ? 'Dolby Atmos'
+          : (isLossy
+            ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
+            : `ALAC ${srcBitsVal}/${srcKhzFormatted}`);
       } else {
         dom.signalSourceBadge.textContent = formatBadge;
       }
@@ -5707,12 +6994,16 @@
           span.textContent = text;
           return span;
         };
-        const codecLabel = isLossy
-          ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
-          : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS');
+        const codecLabel = isSpatialAtmos
+          ? 'DOLBY ATMOS (DOWNMIX)'
+          : (isLossy
+            ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
+            : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS'));
         originSpecsEl.appendChild(makePill(isLossy ? 'lossy' : 'lossless', codecLabel));
         originSpecsEl.appendChild(makePill('res', `${srcBitsVal}-${bitUnit} / ${srcKhzFormatted} ${khzUnit}`));
-        if (isLossy) {
+        if (isSpatialAtmos) {
+          originSpecsEl.appendChild(makePill('bitrate', `E-AC-3 ~${sourceBitRateKbps || 768} ${kbpsUnit}`));
+        } else if (isLossy) {
           originSpecsEl.appendChild(makePill('bitrate', `${sourceBitRateKbps || 256} ${kbpsUnit}`));
         } else if (sourceBitRateKbps && sourceBitRateKbps > 320) {
           originSpecsEl.appendChild(makePill('bitrate', `${formatKbps(sourceBitRateKbps)} ${kbpsUnit} (PCM ${formatKbps(pcmKbps)})`));
@@ -5721,7 +7012,7 @@
         }
         if (isLocalDspActive) {
           if (state.dspMode === 'sdm_dop') {
-            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult}`));
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult} • ${pillBranchesLabel}`));
           } else {
             const nosRate = Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
             const mult = Math.max(1, Math.round(nosRate / srcRateVal));
@@ -5741,48 +7032,121 @@
           ? 'Buffering Apple Music stream (waiting for decoder start)…'
           : 'Буферизация потока Apple Music (ожидание старта декодера)…';
       } else if (isLocalDspActive) {
-        dom.signalSourceDetails.textContent = isLossy
+        dom.signalSourceDetails.textContent = isSpatialAtmos
           ? (IS_EN
-            ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
-            : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
-          : (IS_EN
-            ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
-            : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`);
+            ? `Dolby Atmos E-AC-3 object stream → 48 kHz stereo downmix → 64-bit FP64 DSP engine`
+            : `Поток Dolby Atmos (E-AC-3) → даунмикс в стерео 48 кГц → подача в 64-битный движок DSP`)
+          : (isLossy
+            ? (IS_EN
+              ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
+              : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
+            : (IS_EN
+              ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
+              : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`));
       } else {
-        dom.signalSourceDetails.textContent = isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality;
+        dom.signalSourceDetails.textContent = isSpatialAtmos
+          ? (IS_EN ? 'Dolby Atmos (E-AC-3) → 48 kHz stereo downmix' : 'Dolby Atmos (E-AC-3) → стерео-даунмикс 48 кГц')
+          : (isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality);
       }
     }
     if (dom.signalDacRate) {
       dom.signalDacRate.textContent = `${rateKhz} кГц`;
     }
 
+    const isSdmLink = Boolean(
+      state.isSdmLink ||
+      (activeDev && (activeDev.isSDMLink || activeDev.is_sdm_link))
+    );
+    const sdmModeLabel = (String(state.sdmLinkTransport || (activeDev && (activeDev.sdmLinkTransport || activeDev.sdm_link_transport)) || 'udp-iso').toLowerCase() === 'tcp')
+      ? 'TCP'
+      : 'UDP-ISO';
+    const sdmWireLabel = String(
+      state.sdmLinkWireFormat || state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || 'dsd_u32_be'
+    ).toUpperCase();
+    const topo = state.signalPathTopology || {};
+    const dacOverrideName = String(topo.dac_name_override || '').trim();
+    const dacConnOverride = String(topo.dac_connection_label || '').trim();
+    const isBuiltInMacAudio = Boolean(
+      !isNetworkRenderer &&
+      !dacOverrideName &&
+      ((activeDev && activeDev.transportType === 'builtin') || state.dspActiveOutputTransport === 'builtin')
+    );
     const dacBadge = document.querySelector('#signal-node-dac .signal-node-badge');
     if (dacBadge) {
-      if (isNetworkRenderer) {
+      if (isSdmLink) {
+        dacBadge.textContent = `SDM-LINK ${sdmModeLabel}`;
+      } else if (isUpnpNativeDsd) {
+        dacBadge.textContent = IS_EN ? 'NETWORK DSD ENDPOINT' : 'СЕТЕВОЙ DSD ЭНДПОИНТ';
+      } else if (isNetworkRenderer) {
         const isBluOS = (activeDev && activeDev.protocol === 'bluos') || (state.audioDeviceName && state.audioDeviceName.includes('Bluesound'));
-        dacBadge.textContent = isBluOS ? 'СЕТЕВОЙ СТРИМЕР' : 'СЕТЕВОЙ ЦАП';
+        dacBadge.textContent = isBluOS
+          ? (IS_EN ? 'NETWORK STREAMER' : 'СЕТЕВОЙ СТРИМЕР')
+          : (IS_EN ? 'NETWORK DAC' : 'СЕТЕВОЙ ЦАП');
+      } else if (isBuiltInMacAudio) {
+        dacBadge.textContent = IS_EN ? 'BUILT-IN MAC AUDIO' : 'ВСТРОЕННЫЙ АУДИОВЫХОД';
       } else {
-        dacBadge.textContent = 'ВЫХОДНОЙ ЦАП';
+        dacBadge.textContent = IS_EN ? 'OUTPUT DAC' : 'ВЫХОДНОЙ ЦАП';
       }
     }
+    const rawCoreAudioName = state.audioDeviceName || 'Аудиовыход macOS';
     if (dom.signalDacName) {
-      dom.signalDacName.textContent = state.audioDeviceName || 'Аудиовыход macOS';
+      dom.signalDacName.textContent = dacOverrideName || rawCoreAudioName;
     }
+    const upnpContainerExt = String(
+      state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || 'dff'
+    ).toLowerCase();
     if (dom.signalDacDetails) {
-      if (isNetworkRenderer) {
+      let baseDacDetail = '';
+      if (isUpnpNativeDsd && isLocalDspActive) {
+        if (state.dspMode === 'sdm_dop') {
+          const dsdMhz = (dsdClockHz / 1000000).toFixed(2);
+          if (isSdmLink) {
+            baseDacDetail = IS_EN
+              ? `SDM-Link ${sdmModeLabel} Native DSD (${sdmWireLabel} • 1-bit / ${dsdMhz} MHz) • Direct ALSA DMA`
+              : `SDM-Link ${sdmModeLabel} Native DSD (${sdmWireLabel} • 1-бит / ${dsdMhz} МГц) • Прямой ALSA DMA`;
+          } else {
+            baseDacDetail = IS_EN
+              ? `UPnP Native DSD (.${upnpContainerExt} • 1-bit / ${dsdMhz} MHz) • AMR NAA / MPD`
+              : `UPnP Native DSD (.${upnpContainerExt} • 1-бит / ${dsdMhz} МГц) • AMR NAA / MPD`;
+          }
+        } else {
+          const nosRateVal = Number(state.dspOutputSampleRate || state.dspDoPCarrierRate || 705600);
+          const nosKhzVal = (nosRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+          if (isSdmLink) {
+            baseDacDetail = IS_EN
+              ? `SDM-Link ${sdmModeLabel} HQ NOS PCM (${sdmWireLabel} / ${nosKhzVal} kHz) • Direct ALSA DMA`
+              : `SDM-Link ${sdmModeLabel} HQ NOS PCM (${sdmWireLabel} / ${nosKhzVal} кГц) • Прямой ALSA DMA`;
+          } else {
+            baseDacDetail = IS_EN
+              ? `UPnP HQ NOS PCM (24-bit WAV / ${nosKhzVal} kHz) • AMR NAA / MPD`
+              : `UPnP HQ NOS PCM (24-бит WAV / ${nosKhzVal} кГц) • AMR NAA / MPD`;
+          }
+        }
+      } else if (isNetworkRenderer) {
         const isBluOS = (activeDev && activeDev.protocol === 'bluos') || (state.audioDeviceName && state.audioDeviceName.includes('Bluesound'));
-        if (isLossy) {
+        if (isSdmLink) {
+          baseDacDetail = IS_EN
+            ? `SDM-Link ${sdmModeLabel} Bit-Perfect PCM • ${outBitDepth}-bit / ${rateKhz} kHz • Direct ALSA DMA`
+            : `SDM-Link ${sdmModeLabel} Bit-Perfect PCM • ${outBitDepth}-бит / ${rateKhz} кГц • Прямой ALSA DMA`;
+        } else if (isLossy) {
           const protoName = isBluOS ? 'BluOS PCM Stream' : 'DLNA / UPnP';
-          dom.signalDacDetails.textContent = `Сетевой PCM стриминг (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
+          baseDacDetail = `Сетевой PCM стриминг (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
         } else {
           const isHiRes = devRateHz > 48000;
-          const protoName = isBluOS ? (isHiRes ? 'BluOS Hi-Res Stream' : 'BluOS Lossless Stream') : 'DLNA / UPnP';
+          const protoName = isBluOS ? (isHiRes ? 'BluOS Hi-Res Stream' : 'BluOS Lossless Stream') : (isUpnpNativeDsd ? 'UPnP Native DSD Ready' : 'DLNA / UPnP');
           const streamLabel = isHiRes ? 'Сетевой Hi-Res стриминг' : 'Сетевой Lossless стриминг';
-          dom.signalDacDetails.textContent = `${streamLabel} (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
+          baseDacDetail = `${streamLabel} (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
         }
       } else {
-        dom.signalDacDetails.textContent = `Прямое подключение macOS CoreAudio HAL (${outBitDepth}-бит / ${rateKhz} кГц)`;
+        baseDacDetail = `Прямое подключение macOS CoreAudio HAL (${outBitDepth}-бит / ${rateKhz} кГц)`;
       }
+      const connPrefix = dacConnOverride
+        ? (IS_EN ? `Input: ${dacConnOverride} • ` : `Вход: ${dacConnOverride} • `)
+        : '';
+      const hwSuffix = (dacOverrideName && state.audioDeviceName && dacOverrideName.toLowerCase() !== state.audioDeviceName.toLowerCase())
+        ? `\nCoreAudio: ${state.audioDeviceName}`
+        : '';
+      dom.signalDacDetails.textContent = `${connPrefix}${baseDacDetail}${hwSuffix}`;
     }
     const signalEngineBadge = document.getElementById('signal-engine-badge');
     const signalEngineName = document.getElementById('signal-engine-name');
@@ -5792,10 +7156,10 @@
 
     const dspPresetSubEl = document.getElementById('dsp-preset-subtitle');
     if (dspPresetSubEl) {
-      if (isNetworkRenderer) {
+      if (isNetworkRenderer && !isUpnpNativeDsd) {
         dspPresetSubEl.textContent = IS_EN
-          ? 'External network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
-          : 'Активен внешний сетевой плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
+          ? 'PCM-only network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
+          : 'Активен PCM-плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
       } else if (state.dspActivePresetSubtitle) {
         dspPresetSubEl.textContent = translateTextToEn(state.dspActivePresetSubtitle);
       }
@@ -5828,12 +7192,17 @@
     syncMasteringRestorationBadgesOnly();
     syncLateNightBadgeOnly();
 
-    if (!isNetworkRenderer && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm')) {
+    if (isLocalDspActive) {
       const isDSD = (state.dspMode === 'sdm_dop');
-      const mhz = ((state.dspOutputSampleRate || 11289600) / 1000000).toFixed(2);
-      const dopKhz = ((state.dspDoPCarrierRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
+      const mhz = ((dsdClockHz || state.dspOutputSampleRate || 11289600) / 1000000).toFixed(2);
+      const nosOrDopRateHz = isUpnpNativeDsd && !isDSD
+        ? (state.dspOutputSampleRate || 705600)
+        : (state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
+      const dopKhz = (nosOrDopRateHz / 1000).toFixed(1).replace(/\.0$/, '');
       if (signalEngineBadge) {
-        signalEngineBadge.textContent = isDSD ? `${mhz} МГц · 1-Bit` : `${dopKhz} кГц · NOS`;
+        signalEngineBadge.textContent = isDSD
+          ? (isUpnpNativeDsd ? `${mhz} МГц · Native` : `${mhz} МГц · 1-Bit`)
+          : `${dopKhz} кГц · NOS`;
       }
       if (signalEngineName) {
         const presetLabel = (state.dspActivePresetName && state.dspActivePresetId !== 'unsaved_custom')
@@ -5842,23 +7211,46 @@
         signalEngineName.textContent = translateTextToEn(presetLabel);
       }
       if (signalEngineMeta) {
-        const kernLabel = (state.dspOversamplerBackend === 'metalOverlapSave') ? 'Metal GPU df64' : 'AMX FP64';
+        const kernLabel = (state.dspOversamplerBackend === 'metalOverlapSave') ? 'Sinc-M 262k FP64' : 'AMX 64k FP64';
         const phaseLabel = (state.dspPhaseMode === 'minimumPhase') ? 'Min-Phase' : 'Lin-Phase';
+        const trellisMeta = (activeTrellisOrder === 1)
+          ? `Trellis M=1 • ${detailBranchesLabel}`
+          : `Trellis M=${activeTrellisOrder} • ${detailBranchesLabel}, L=20`;
+        const nosModeKey = String(state.dspNosDitherMode || 'lns15');
+        const nosBits = Number(state.dspNosTargetBits)
+          || ((nosModeKey === 'lns15_r2r20' || nosModeKey === 'ns9_r2r20') ? 20 : 24);
+        const nosShaperText = (nosModeKey === 'tpdf')
+          ? 'Linear TPDF Dither'
+          : ((nosModeKey === 'ns9_r2r20') ? 'Gerzon-Craven NS9 (-38 dB)' : 'Gerzon-Craven LNS15 (-48 dB)');
+        const zohTag = (state.dspZohCompensation !== false) ? ' • ZOH sinc⁻¹' : '';
+        const ladderTag = (nosBits === 20) ? ' R2R' : '';
+        const dsdTransportTail = isUpnpNativeDsd
+          ? `UPnP Native DSD (.${upnpContainerExt} • ${mhz} ${IS_EN ? 'MHz' : 'МГц'})`
+          : `DoP (${dopKhz} ${khzUnit})`;
         const baseMeta = isDSD
-          ? `${kernLabel} (${phaseLabel}) → Trellis M=${state.dspTrellisOrder || 8} (${state.dspProfile || '7EC-Balanced'}) → DoP (${dopKhz} кГц)`
-          : `${kernLabel} (${phaseLabel}) → 15-Order LNS15 Shaper (${dopKhz} кГц / 24-бит)`;
+          ? `${kernLabel} (${phaseLabel}) → ${trellisMeta} (${state.dspProfile || '7EC-Balanced'}) → ${dsdTransportTail}`
+          : `${kernLabel} (${phaseLabel}${zohTag}) → ${nosShaperText} (${dopKhz} ${khzUnit} / ${nosBits}-${bitUnit}${ladderTag})`;
         signalEngineMeta.textContent = `${baseMeta}${allPreDspSuffixes}`;
       }
       if (dom.signalDacRate) {
-        dom.signalDacRate.textContent = isDSD ? `DoP ${dopKhz} кГц` : `${dopKhz} кГц`;
+        dom.signalDacRate.textContent = isDSD
+          ? (isUpnpNativeDsd ? `Native DSD${dsdMult}` : `DoP ${dopKhz} ${khzUnit}`)
+          : `${dopKhz} ${khzUnit}`;
       }
       if (dspTelemPill && dspTelemText) {
         dspTelemPill.classList.remove('hidden');
         const hogTxt = state.dspIsHogMode ? 'Hog Mode' : 'Shared';
         const intTxt = state.dspIsIntegerMode ? 'Integer' : 'Float';
+        const branchSeg = isDSD ? ` • ${detailBranchesLabel}` : '';
         const cpuTxt = Number(state.dspCpuLoadPercent || 0).toFixed(1);
         const bufTxt = Math.round(Number(state.dspRingBufferFillPercent || 0));
-        dspTelemText.textContent = `🟢 ${hogTxt} • ${intTxt} • CPU ${cpuTxt}% • Буфер ${bufTxt}%`;
+        if (isUpnpNativeDsd) {
+          dspTelemText.textContent = isDSD
+            ? `🟢 UPnP Native DSD${dsdMult} (.${upnpContainerExt})${branchSeg} • CPU ${cpuTxt}%`
+            : `🟢 UPnP HQ NOS (${dopKhz} ${khzUnit} WAV) • CPU ${cpuTxt}%`;
+        } else {
+          dspTelemText.textContent = `🟢 ${hogTxt} • ${intTxt}${branchSeg} • CPU ${cpuTxt}% • ${IS_EN ? 'Buffer' : 'Буфер'} ${bufTxt}%`;
+        }
       }
     } else {
       if (signalEngineBadge) signalEngineBadge.textContent = '0.0 dB FS';
@@ -5888,16 +7280,21 @@
     const signalVerifiedCard = document.querySelector('#quality-modal .signal-verified-card');
     const signalVerifiedTitle = document.querySelector('#quality-modal .signal-verified-title');
     const signalVerifiedDesc = document.querySelector('#quality-modal .signal-verified-desc');
-    const shouldHideDspBanner = isLocalDspActive && !isInsufficientDsd && !isSpectralFake && !isSpectralZeroPad;
+    const shouldHideDspBanner = isLocalDspActive && !isSpatialAtmos && !isInsufficientDsd && !isSpectralFake && !isSpectralZeroPad;
     const hasTopWarning = isLocalDspActive
-      ? (isInsufficientDsd || isSpectralFake || isSpectralZeroPad)
-      : (!isVerified || isSpectralFake || isSpectralZeroPad);
+      ? (isSpatialAtmos || isInsufficientDsd || isSpectralFake || isSpectralZeroPad)
+      : (!isVerified || isSpatialAtmos || isSpectralFake || isSpectralZeroPad);
     if (signalVerifiedCard) {
       signalVerifiedCard.classList.toggle('hidden', shouldHideDspBanner);
       signalVerifiedCard.classList.toggle('warning', hasTopWarning);
     }
     if (!shouldHideDspBanner && signalVerifiedTitle && signalVerifiedDesc) {
-      if (saVerdict === 'lossy_upscaled') {
+      if (isSpatialAtmos) {
+        signalVerifiedTitle.textContent = IS_EN ? 'Dolby Atmos Downmix (48 kHz)' : 'Даунмикс Dolby Atmos (48 кГц)';
+        signalVerifiedDesc.textContent = IS_EN
+          ? 'Playing a lossy Dolby Atmos (E-AC-3) stream downmixed to 48 kHz (e.g. from an offline Spatial download). Remove the Spatial download or play the stereo ALAC master for Bit-Perfect output.'
+          : 'Воспроизводится сжатый поток Dolby Atmos (E-AC-3) с даунмиксом в 48 кГц (например, из старой офлайн-загрузки). Для чистого Bit-Perfect стерео удалите Spatial-загрузку в Music.app.';
+      } else if (saVerdict === 'lossy_upscaled') {
         signalVerifiedTitle.textContent = 'Обнаружен апскейл Lossy (128 → 256 kbps)';
         signalVerifiedDesc.textContent = sa.verdict_description || sa.verdictDescription || 'Спектр жестко обрезан ниже 16.5 кГц — низкобитрейтный исходник (MP3/AAC 128 kbps) перекодирован в AAC 256 kbps.';
       } else if (saVerdict === 'lossy_transcode') {
@@ -5956,8 +7353,276 @@
         }
       }
     }
+    renderCustomSignalPathNodes({
+      isLocalDspActive,
+      isUpnpNativeDsd,
+      dsdMult,
+      outBitDepth,
+      rateKhz,
+      khzUnit,
+      bitUnit
+    });
     syncSignalPathAmpNode();
+    syncHiResBridgeRequirementBannerUI();
+    if (typeof syncSignalPathTabsAndOverviewUI === 'function') {
+      syncSignalPathTabsAndOverviewUI({
+        isLocalDspActive,
+        isUpnpNativeDsd,
+        dsdMult,
+        dsdClockHz,
+        outBitDepth,
+        rateKhz,
+        khzUnit,
+        bitUnit,
+        isVerified,
+        isLossy,
+        isDeClipActive,
+        isDeEsserActive,
+        isDrcActive,
+        hasRoomEq: Boolean(roomEqSuffix)
+      });
+    }
     renderSpectralAnalysisUI();
+  }
+
+  const SIGNAL_TOPO_ROLE_META = {
+    ddc: {
+      badgeRu: 'DDC КОНВЕРТЕР',
+      badgeEn: 'DDC CONVERTER',
+      shortRu: 'DDC',
+      shortEn: 'DDC',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'USB → I²S'
+    },
+    reclocker: {
+      badgeRu: 'МАСТЕР-КЛОК / РЕКЛОКЕР',
+      badgeEn: 'MASTER CLOCK / RECLOCKER',
+      shortRu: 'Клок',
+      shortEn: 'Clock',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'USB 2.0 • OCXO'
+    },
+    streamer: {
+      badgeRu: 'ЦИФРОВОЙ ТРАНСПОРТ',
+      badgeEn: 'DIGITAL BRIDGE',
+      shortRu: 'Транспорт',
+      shortEn: 'Bridge',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'Ethernet → USB'
+    },
+    dac: {
+      badgeRu: 'ВНЕШНИЙ ЦАП',
+      badgeEn: 'EXTERNAL DAC',
+      shortRu: 'ЦАП',
+      shortEn: 'DAC',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'I²S LVDS'
+    },
+    preamp: {
+      badgeRu: 'ПРЕДУСИЛИТЕЛЬ',
+      badgeEn: 'PREAMPLIFIER',
+      shortRu: 'Пред',
+      shortEn: 'Preamp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR Balanced'
+    },
+    power_amp: {
+      badgeRu: 'УСИЛИТЕЛЬ МОЩНОСТИ',
+      badgeEn: 'POWER AMPLIFIER',
+      shortRu: 'Мощник',
+      shortEn: 'Power Amp',
+      defaultPlacement: 'after_amp',
+      defaultConn: 'XLR Balanced'
+    },
+    integrated_amp: {
+      badgeRu: 'ИНТЕГРАЛЬНЫЙ УСИЛИТЕЛЬ',
+      badgeEn: 'INTEGRATED AMPLIFIER',
+      shortRu: 'Усилитель',
+      shortEn: 'Amp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR / RCA'
+    },
+    headphone_amp: {
+      badgeRu: 'УСИЛИТЕЛЬ НАУШНИКОВ',
+      badgeEn: 'HEADPHONE AMPLIFIER',
+      shortRu: 'Усил. наушн.',
+      shortEn: 'Head-Amp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR Balanced'
+    },
+    speakers: {
+      badgeRu: 'АКУСТИКА / НАУШНИКИ',
+      badgeEn: 'OUTPUT TRANSDUCERS',
+      shortRu: 'Акустика',
+      shortEn: 'Speakers',
+      defaultPlacement: 'after_amp',
+      defaultConn: 'Speaker Cable'
+    },
+    custom: {
+      badgeRu: 'УСТРОЙСТВО ТРАКТА',
+      badgeEn: 'SIGNAL STAGE',
+      shortRu: 'Узел',
+      shortEn: 'Stage',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR / RCA'
+    }
+  };
+
+  function getSignalStageRoleMeta(role) {
+    return SIGNAL_TOPO_ROLE_META[String(role || '').toLowerCase()] || SIGNAL_TOPO_ROLE_META.custom;
+  }
+
+  let lastRenderedCustomSignalKey = '';
+
+  function renderCustomSignalPathNodes(ctx) {
+    const slotBefore = dom.signalCustomBeforeDac || document.getElementById('signal-custom-before-dac');
+    const slotAfterDac = dom.signalCustomAfterDac || document.getElementById('signal-custom-after-dac');
+    const slotAfterAmp = dom.signalCustomAfterAmp || document.getElementById('signal-custom-after-amp');
+    if (!slotBefore && !slotAfterDac && !slotAfterAmp) return;
+
+    const topo = state.signalPathTopology || {};
+    const allNodes = Array.isArray(topo.nodes) ? topo.nodes : [];
+    const enabledNodes = allNodes.filter((n) => n && n.enabled !== false && String(n.name || '').trim());
+
+    const liveRateLabel = ctx.isLocalDspActive
+      ? (state.dspMode === 'sdm_dop'
+        ? (ctx.isUpnpNativeDsd ? `Native DSD${ctx.dsdMult}` : `DoP DSD${ctx.dsdMult}`)
+        : `${((Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600)) / 1000).toFixed(1).replace(/\.0$/, '')} ${ctx.khzUnit} NOS`)
+      : `${ctx.outBitDepth}-${ctx.bitUnit} / ${ctx.rateKhz} ${ctx.khzUnit}`;
+
+    const cacheKey = `${IS_EN ? 'en' : 'ru'}|${liveRateLabel}|${JSON.stringify(enabledNodes)}`;
+    if (cacheKey === lastRenderedCustomSignalKey) {
+      return;
+    }
+    lastRenderedCustomSignalKey = cacheKey;
+
+    [slotBefore, slotAfterDac, slotAfterAmp].forEach((slot) => {
+      if (slot) slot.innerHTML = '';
+    });
+    if (enabledNodes.length === 0) return;
+
+    const buildStageFragment = (node) => {
+      const frag = document.createDocumentFragment();
+      const connEl = document.createElement('div');
+      connEl.className = 'signal-connector';
+      connEl.innerHTML = '<div class="signal-connector-line"></div>';
+      frag.appendChild(connEl);
+
+      const meta = getSignalStageRoleMeta(node.role);
+      const placement = String(node.placement || meta.defaultPlacement);
+      const isDigitalBefore = placement === 'before_dac';
+      const connText = String(node.connection || meta.defaultConn).trim();
+      const customNote = String(node.details || '').trim();
+      const defaultDesc = isDigitalBefore
+        ? (IS_EN ? `Digital stage • ${liveRateLabel}` : `Цифровой каскад • ${liveRateLabel}`)
+        : (node.role === 'dac'
+          ? (IS_EN ? `D/A Conversion • ${liveRateLabel}` : `Цифро-аналоговое преобразование • ${liveRateLabel}`)
+          : (IS_EN ? 'Analog signal stage' : 'Аналоговый каскад тракта'));
+
+      const card = document.createElement('div');
+      card.className = 'signal-node is-custom-stage';
+      card.innerHTML = `
+        <div class="signal-node-dot ${isDigitalBefore ? 'visual-stage' : 'visual-analog'}"></div>
+        <div class="signal-node-main">
+          <div class="signal-node-top">
+            <span class="signal-node-badge">${escapeHtml(IS_EN ? meta.badgeEn : meta.badgeRu)}</span>
+            <span class="signal-node-format">${escapeHtml(connText)}</span>
+          </div>
+          <div class="signal-node-name" data-dynamic-text="true">${escapeHtml(String(node.name).trim())}</div>
+          <div class="signal-node-meta">${escapeHtml(customNote ? `${defaultDesc} • ${customNote}` : defaultDesc)}</div>
+        </div>
+      `;
+      frag.appendChild(card);
+      return frag;
+    };
+
+    enabledNodes.forEach((node) => {
+      const meta = getSignalStageRoleMeta(node.role);
+      const placement = String(node.placement || meta.defaultPlacement);
+      const targetSlot = placement === 'before_dac'
+        ? slotBefore
+        : (placement === 'after_amp' ? slotAfterAmp : slotAfterDac);
+      if (targetSlot) {
+        targetSlot.appendChild(buildStageFragment(node));
+      }
+    });
+  }
+
+  function handleSignalPathTopologyMessage(data) {
+    if (!data || typeof data !== 'object') return;
+    const rawNodes = Array.isArray(data.nodes) ? data.nodes : [];
+    state.signalPathTopology = {
+      device_uid: String(data.device_uid || '').trim(),
+      device_name: String(data.device_name || '').trim(),
+      nodes: rawNodes.map((n) => ({
+        id: String((n && n.id) || `stage-${Math.random().toString(36).slice(2, 9)}`),
+        role: String((n && n.role) || 'custom'),
+        name: String((n && n.name) || '').trim(),
+        connection: String((n && n.connection) || '').trim(),
+        details: String((n && n.details) || '').trim(),
+        placement: String((n && n.placement) || 'after_dac'),
+        enabled: !n || n.enabled !== false
+      })).filter((n) => Boolean(n.name)),
+      dac_name_override: String(data.dac_name_override || '').trim(),
+      dac_connection_label: String(data.dac_connection_label || '').trim(),
+      amp_role: String(data.amp_role || 'integrated_amp').trim().toLowerCase(),
+      amp_name_override: String(data.amp_name_override || '').trim(),
+      amp_connection_label: String(data.amp_connection_label || '').trim()
+    };
+    state.signalPathTopologyLoaded = true;
+    lastRenderedCustomSignalKey = '';
+    updateSignalPathDetails();
+  }
+
+  function syncHiResBridgeRequirementBannerUI() {
+    const activeDev = (state.audioDevices || []).find(
+      (d) => d && (d.name === state.audioDeviceName || d.isDefault || d.is_default)
+    );
+    const isNetworkRenderer = Boolean(
+      state.isDlnaActive ||
+      (activeDev && (
+        activeDev.type === 'dlna' ||
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
+    );
+    const selectedOrActiveMode = (state.dspSelectedMode && state.dspSelectedMode !== 'passthrough')
+      ? state.dspSelectedMode
+      : (state.dspMode || 'passthrough');
+    const isNosOrDsdSelected = !isNetworkRenderer && (selectedOrActiveMode === 'sdm_dop' || selectedOrActiveMode === 'hq_nos_pcm');
+    const needsDriverInstall = isNosOrDsdSelected && (state.hiresBridgeInstalled === false);
+
+    const bannerEl = dom.dspHiResBridgeBanner || document.getElementById('dsp-hires-bridge-banner');
+    const bannerTitleEl = dom.dspHiResBridgeTitle || document.getElementById('dsp-hires-bridge-title');
+    const bannerDescEl = dom.dspHiResBridgeDesc || document.getElementById('dsp-hires-bridge-desc');
+    if (bannerEl) {
+      bannerEl.classList.toggle('hidden', !needsDriverInstall);
+      if (needsDriverInstall) {
+        if (bannerTitleEl) {
+          const rawTitle = selectedOrActiveMode === 'sdm_dop'
+            ? 'Для DSD (DoP) требуется драйвер AMR Hi-Res (192/384 кГц)'
+            : 'Для HQ NOS PCM требуется драйвер AMR Hi-Res (192/384 кГц)';
+          bannerTitleEl.textContent = translateTextToEn(rawTitle);
+        }
+        if (bannerDescEl) {
+          bannerDescEl.textContent = translateTextToEn(
+            'Для захвата 176.4 / 192 кГц без урезания до 96 кГц в Hog Mode откройте «Настройки → Гибридный DSP» на Mac и нажмите «Установить драйвер…».'
+          );
+        }
+      }
+    }
+
+    const pillEl = dom.playerHiResBridgePill || document.getElementById('player-hires-bridge-pill');
+    const pillTextEl = dom.playerHiResBridgePillText || document.getElementById('player-hires-bridge-pill-text');
+    if (pillEl) {
+      pillEl.classList.toggle('hidden', !needsDriverInstall);
+      if (needsDriverInstall && pillTextEl) {
+        pillTextEl.textContent = translateTextToEn('Установите драйвер AMR Hi-Res на Mac');
+      }
+    }
   }
 
   let spectralPollTimer = null;
@@ -6084,6 +7749,15 @@
     const barsWrap = cachedStandbyRtaBarsWrap;
     if (!backdrop || !barsWrap) return;
 
+    const visMode = state.standbyVisualMode || 'rta';
+    if (typeof syncStandbyVisualModeUI === 'function') {
+      syncStandbyVisualModeUI();
+    }
+    if (visMode === 'minimal') {
+      backdrop.classList.add('hidden');
+      return;
+    }
+
     backdrop.classList.toggle('hidden', !saEnabled);
     if (!saEnabled || !isStandbyOrLandscapeVisible()) return;
 
@@ -6194,6 +7868,11 @@
       : (IS_EN ? 'Mastering Dynamic Range (TT DR)' : 'Динамический диапазон мастеринга (TT DR)');
 
     ['player-dr-badge', 'mobile-dr-badge'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+
+    ['audio-quality-dr-inline', 'mobile-dac-dr-inline'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.toggle('hidden', !hasDr);
@@ -6541,8 +8220,11 @@
     }
 
     const roomActionsEl = document.getElementById('room-measure-actions');
+    const roomMicSourceRowEl = document.getElementById('room-mic-source-row');
+    const roomMicSourceSelect = document.getElementById('room-mic-source-select');
     const roomLockedEl = document.getElementById('room-measure-locked-note');
     const btnStartRoom = document.getElementById('btn-start-room-measure');
+    const btnPinkRoom = document.getElementById('btn-toggle-pink-noise');
     const btnUploadRoom = document.getElementById('btn-upload-room-audio');
     const roomToggleBtn = document.getElementById('btn-room-eq-toggle');
     const roomProfileSelect = document.getElementById('room-profile-select');
@@ -6554,8 +8236,17 @@
     if (roomActionsEl) {
       roomActionsEl.classList.toggle('hidden', !canMeasureRoom);
     }
+    if (roomMicSourceRowEl) {
+      roomMicSourceRowEl.classList.toggle('hidden', !canMeasureRoom);
+    }
+    if (roomMicSourceSelect) {
+      roomMicSourceSelect.disabled = !canMeasureRoom || state.isMeasuringRoom;
+    }
     if (btnStartRoom) {
       btnStartRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;
+    }
+    if (btnPinkRoom) {
+      btnPinkRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;
     }
     if (btnUploadRoom) {
       btnUploadRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;
@@ -6862,12 +8553,14 @@
     ensureStandbyRtaAnimLoop();
     send({ action: 'get_dsp_settings' });
     send({ action: 'get_spectral_analysis' });
+    send({ action: 'get_signal_path_topology' });
     syncSpectralPolling();
   };
 
   if (dom.audioQualityBadge) dom.audioQualityBadge.addEventListener('click', openQualityModal);
   if (dom.desktopDacBadge) dom.desktopDacBadge.addEventListener('click', openQualityModal);
   if (dom.mobileDacBadge) dom.mobileDacBadge.addEventListener('click', openQualityModal);
+  if (dom.playerHiResBridgePill) dom.playerHiResBridgePill.addEventListener('click', openQualityModal);
   const playerDrBadgeEl = document.getElementById('player-dr-badge');
   const mobileDrBadgeEl = document.getElementById('mobile-dr-badge');
   const standbyDacBadgeEl = document.getElementById('standby-dac-badge');
@@ -6940,28 +8633,69 @@
     }
     state.audioDevices = list;
 
+    const wasDlnaActive = Boolean(state.isDlnaActive);
     const currentDevObj = (data && !Array.isArray(data) && data.current_device && typeof data.current_device === 'object')
       ? data.current_device
       : null;
     const defaultDev = list.find(d => d && (d.isDefault || d.is_default)) || currentDevObj;
     if (defaultDev) {
       state.audioDeviceName = defaultDev.name || defaultDev.friendlyName || state.audioDeviceName;
-      if (defaultDev.currentSampleRate || defaultDev.sampleRate) {
-        state.audioDeviceSampleRate = defaultDev.currentSampleRate || defaultDev.sampleRate;
-      }
       const isNet = Boolean(
         defaultDev.type === 'dlna' ||
         defaultDev.isNetwork ||
         defaultDev.is_network ||
         defaultDev.protocol === 'dlna' ||
         defaultDev.protocol === 'bluos' ||
+        defaultDev.protocol === 'upnp_native_dsd' ||
         (typeof defaultDev.uid === 'string' && defaultDev.uid.startsWith('dlna:'))
       );
+      const devCurrentRate = Number(defaultDev.currentSampleRate || defaultDev.sampleRate || 0);
+      const devMaxRate = Number(defaultDev.maxSampleRate || 0);
+      if (devCurrentRate > 0 && (!isNet || devCurrentRate !== devMaxRate || !state.audioDeviceSampleRate)) {
+        state.audioDeviceSampleRate = devCurrentRate;
+      }
+      const isUpnpDsd = Boolean(
+        isNet && (defaultDev.protocol === 'upnp_native_dsd' || defaultDev.supportsNativeDSD || defaultDev.supports_native_dsd || defaultDev.isSDMLink || defaultDev.is_sdm_link)
+      );
       state.isDlnaActive = isNet;
+      state.isUpnpNativeDsd = isUpnpDsd;
+      state.isSdmLink = Boolean(isNet && (defaultDev.isSDMLink || defaultDev.is_sdm_link));
+      state.sdmLinkTransport = String(defaultDev.sdmLinkTransport || defaultDev.sdm_link_transport || '');
+      if (defaultDev.preferredDSDContainer || defaultDev.preferred_dsd_container) {
+        state.upnpDsdContainer = String(defaultDev.preferredDSDContainer || defaultDev.preferred_dsd_container);
+      }
     }
     renderAudioDevicesList();
     if (state.lastDspSettings && typeof state.lastDspSettings === 'object') {
-      state.lastDspSettings = Object.assign({}, state.lastDspSettings, { is_dlna_active: state.isDlnaActive });
+      const nextDspPatch = {
+        is_dlna_active: state.isDlnaActive,
+        is_upnp_native_dsd: Boolean(state.isUpnpNativeDsd)
+      };
+      if (wasDlnaActive && !state.isDlnaActive) {
+        const prevCfgMode = String(state.lastDspSettings.configured_mode || state.lastDspSettings.mode || '');
+        const prevCfgDsd = Number(state.lastDspSettings.configured_dsd_rate || state.lastDspSettings.dsd_rate || 0);
+        if (prevCfgMode === 'sdm_dop' && prevCfgDsd >= 512) {
+          const bpPreset = Array.isArray(state.dspPresets)
+            ? state.dspPresets.find((p) => p && p.id === 'builtin_passthrough')
+            : null;
+          nextDspPatch.mode = 'passthrough';
+          nextDspPatch.configured_mode = 'passthrough';
+          nextDspPatch.active_preset_id = 'builtin_passthrough';
+          nextDspPatch.configured_preset_id = 'builtin_passthrough';
+          nextDspPatch.active_preset_name = (bpPreset && bpPreset.name)
+            ? bpPreset.name
+            : (IS_EN ? 'Bit-Perfect Passthrough (Off)' : 'Bit-Perfect Passthrough (Выкл)');
+          nextDspPatch.active_preset_subtitle = (bpPreset && bpPreset.subtitle)
+            ? bpPreset.subtitle
+            : (IS_EN
+              ? 'Direct bit-exact PCM transfer without oversampling or modulation'
+              : 'Прямая побитовая передача PCM без оверсэмплинга и модуляции');
+          nextDspPatch.is_running = false;
+          nextDspPatch.output_sample_rate = 0;
+          nextDspPatch.dop_carrier_rate = 0;
+        }
+      }
+      state.lastDspSettings = Object.assign({}, state.lastDspSettings, nextDspPatch);
       updateDSPSettingsUI(state.lastDspSettings);
     } else {
       applyDeviceCapabilityPermissionsUI();
@@ -6991,6 +8725,13 @@
       let iconSvg = '';
       let subtitle = '';
 
+      const devIsSdmLink = Boolean(isDLNA && (dev.isSDMLink || dev.is_sdm_link));
+      const devSdmMode = String(dev.sdmLinkTransport || dev.sdm_link_transport || 'udp-iso').toLowerCase() === 'tcp' ? 'TCP' : 'UDP-ISO';
+      const devNativeDsd = Boolean(isDLNA && (dev.supportsNativeDSD || dev.supports_native_dsd || (!devIsSdmLink && dev.protocol === 'upnp_native_dsd')));
+      const devMaxDsd = Number(dev.maxDSDRate || dev.max_dsd_rate || (devNativeDsd ? 512 : 0));
+      const devMaxKhz = Math.round((Number(dev.maxSampleRate || dev.max_sample_rate || 768000)) / 1000);
+      const devContainer = String(dev.preferredDSDContainer || dev.preferred_dsd_container || 'dff').toUpperCase();
+
       if (isDLNA) {
         iconSvg = `
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -7000,7 +8741,24 @@
             <line x1="6" y1="18" x2="6.01" y2="18"/>
           </svg>
         `;
-        subtitle = `Сетевой стример • До 192 кГц Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`;
+        if (devIsSdmLink) {
+          const dsdCap = devMaxDsd >= 64
+            ? (devNativeDsd
+              ? `Native DSD${devMaxDsd} (${escapeHtml(devContainer)}) & `
+              : `DoP DSD${devMaxDsd} & `)
+            : '';
+          subtitle = IS_EN
+            ? `SDM-Link v1 ${devSdmMode} • ${dsdCap}PCM up to ${devMaxKhz} kHz • ${escapeHtml(dev.manufacturer || 'ALSA Direct')}`
+            : `SDM-Link v1 ${devSdmMode} • ${dsdCap}PCM до ${devMaxKhz} кГц • ${escapeHtml(dev.manufacturer || 'ALSA Direct')}`;
+        } else {
+          subtitle = devNativeDsd
+            ? (IS_EN
+              ? `UPnP Native DSD512 (${escapeHtml(devContainer)}) & HQ NOS 768 kHz • ${escapeHtml(dev.manufacturer || 'Linux UPnP / MPD')}`
+              : `UPnP Native DSD512 (${escapeHtml(devContainer)}) & HQ NOS 768 кГц • ${escapeHtml(dev.manufacturer || 'Linux UPnP / MPD')}`)
+            : (IS_EN
+              ? `Network Streamer • Up to 192 kHz Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`
+              : `Сетевой стример • До 192 кГц Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`);
+        }
       } else {
         iconSvg = `
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -7013,6 +8771,7 @@
         subtitle = `${rateText} • Bit-Perfect ${ratesCount > 0 ? `(${ratesCount} частот)` : ''}`;
       }
 
+      const netBadgeText = devNativeDsd ? 'NATIVE DSD' : (devIsSdmLink ? 'SDM-LINK' : 'DLNA');
       item.innerHTML = `
         <div class="audio-device-icon">
           ${iconSvg}
@@ -7020,7 +8779,7 @@
         <div class="audio-device-info">
           <div class="audio-device-name">
             <span class="audio-device-title">${escapeHtml(dev.name || (isDLNA ? 'DLNA Стример' : 'Аудиовыход'))}</span>
-            ${isDLNA ? '<span class="badge-dlna">DLNA</span>' : ''}
+            ${isDLNA ? `<span class="badge-dlna">${netBadgeText}</span>` : ''}
           </div>
           <div class="audio-device-meta">${subtitle}</div>
         </div>
@@ -7033,10 +8792,58 @@
           return;
         }
         triggerHaptic('medium');
+        const wasDlnaBeforeClick = Boolean(state.isDlnaActive);
         send({ action: 'set_audio_device', params: { id: dev.id, uid: dev.uid } });
         state.audioDevices.forEach(d => { d.isDefault = (d.id === dev.id); });
         state.audioDeviceName = dev.name;
-        if (dev.currentSampleRate) state.audioDeviceSampleRate = dev.currentSampleRate;
+        state.isDlnaActive = isDLNA;
+        state.isSdmLink = devIsSdmLink;
+        state.sdmLinkTransport = devIsSdmLink ? String(dev.sdmLinkTransport || dev.sdm_link_transport || 'udp-iso') : '';
+        state.isUpnpNativeDsd = devNativeDsd;
+        if (dev.preferredDSDContainer || dev.preferred_dsd_container) {
+          state.upnpDsdContainer = String(dev.preferredDSDContainer || dev.preferred_dsd_container);
+        }
+        if (isDLNA) {
+          state.audioDeviceSampleRate = state.sourceSampleRate || state.audioDeviceSampleRate || 44100;
+        } else if (dev.currentSampleRate) {
+          state.audioDeviceSampleRate = dev.currentSampleRate;
+        }
+        if (wasDlnaBeforeClick && !isDLNA) {
+          const prevCfgMode = String((state.lastDspSettings && (state.lastDspSettings.configured_mode || state.lastDspSettings.mode)) || state.dspMode || '');
+          const prevCfgDsd = Number((state.lastDspSettings && (state.lastDspSettings.configured_dsd_rate || state.lastDspSettings.dsd_rate)) || state.dspRate || 0);
+          if (prevCfgMode === 'sdm_dop' && prevCfgDsd >= 512) {
+            state.dspMode = 'passthrough';
+            state.dspSelectedMode = 'passthrough';
+            state.dspBadge = '';
+            state.dspActivePresetId = 'builtin_passthrough';
+            if (state.lastDspSettings && typeof state.lastDspSettings === 'object') {
+              const bpPreset = Array.isArray(state.dspPresets)
+                ? state.dspPresets.find((p) => p && p.id === 'builtin_passthrough')
+                : null;
+              state.lastDspSettings = Object.assign({}, state.lastDspSettings, {
+                is_dlna_active: false,
+                is_upnp_native_dsd: false,
+                is_sdm_link: false,
+                mode: 'passthrough',
+                configured_mode: 'passthrough',
+                active_preset_id: 'builtin_passthrough',
+                configured_preset_id: 'builtin_passthrough',
+                active_preset_name: (bpPreset && bpPreset.name)
+                  ? bpPreset.name
+                  : (IS_EN ? 'Bit-Perfect Passthrough (Off)' : 'Bit-Perfect Passthrough (Выкл)'),
+                active_preset_subtitle: (bpPreset && bpPreset.subtitle)
+                  ? bpPreset.subtitle
+                  : (IS_EN
+                    ? 'Direct bit-exact PCM transfer without oversampling or modulation'
+                    : 'Прямая побитовая передача PCM без оверсэмплинга и модуляции'),
+                is_running: false,
+                output_sample_rate: 0,
+                dop_carrier_rate: 0
+              });
+              updateDSPSettingsUI(state.lastDspSettings);
+            }
+          }
+        }
         renderAudioDevicesList();
         updateSignalPathDetails();
       });
@@ -7219,7 +9026,7 @@
           developerToken: devToken,
           app: {
             name: 'AMR — Audio & Music Remote',
-            build: '3.0.1'
+            build: '3.1.0'
           }
         });
         musicKitInstance = window.MusicKit.getInstance();
@@ -7592,13 +9399,14 @@
 
   function resolveCurrentBrowseOrigin() {
     if (dom.libraryArtistDetailPane && !dom.libraryArtistDetailPane.classList.contains('hidden')) {
-      return 'library-artist-detail';
+      return 'artist-detail';
     }
     if (dom.playlistDetailPane && !dom.playlistDetailPane.classList.contains('hidden')) {
       return state.detailReturnOrigin || 'library';
     }
     if (isDesktopLayout()) {
       const dt = state.desktopActiveTab || 'home';
+      if (dt === 'queue') return 'queue';
       if (dt === 'search') return 'search';
       if (dt === 'playlists') return 'playlists';
       if (dt === 'home' || dt === 'trends') {
@@ -7609,6 +9417,7 @@
     }
     const mv = state.activeView || 'view-now-playing';
     if (mv === 'view-now-playing') return 'player';
+    if (mv === 'view-queue') return 'queue';
     if (mv === 'view-search') return 'search';
     if (mv === 'view-playlists') return 'playlists';
     if (mv === 'view-home' || mv === 'view-trends') {
@@ -7642,6 +9451,177 @@
     openTrackAlbumForTarget(state.track, isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player');
   }
 
+  function openArtistForTarget(targetTrackOrArtist, explicitOrigin = '', opts = {}) {
+    const isStr = typeof targetTrackOrArtist === 'string';
+    const rawArtist = isStr
+      ? targetTrackOrArtist
+      : ((targetTrackOrArtist && (targetTrackOrArtist.artist || targetTrackOrArtist.artistName || targetTrackOrArtist.name)) || '');
+    const artistName = String(rawArtist || '').trim();
+    if (!artistName || artistName.toLowerCase() === 'apple music') return;
+    triggerHaptic('light');
+    if (typeof bookletState !== 'undefined' && bookletState.isOpen) {
+      closeBookletViewer();
+    }
+    if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
+      closeStandbyQueueModal();
+    }
+    const origin = explicitOrigin || resolveCurrentBrowseOrigin();
+    const artistId = (!isStr && targetTrackOrArtist && (targetTrackOrArtist.artist_id || targetTrackOrArtist.artistId))
+      ? String(targetTrackOrArtist.artist_id || targetTrackOrArtist.artistId)
+      : '';
+    const artwork = (!isStr && targetTrackOrArtist && targetTrackOrArtist.type === 'artist')
+      ? (targetTrackOrArtist.artwork || targetTrackOrArtist.artwork_url || '')
+      : '';
+    openArtistDetail(
+      { id: artistId, name: artistName, artist: artistName, artwork },
+      origin,
+      { source: (opts && opts.source) || 'catalog' }
+    );
+  }
+
+  function openCurrentTrackArtist() {
+    if (!state.track || !state.track.artist) return;
+    openArtistForTarget(state.track, isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player', { source: 'catalog' });
+  }
+
+  function normalizeQueueTrackPayload(t) {
+    if (!t) return null;
+    const rawId = String(t.id || t.track_id || t.trackId || t.catalog_id || t.catalogId || '').trim();
+    const numId = Number(t.numeric_id || t.numericId || 0);
+    const catId = String(t.catalog_id || t.catalogId || (Number(rawId) >= 1000000 ? rawId : '') || '').trim();
+    const art = t.artwork_url || t.artwork || getArtworkSrc(t) || '';
+    return {
+      id: rawId || (numId > 0 ? String(numId) : ''),
+      numeric_id: numId > 0 ? numId : undefined,
+      catalog_id: catId || undefined,
+      name: String(t.name || t.trackName || '').trim(),
+      artist: String(t.artist || t.artistName || '').trim(),
+      album: String(t.album || t.collectionName || '').trim(),
+      duration: Number(t.duration) || (t.trackTimeMillis ? Math.round(t.trackTimeMillis / 1000) : 0),
+      url: t.url || t.trackViewUrl || '',
+      artwork: art,
+      artwork_url: art,
+      is_local: Boolean(t.is_local || t.isLocal)
+    };
+  }
+
+  function enqueueSingleTrackOptimistic(rawTrack, playNext) {
+    if (!rawTrack) return;
+    if (playNext && Number.isInteger(rawTrack._queueUpcomingIndex) && rawTrack._queueUpcomingIndex >= 0) {
+      const upIdx = rawTrack._queueUpcomingIndex;
+      const tTitle = String(rawTrack.name || rawTrack.trackName || '').trim();
+      if (upIdx > 0 && typeof moveQueueTrackOptimistic === 'function') {
+        moveQueueTrackOptimistic(upIdx, 0);
+      }
+      if (tTitle) {
+        showToast(translateTextToEn(`«${tTitle}» сыграет следующим`));
+      }
+      return;
+    }
+    const payload = normalizeQueueTrackPayload(rawTrack);
+    if (!payload || !payload.name) return;
+    triggerHaptic('medium');
+    const actionName = playNext ? 'queue_play_next' : 'queue_add';
+    if (typeof sendOptimisticQueueMutation === 'function') {
+      sendOptimisticQueueMutation(actionName, { track: payload }, (upcoming) => {
+        if (playNext) {
+          upcoming.unshift(payload);
+        } else {
+          upcoming.push(payload);
+        }
+      });
+    } else {
+      send({ action: actionName, params: { track: payload } });
+    }
+    showToast(translateTextToEn(
+      playNext
+        ? `«${payload.name}» сыграет следующим`
+        : `«${payload.name}» добавлен в очередь`
+    ));
+  }
+
+  function enqueueTrackListOptimistic(rawTracks, playNext, collectionLabel = '') {
+    if (!Array.isArray(rawTracks) || rawTracks.length === 0) return;
+    const payloads = rawTracks.map(normalizeQueueTrackPayload).filter(x => x && x.name);
+    if (payloads.length === 0) return;
+    triggerHaptic('medium');
+    const actionName = playNext ? 'queue_play_next' : 'queue_add';
+    if (typeof sendOptimisticQueueMutation === 'function') {
+      sendOptimisticQueueMutation(actionName, { tracks: payloads }, (upcoming) => {
+        if (playNext) {
+          upcoming.unshift(...payloads);
+        } else {
+          upcoming.push(...payloads);
+        }
+      });
+    } else {
+      send({ action: actionName, params: { tracks: payloads } });
+    }
+    const summaryLabel = collectionLabel || formatTracksCount(payloads.length);
+    showToast(translateTextToEn(
+      playNext
+        ? `В очередь (след.): ${summaryLabel}`
+        : `Добавлено в очередь: ${summaryLabel}`
+    ));
+  }
+
+  function syncStopAfterCurrentUI() {
+    const armed = Boolean(state.stopAfterCurrent);
+    const hideDuplicateStopPill = typeof isSleepTimerEndOfTrackActive === 'function' && isSleepTimerEndOfTrackActive();
+    if (dom.playerStopAfterPill) {
+      dom.playerStopAfterPill.classList.toggle('hidden', !armed || hideDuplicateStopPill);
+    }
+    const queueArmedDot = document.getElementById('queue-options-armed-dot');
+    if (queueArmedDot) {
+      queueArmedDot.classList.toggle('hidden', !armed);
+    }
+    if (dom.btnStopAfterCurrent) {
+      dom.btnStopAfterCurrent.classList.toggle('active', armed);
+      dom.btnStopAfterCurrent.setAttribute('aria-pressed', armed ? 'true' : 'false');
+    }
+    const sbStopBtn = document.getElementById('btn-standby-stop-after-current');
+    if (sbStopBtn) {
+      sbStopBtn.classList.toggle('active', armed);
+      sbStopBtn.setAttribute('aria-pressed', armed ? 'true' : 'false');
+    }
+    if (dom.btnModalStopAfterCurrent) {
+      dom.btnModalStopAfterCurrent.classList.toggle('is-armed', armed);
+      if (dom.stationOptStopAfterTitle) {
+        dom.stationOptStopAfterTitle.textContent = translateTextToEn(
+          armed ? 'Отменить остановку после трека' : 'Остановить после текущего трека'
+        );
+      }
+      if (dom.stationOptStopAfterSub) {
+        dom.stationOptStopAfterSub.textContent = translateTextToEn(
+          armed ? 'Активно — воспроизведение остановится в конце песни' : 'Мягкая остановка строго по окончании песни'
+        );
+      }
+    }
+    if (typeof renderCurrentQueueTrack === 'function' && dom.queueCurrentTrack) {
+      renderCurrentQueueTrack(dom.queueCurrentTrack);
+    }
+    if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
+      renderStandbyQueueModal({ force: true });
+    }
+  }
+
+  function toggleStopAfterCurrent(explicitVal) {
+    triggerHaptic('toggle');
+    const nextVal = (typeof explicitVal === 'boolean') ? explicitVal : !state.stopAfterCurrent;
+    state.stopAfterCurrent = nextVal;
+    state.pendingStopAfterUntil = Date.now() + 1800;
+    syncStopAfterCurrentUI();
+    send({
+      action: 'set_stop_after_current',
+      params: { enabled: nextVal }
+    });
+    showToast(translateTextToEn(
+      nextVal
+        ? '⏸ Остановится по окончании трека'
+        : '▶ Остановка после трека отменена'
+    ));
+  }
+
   if (dom.btnGoToAlbum) {
     dom.btnGoToAlbum.addEventListener('click', () => {
       const target = getActiveActionTrack();
@@ -7651,8 +9631,74 @@
     });
   }
 
+  if (dom.btnGoToArtist) {
+    dom.btnGoToArtist.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      const origin = state.actionTargetTrack ? resolveCurrentBrowseOrigin() : (isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player');
+      closeStationPickerModal();
+      openArtistForTarget(target, origin, { source: 'catalog' });
+    });
+  }
+
+  if (dom.playerArtist) {
+    dom.playerArtist.addEventListener('click', openCurrentTrackArtist);
+  }
+
   if (dom.playerAlbum) {
     dom.playerAlbum.addEventListener('click', openCurrentTrackAlbum);
+  }
+
+  if (dom.playerStopAfterPill) {
+    dom.playerStopAfterPill.addEventListener('click', () => {
+      toggleStopAfterCurrent(false);
+    });
+  }
+
+  if (dom.btnStopAfterCurrent) {
+    dom.btnStopAfterCurrent.addEventListener('click', () => {
+      toggleStopAfterCurrent();
+    });
+  }
+
+  const btnStandbyStopAfter = document.getElementById('btn-standby-stop-after-current');
+  if (btnStandbyStopAfter) {
+    btnStandbyStopAfter.addEventListener('click', () => {
+      toggleStopAfterCurrent();
+    });
+  }
+
+  if (dom.btnTrackPlayNext) {
+    dom.btnTrackPlayNext.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      closeStationPickerModal();
+      enqueueSingleTrackOptimistic(target, true);
+    });
+  }
+
+  if (dom.btnTrackAddQueue) {
+    dom.btnTrackAddQueue.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      closeStationPickerModal();
+      enqueueSingleTrackOptimistic(target, false);
+    });
+  }
+
+  if (dom.btnTrackRemoveFromQueue) {
+    dom.btnTrackRemoveFromQueue.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      const upIdx = (target && Number.isInteger(target._queueUpcomingIndex)) ? target._queueUpcomingIndex : -1;
+      closeStationPickerModal();
+      if (upIdx >= 0 && typeof removeQueueTrackOptimistic === 'function') {
+        removeQueueTrackOptimistic(upIdx);
+      }
+    });
+  }
+
+  if (dom.btnModalStopAfterCurrent) {
+    dom.btnModalStopAfterCurrent.addEventListener('click', () => {
+      closeStationPickerModal();
+      toggleStopAfterCurrent();
+    });
   }
 
   function triggerAiMixFromTrack(targetTrack) {
@@ -7741,6 +9787,59 @@
       }
     }
 
+    const isCurrentTrackContext = Boolean(
+      !state.actionTargetTrack ||
+      (state.track && t && tracksMatchClient(state.track, t) && !Number.isInteger(t._queueUpcomingIndex))
+    );
+    const upcomingQueue = Array.isArray(state.queue && state.queue.upcoming) ? state.queue.upcoming : [];
+    const isInUpcomingQueue = Boolean(
+      t && trackText && (
+        Number.isInteger(t._queueUpcomingIndex) ||
+        upcomingQueue.some((q) => tracksMatchClient(q, t))
+      )
+    );
+    const isAlreadyFirstNext = Boolean(
+      t && trackText && (
+        (Number.isInteger(t._queueUpcomingIndex) && t._queueUpcomingIndex === 0) ||
+        (!Number.isInteger(t._queueUpcomingIndex) && upcomingQueue.length > 0 && tracksMatchClient(upcomingQueue[0], t))
+      )
+    );
+    const queueUpcomingIndex = (t && Number.isInteger(t._queueUpcomingIndex) && t._queueUpcomingIndex >= 0)
+      ? t._queueUpcomingIndex
+      : -1;
+    const isTrackAlreadyInQueue = Boolean(isCurrentTrackContext || isInUpcomingQueue);
+
+    if (dom.btnTrackPlayNext) {
+      const hidePlayNext = !trackText || isCurrentTrackContext || isAlreadyFirstNext;
+      dom.btnTrackPlayNext.disabled = hidePlayNext;
+      dom.btnTrackPlayNext.classList.toggle('hidden', hidePlayNext);
+    }
+    if (dom.btnTrackAddQueue) {
+      const hideAddQueue = !trackText || isTrackAlreadyInQueue;
+      dom.btnTrackAddQueue.disabled = hideAddQueue;
+      dom.btnTrackAddQueue.classList.toggle('hidden', hideAddQueue);
+    }
+    if (dom.btnTrackRemoveFromQueue) {
+      const showRemoveFromQueue = Boolean(trackText && queueUpcomingIndex >= 0);
+      dom.btnTrackRemoveFromQueue.disabled = !showRemoveFromQueue;
+      dom.btnTrackRemoveFromQueue.classList.toggle('hidden', !showRemoveFromQueue);
+    }
+    if (dom.btnModalStopAfterCurrent) {
+      const hasActivePlayback = Boolean(state.track && state.track.name);
+      dom.btnModalStopAfterCurrent.classList.toggle('hidden', !(isCurrentTrackContext && hasActivePlayback));
+      dom.btnModalStopAfterCurrent.classList.toggle('is-armed', Boolean(state.stopAfterCurrent));
+      if (dom.stationOptStopAfterTitle) {
+        dom.stationOptStopAfterTitle.textContent = translateTextToEn(
+          state.stopAfterCurrent ? 'Отменить остановку после трека' : 'Остановить после текущего трека'
+        );
+      }
+      if (dom.stationOptStopAfterSub) {
+        dom.stationOptStopAfterSub.textContent = translateTextToEn(
+          state.stopAfterCurrent ? 'Активно — воспроизведение остановится в конце песни' : 'Мягкая остановка строго по окончании песни'
+        );
+      }
+    }
+
     const canModifyLib = state.allowLibraryModification !== false;
     const inLib = Boolean(t && trackText && isTrackInLibraryClient(t));
     if (dom.btnAddTrackLibrary) {
@@ -7748,6 +9847,15 @@
     }
     if (dom.btnRemoveTrackLibrary) {
       dom.btnRemoveTrackLibrary.classList.toggle('hidden', !canModifyLib || !trackText || !inLib);
+    }
+
+    const hasValidArtist = Boolean(artistText && artistText.toLowerCase() !== 'apple music');
+    if (dom.btnGoToArtist) {
+      dom.btnGoToArtist.disabled = !hasValidArtist;
+      dom.btnGoToArtist.classList.toggle('hidden', !hasValidArtist);
+      if (dom.stationOptCatalogArtistName) {
+        dom.stationOptCatalogArtistName.textContent = artistText || '—';
+      }
     }
 
     const libArtist = artistText ? findMatchingLibraryArtist(artistText) : null;
@@ -7812,6 +9920,16 @@
     if (dom.btnStationByArtist) {
       dom.btnStationByArtist.disabled = !artistText;
     }
+    if (typeof renderStationQuickActionTilesUI === 'function') {
+      renderStationQuickActionTilesUI(t, {
+        isCurrentTrackContext,
+        isAlreadyFirstNext,
+        isTrackAlreadyInQueue,
+        queueUpcomingIndex,
+        canModifyLib,
+        inLib
+      });
+    }
   }
 
   function openTrackActionsModal(customTrack = null) {
@@ -7830,6 +9948,8 @@
     if (dom.stationPickerModal) {
       dom.stationPickerModal.classList.remove('hidden');
       dom.stationPickerModal.setAttribute('aria-hidden', 'false');
+      const modalBody = dom.stationPickerModal.querySelector('.modal-body');
+      if (modalBody) modalBody.scrollTop = 0;
     }
   }
 
@@ -7849,8 +9969,21 @@
       const tAlbum = String(t.album || t.collectionName || '').trim();
       const tCatId = String(t.catalog_id || t.catalogId || t.id || t.trackId || '').trim();
       const tNumId = Number(t.numeric_id || t.numericId || 0);
+      const addedPayload = {
+        ...t,
+        id: tCatId,
+        catalog_id: tCatId,
+        numeric_id: tNumId > 0 ? tNumId : undefined,
+        name: tName,
+        artist: tArtist,
+        album: tAlbum,
+        url: t.url || ''
+      };
       state.lastLibraryAddTarget = 'track';
+      state.lastLibraryAddTrack = addedPayload;
       t.is_local = true;
+      t.in_library = true;
+      recordOptimisticAddedTrackClient(addedPayload);
       closeStationPickerModal();
       send({
         action: 'add_to_library',
@@ -7969,6 +10102,9 @@
     if (state.lockVolume100 && !isExtAmpMode) {
       return;
     }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
+      return;
+    }
     const maxVol = isExtAmpMode ? Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80)) : 100;
     const vol = Math.max(0, Math.min(maxVol, Math.round(Number(val) || 0)));
     state.volume = vol;
@@ -7982,8 +10118,7 @@
     }
 
     const pct = Math.max(0, Math.min(100, (vol / maxVol) * 100));
-    const brand = state.ampBrandName || 'AMP';
-    const labelStr = isExtAmpMode ? `${brand} • ${vol}%` : `${vol}%`;
+    const labelStr = `${vol}%`;
 
     if (dom.volumeTrackFill) dom.volumeTrackFill.style.width = `${pct}%`;
     if (dom.volumeThumb) dom.volumeThumb.style.left = `${pct}%`;
@@ -8010,12 +10145,16 @@
   }
 
   function handleMuteToggleClick() {
-    if (state.lockVolume100 && !state.ampVolumeControlEnabled) {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (state.lockVolume100 && !isExtAmpMode) {
+      return;
+    }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
       return;
     }
     triggerHaptic('toggle');
     triggerStandbyVolumePulse();
-    if (state.lockVolume100 && state.ampVolumeControlEnabled) {
+    if (isExtAmpMode) {
       state.ampMuted = !state.ampMuted;
       renderVolumeUI();
       send({ action: 'toggle_amp_mute', params: { muted: state.ampMuted } });
@@ -8032,12 +10171,21 @@
 
   if (dom.volumeInput) {
     dom.volumeInput.addEventListener('input', (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = true;
       if (dom.standbyVolumeInput) dom.standbyVolumeInput.value = e.target.value;
       sendThrottledVolume(e.target.value);
     });
 
     const finishVolScrub = (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        state.isDraggingVolume = false;
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = false;
       if (e && e.target && e.target.value !== undefined) {
         sendThrottledVolume(e.target.value);
@@ -8055,15 +10203,21 @@
 
   if (dom.standbyVolumeInput) {
     dom.standbyVolumeInput.addEventListener('pointerdown', () => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) return;
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
     });
     dom.standbyVolumeInput.addEventListener('touchstart', () => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) return;
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
     }, { passive: true });
 
     dom.standbyVolumeInput.addEventListener('input', (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
       if (dom.volumeInput) dom.volumeInput.value = e.target.value;
@@ -8071,6 +10225,11 @@
     });
 
     const finishStandbyVolScrub = (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        state.isDraggingVolume = false;
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = false;
       if (e && e.target && e.target.value !== undefined) {
         sendThrottledVolume(e.target.value);
@@ -8110,14 +10269,267 @@
     dom.standbyBtnVolumeMute.addEventListener('click', handleMuteToggleClick);
   }
 
+  function stepVolumeOptimistic(delta, fromStandby = false) {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (state.lockVolume100 && !isExtAmpMode) {
+      return;
+    }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
+      return;
+    }
+    triggerHaptic('light');
+    const maxVol = isExtAmpMode ? Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80)) : 100;
+    const curVol = Math.max(0, Math.min(maxVol, Math.round(Number(state.volume) || 0)));
+    const nextVol = Math.max(0, Math.min(maxVol, curVol + delta));
+    state.volume = nextVol;
+    try { localStorage.setItem('amr_last_volume', String(nextVol)); } catch (_) {}
+    if (nextVol >= 5) {
+      state.previousVolume = nextVol;
+    }
+    if (nextVol > 0 && isExtAmpMode) {
+      state.ampMuted = false;
+      try { localStorage.setItem('amr_amp_muted', 'false'); } catch (_) {}
+    }
+    if (dom.volumeInput) dom.volumeInput.value = String(nextVol);
+    if (dom.standbyVolumeInput) dom.standbyVolumeInput.value = String(nextVol);
+    renderVolumeUI();
+    triggerStandbyVolumePulse();
+    if (fromStandby) {
+      showStandbyVolumeLoupe(900);
+    }
+    send({ action: 'step_volume', params: { delta } });
+  }
+
+  function toggleAmpPowerOptimistic() {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (!isExtAmpMode) return;
+    triggerHaptic('toggle');
+    const nextOn = state.ampPoweredOn === false;
+    state.ampPoweredOn = nextOn;
+    state.pendingAmpPowerUntil = Date.now() + 2500;
+    if (!nextOn) {
+      state.ampWarmingUp = false;
+      state.ampWarmupRemainingSec = 0;
+    }
+    renderVolumeUI();
+    syncTrackLoadingIndicatorUI();
+    triggerStandbyVolumePulse();
+    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    showToast(
+      nextOn
+        ? (IS_EN ? `⚡ Powering on ${brand}…` : `⚡ Включение усилителя ${brand}…`)
+        : (IS_EN ? `⏻ ${brand} switched to Standby` : `⏻ Усилитель ${brand} переведён в Standby`),
+      2200
+    );
+    send({ action: 'set_amp_power', params: { on: nextOn } });
+  }
+
+  if (dom.btnVolStepDown) {
+    dom.btnVolStepDown.addEventListener('click', () => stepVolumeOptimistic(-1, false));
+  }
+  if (dom.btnVolStepUp) {
+    dom.btnVolStepUp.addEventListener('click', () => stepVolumeOptimistic(1, false));
+  }
+  if (dom.standbyBtnVolDown) {
+    dom.standbyBtnVolDown.addEventListener('click', () => stepVolumeOptimistic(-1, true));
+  }
+  if (dom.standbyBtnVolUp) {
+    dom.standbyBtnVolUp.addEventListener('click', () => stepVolumeOptimistic(1, true));
+  }
+  if (dom.btnAmpPower) {
+    dom.btnAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+  if (dom.standbyBtnAmpPower) {
+    dom.standbyBtnAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+  if (dom.btnSignalAmpPower) {
+    dom.btnSignalAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+
+  function triggerManualAmpReconnect() {
+    triggerHaptic('medium');
+    state.ampManualReconnectPendingUntil = Date.now() + 1800;
+    if (typeof syncSignalPathAmpNode === 'function') {
+      syncSignalPathAmpNode();
+    }
+    if (typeof syncAmpOfflineBannerUI === 'function') {
+      syncAmpOfflineBannerUI();
+    }
+    send({ action: 'reconnect_amp' });
+    setTimeout(() => {
+      if (state.ampManualReconnectPendingUntil && Date.now() >= state.ampManualReconnectPendingUntil) {
+        state.ampManualReconnectPendingUntil = 0;
+        if (typeof syncSignalPathAmpNode === 'function') {
+          syncSignalPathAmpNode();
+        }
+        if (typeof syncAmpOfflineBannerUI === 'function') {
+          syncAmpOfflineBannerUI();
+        }
+      }
+    }, 1850);
+  }
+
+  if (dom.btnHomeAmpReconnect) {
+    dom.btnHomeAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
+  }
+  if (dom.btnPlayerAmpReconnect) {
+    dom.btnPlayerAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
+  }
+  if (dom.btnSignalAmpReconnect) {
+    dom.btnSignalAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
+  }
+
 // === MODULE: 12b-queue-view.js ===
-  // --- Queue View Handling (Previous, Now Playing, and Upcoming) ---
-  const QUEUE_HISTORY_PREVIEW_LIMIT = 3;
+  // --- Queue View Handling (Previous, Now Playing, Upcoming & Optimistic Queue Revision) ---
   const lastQueueListKey = { upcoming: '', history: '' };
   let lastCurrentQueueTrackKey = '';
 
+  function refreshQueueSubtitleAndContainers(force = false) {
+    if (force) {
+      lastQueueListKey.upcoming = '';
+      lastQueueListKey.history = '';
+      lastCurrentQueueTrackKey = '';
+    }
+    const upcoming = Array.isArray(state.queue.upcoming) ? state.queue.upcoming : [];
+    const history = Array.isArray(state.queue.history) ? state.queue.history : [];
+    const playlistName = state.queue.playlist || '';
+
+    const isGenericPl = !playlistName || playlistName === 'Музыка' || playlistName === 'Music' || playlistName === 'Apple Music' || playlistName === 'Очередь';
+    const plPrefix = (!isGenericPl && playlistName !== 'Очередь AMR')
+      ? `${translateTextToEn(playlistName)} · `
+      : (playlistName === 'Очередь AMR' ? (IS_EN ? 'AMR Queue · ' : 'Очередь AMR · ') : '');
+    if (dom.queueSubtitle) {
+      if (IS_EN) {
+        dom.queueSubtitle.textContent = history.length > 0
+          ? `${plPrefix}${upcoming.length} up next · ${history.length} previous`
+          : `${plPrefix}${upcoming.length} tracks in queue`;
+      } else {
+        dom.queueSubtitle.textContent = history.length > 0
+          ? `${plPrefix}${upcoming.length} далее · ${history.length} ранее`
+          : `${plPrefix}${upcoming.length} треков в очереди`;
+      }
+    }
+
+    renderQueueHistorySection(history);
+    renderCurrentQueueTrack(dom.queueCurrentTrack);
+    renderQueueList(dom.queueUpcomingList, upcoming, 'upcoming');
+    syncStandbyQueueBadge();
+    if (isStandbyQueueModalOpen()) {
+      renderStandbyQueueModal({ force });
+    }
+  }
+
+  function sendOptimisticQueueMutation(action, params, mutator) {
+    const nextUpcoming = Array.isArray(state.queue.upcoming) ? [...state.queue.upcoming] : [];
+    if (typeof mutator === 'function') {
+      mutator(nextUpcoming);
+    }
+    state.queue.upcoming = nextUpcoming;
+    state.queue.totalTracks = (Array.isArray(state.queue.history) ? state.queue.history.length : 0)
+      + (state.track && state.track.name ? 1 : 0)
+      + nextUpcoming.length;
+
+    state.queueMutationSeq = (state.queueMutationSeq || 0) + 1;
+    const mutId = state.queueMutationSeq;
+    state.lastSentQueueMutationId = mutId;
+    state.pendingQueueMutations = (state.pendingQueueMutations || 0) + 1;
+    state.lastQueueMutationSentAt = Date.now();
+
+    refreshQueueSubtitleAndContainers(true);
+
+    send({
+      action,
+      params: {
+        ...(params || {}),
+        client_mutation_id: mutId
+      }
+    });
+  }
+
+  function handleQueueMutationAck(data) {
+    if (data && data.queue_revision !== undefined) {
+      const ackRev = Number(data.queue_revision);
+      if (Number.isFinite(ackRev) && ackRev > 0) {
+        state.queue.revision = Math.max(state.queue.revision || 0, ackRev);
+      }
+    }
+    const ackMutId = (data && data.client_mutation_id !== undefined) ? Number(data.client_mutation_id) : null;
+    if (ackMutId !== null && Number.isFinite(ackMutId)) {
+      if (ackMutId >= (state.lastSentQueueMutationId || 0)) {
+        state.pendingQueueMutations = 0;
+      } else {
+        state.pendingQueueMutations = Math.max(0, (state.pendingQueueMutations || 1) - 1);
+      }
+    } else {
+      state.pendingQueueMutations = Math.max(0, (state.pendingQueueMutations || 1) - 1);
+    }
+  }
+
+  function moveQueueTrackOptimistic(fromIdx, toIdx) {
+    const upcoming = Array.isArray(state.queue.upcoming) ? state.queue.upcoming : [];
+    if (fromIdx < 0 || fromIdx >= upcoming.length || toIdx < 0 || toIdx >= upcoming.length || fromIdx === toIdx) {
+      return;
+    }
+    triggerHaptic('light');
+    sendOptimisticQueueMutation('queue_move', { from: fromIdx, to: toIdx }, (list) => {
+      const [moved] = list.splice(fromIdx, 1);
+      if (moved) {
+        list.splice(toIdx, 0, moved);
+      }
+    });
+  }
+
+  function removeQueueTrackOptimistic(idx) {
+    const upcoming = Array.isArray(state.queue.upcoming) ? state.queue.upcoming : [];
+    if (idx < 0 || idx >= upcoming.length) return;
+    triggerHaptic('light');
+    sendOptimisticQueueMutation('queue_remove', { index: idx }, (list) => {
+      list.splice(idx, 1);
+    });
+  }
+
+  function clearQueueOptimistic() {
+    triggerHaptic('light');
+    sendOptimisticQueueMutation('queue_clear', {}, (list) => {
+      list.length = 0;
+    });
+    showToast(translateTextToEn('Очередь очищена'));
+  }
+
   function updateQueue(data) {
     if (!data) return;
+
+    if (state.isDraggingQueueTrack) {
+      state.deferredQueuePayloadDuringDrag = data;
+      return;
+    }
+    state.deferredQueuePayloadDuringDrag = null;
+
+    if (data.stop_after_current !== undefined || data.stopAfterCurrent !== undefined) {
+      const incomingStop = data.stop_after_current !== undefined
+        ? Boolean(data.stop_after_current)
+        : Boolean(data.stopAfterCurrent);
+      if (!state.pendingStopAfterUntil || Date.now() >= state.pendingStopAfterUntil) {
+        state.stopAfterCurrent = incomingStop;
+      } else if (incomingStop === state.stopAfterCurrent) {
+        state.pendingStopAfterUntil = 0;
+      }
+      if (typeof syncStopAfterCurrentUI === 'function') {
+        syncStopAfterCurrentUI();
+      }
+    }
+
+    const incomingRev = (data.revision !== undefined && data.revision !== null) ? Number(data.revision) : 0;
+    const mutationInFlight = (state.pendingQueueMutations || 0) > 0 && (Date.now() - (state.lastQueueMutationSentAt || 0)) < 2500;
+    if (mutationInFlight && incomingRev > 0 && state.queue.revision > 0 && incomingRev <= state.queue.revision) {
+      return;
+    }
+    if (!mutationInFlight && incomingRev > 0 && state.queue.revision > 0 && incomingRev < state.queue.revision) {
+      return;
+    }
+    if (incomingRev > 0) {
+      state.queue.revision = incomingRev;
+    }
 
     const upcoming = data.upcoming_tracks || data.upcomingTracks || [];
     const history = data.history_tracks || data.historyTracks || [];
@@ -8130,31 +10542,8 @@
     state.queue.currentIndex = currentIdx;
     state.queue.totalTracks = total;
     state.queue.playlist = playlistName;
-    if (history.length <= QUEUE_HISTORY_PREVIEW_LIMIT) {
-      state.queueHistoryExpanded = false;
-    }
 
-    const isGenericPl = !playlistName || playlistName === 'Музыка' || playlistName === 'Music' || playlistName === 'Apple Music' || playlistName === 'Очередь';
-    const plPrefix = (!isGenericPl && playlistName !== 'Очередь AMR')
-      ? `${translateTextToEn(playlistName)} · `
-      : (playlistName === 'Очередь AMR' ? (IS_EN ? 'AMR Queue · ' : 'Очередь AMR · ') : '');
-    if (IS_EN) {
-      dom.queueSubtitle.textContent = history.length > 0
-        ? `${plPrefix}${upcoming.length} up next · ${history.length} previous`
-        : `${plPrefix}${upcoming.length} tracks in queue`;
-    } else {
-      dom.queueSubtitle.textContent = history.length > 0
-        ? `${plPrefix}${upcoming.length} далее · ${history.length} ранее`
-        : `${plPrefix}${upcoming.length} треков в очереди`;
-    }
-
-    renderQueueHistorySection(history);
-    renderCurrentQueueTrack(dom.queueCurrentTrack);
-    renderQueueList(dom.queueUpcomingList, upcoming, 'upcoming');
-    syncStandbyQueueBadge();
-    if (isStandbyQueueModalOpen()) {
-      renderStandbyQueueModal();
-    }
+    refreshQueueSubtitleAndContainers(false);
   }
 
   function renderQueueHistorySection(history) {
@@ -8167,22 +10556,10 @@
     }
     dom.queueHistoryGroup.style.display = 'block';
 
-    const hasOverflow = history.length > QUEUE_HISTORY_PREVIEW_LIMIT;
-    const expanded = Boolean(state.queueHistoryExpanded) && hasOverflow;
-    if (dom.btnToggleQueueHistory) {
-      dom.btnToggleQueueHistory.classList.toggle('hidden', !hasOverflow);
-      if (hasOverflow) {
-        dom.btnToggleQueueHistory.textContent = expanded
-          ? (IS_EN ? 'Show Less' : 'Свернуть')
-          : (IS_EN ? `Show All (${history.length})` : `Показать все (${history.length})`);
-      }
-    }
-
     // Backend `history[0]` is the most recently played track (`curIdx - 1`);
-    // display chronologically top-to-bottom so the last played track sits directly above NOW PLAYING.
-    const slice = expanded ? history : history.slice(0, QUEUE_HISTORY_PREVIEW_LIMIT);
-    const chronological = slice.map((t, idx) => ({ track: t, historyIdx: idx })).reverse();
-    const key = `${expanded ? '1' : '0'}|${chronological.map(({ track: t, historyIdx }) => `${historyIdx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.artwork || t.artwork_url || ''}`).join('|')}`;
+    // always display ALL played tracks chronologically top-to-bottom so the last played track sits directly above NOW PLAYING.
+    const chronological = history.map((t, idx) => ({ track: t, historyIdx: idx })).reverse();
+    const key = chronological.map(({ track: t, historyIdx }) => `${historyIdx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.artwork || t.artwork_url || ''}`).join('|');
     if (key === lastQueueListKey.history) {
       return;
     }
@@ -8194,30 +10571,46 @@
       row.className = 'track-row history-track-row';
       const artSrc = getArtworkSrc(t);
       const dur = formatTime(t.duration || 0);
+      const artistStr = t.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель');
+      const canLinkArtist = Boolean(t.artist && String(t.artist).trim().toLowerCase() !== 'apple music');
       row.innerHTML = `
         <img class="track-thumb" src="${escapeHtml(artSrc)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
         <div class="track-details">
           <span class="track-row-title">${escapeHtml(t.name || (IS_EN ? 'Untitled' : 'Без названия'))}</span>
-          <span class="track-row-artist">${escapeHtml(t.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель'))}</span>
+          <span class="track-row-artist ${canLinkArtist ? 'queue-artist-link' : ''}">${escapeHtml(artistStr)}</span>
         </div>
         <span class="track-row-dur">${dur}</span>
       `;
+      if (canLinkArtist) {
+        const artLinkEl = row.querySelector('.queue-artist-link');
+        if (artLinkEl) {
+          artLinkEl.title = translateTextToEn(`Перейти к исполнителю «${t.artist}»`);
+          artLinkEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openArtistForTarget(t, 'queue', { source: 'catalog' });
+          });
+        }
+      }
+      row.appendChild(createTrackRowActionButtons({ ...t }, { showDirectDelete: false }));
       row.addEventListener('click', () => {
         optimisticPlay();
         markWaitingForPlayback({ targetName: t.name || '', expectedTrackName: t.name || '' });
         setUIBusy(true, IS_EN ? 'Switching track...' : 'Переход к треку...');
         send({ action: 'play_history_index', index: historyIdx, params: { index: historyIdx } });
       });
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, { ...t }, {
+          allowSwipe: false,
+          onPlay: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ targetName: t.name || '', expectedTrackName: t.name || '' });
+            setUIBusy(true, IS_EN ? 'Switching track...' : 'Переход к треку...');
+            send({ action: 'play_history_index', index: historyIdx, params: { index: historyIdx } });
+          }
+        });
+      }
       dom.queueHistoryList.appendChild(row);
-    });
-  }
-
-  if (dom.btnToggleQueueHistory) {
-    dom.btnToggleQueueHistory.addEventListener('click', () => {
-      triggerHaptic('light');
-      state.queueHistoryExpanded = !state.queueHistoryExpanded;
-      lastQueueListKey.history = '';
-      renderQueueHistorySection(state.queue.history || []);
     });
   }
 
@@ -8234,7 +10627,8 @@
 
     const artSrc = getArtworkSrc(cur);
     const dur = formatTime(cur.duration || state.duration || 0);
-    const key = `${cur.id || ''}|${cur.name}|${cur.artist}|${artSrc}`;
+    const stopArmed = Boolean(state.stopAfterCurrent);
+    const key = `${cur.id || ''}|${cur.name}|${cur.artist}|${artSrc}|${stopArmed ? '1' : '0'}`;
 
     if (key === lastCurrentQueueTrackKey) {
       const durEl = container.querySelector('.track-row-dur');
@@ -8243,65 +10637,624 @@
     }
     lastCurrentQueueTrackKey = key;
 
-    container.innerHTML = `
-      <div class="track-row now-playing-row">
-        <img class="track-thumb" src="${escapeHtml(artSrc)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
-        <div class="track-details">
-          <span class="track-row-title">${escapeHtml(cur.name || (IS_EN ? 'Untitled' : 'Без названия'))}</span>
-          <span class="track-row-artist">${escapeHtml(cur.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель'))}</span>
-        </div>
-        <span class="track-row-dur">${dur}</span>
+    const artistStr = cur.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель');
+    const canLinkArtist = Boolean(cur.artist && String(cur.artist).trim().toLowerCase() !== 'apple music');
+    const stopBadgeHtml = stopArmed
+      ? `<span class="queue-stop-after-badge" title="${escapeHtml(translateTextToEn('Нажмите, чтобы отменить остановку после текущего трека'))}">⏸ ${escapeHtml(translateTextToEn('После трека'))}</span>`
+      : '';
+
+    container.innerHTML = '';
+    const row = document.createElement('div');
+    row.className = 'track-row now-playing-row';
+    row.innerHTML = `
+      <img class="track-thumb" src="${escapeHtml(artSrc)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
+      <div class="track-details">
+        <span class="track-row-title">${escapeHtml(cur.name || (IS_EN ? 'Untitled' : 'Без названия'))}</span>
+        <span class="track-row-artist ${canLinkArtist ? 'queue-artist-link' : ''}">${escapeHtml(artistStr)}</span>
       </div>
+      ${stopBadgeHtml}
+      <span class="track-row-dur">${dur}</span>
     `;
+    if (canLinkArtist) {
+      const artLinkEl = row.querySelector('.queue-artist-link');
+      if (artLinkEl) {
+        artLinkEl.title = translateTextToEn(`Перейти к исполнителю «${cur.artist}»`);
+        artLinkEl.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openArtistForTarget(cur, 'queue', { source: 'catalog' });
+        });
+      }
+    }
+    const stopBadgeEl = row.querySelector('.queue-stop-after-badge');
+    if (stopBadgeEl) {
+      stopBadgeEl.style.cursor = 'pointer';
+      stopBadgeEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleStopAfterCurrent(false);
+      });
+    }
+    row.appendChild(createTrackRowActionButtons(null, { showDirectDelete: false }));
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, cur, { allowSwipe: false, isNowPlayingRow: true });
+    }
+    container.appendChild(row);
+  }
+
+  const QUEUE_DRAG_GRIP_SVG = `
+    <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+      <line x1="3.5" y1="5" x2="14.5" y2="5"/>
+      <line x1="3.5" y1="9" x2="14.5" y2="9"/>
+      <line x1="3.5" y1="13" x2="14.5" y2="13"/>
+    </svg>
+  `;
+
+  function findQueueScrollParent(el) {
+    let cur = el ? el.parentElement : null;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        const st = window.getComputedStyle(cur);
+        const oy = st ? st.overflowY : '';
+        if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 4) {
+          return cur;
+        }
+      }
+      cur = cur.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function bindQueueContainerDragReorder(container, rowSelector) {
+    if (!container || container.dataset.boundQueueDrag === '1') return;
+    container.dataset.boundQueueDrag = '1';
+
+    let activeDrag = null;
+    let pendingLongPress = null;
+
+    function cancelPendingLongPress() {
+      if (pendingLongPress) {
+        if (pendingLongPress.timerId) {
+          clearTimeout(pendingLongPress.timerId);
+        }
+        pendingLongPress = null;
+      }
+    }
+
+    function stopAutoScroll() {
+      if (activeDrag && activeDrag.autoScrollRaf) {
+        cancelAnimationFrame(activeDrag.autoScrollRaf);
+        activeDrag.autoScrollRaf = 0;
+      }
+    }
+
+    function updateDragPositionAtClientY(clientY) {
+      if (!activeDrag) return;
+      const containerRect = container.getBoundingClientRect();
+      const pointerRelY = clientY - containerRect.top;
+      const rawDy = pointerRelY - activeDrag.startPointerRelY;
+      const dy = Math.max(activeDrag.minDy, Math.min(activeDrag.maxDy, rawDy));
+
+      activeDrag.sourceRow.style.transform = `translate3d(0, ${dy}px, 0) scale(1.012)`;
+
+      const virtualCenterY = activeDrag.relMids[activeDrag.fromIdx] + dy;
+      let resolvedToIdx = activeDrag.fromIdx;
+      if (dy > 0) {
+        for (let i = activeDrag.fromIdx + 1; i < activeDrag.rows.length; i++) {
+          if (virtualCenterY > activeDrag.relMids[i]) {
+            resolvedToIdx = i;
+          } else {
+            break;
+          }
+        }
+      } else if (dy < 0) {
+        for (let i = activeDrag.fromIdx - 1; i >= 0; i--) {
+          if (virtualCenterY < activeDrag.relMids[i]) {
+            resolvedToIdx = i;
+          } else {
+            break;
+          }
+        }
+      }
+
+      const stepPx = activeDrag.shiftStepPx;
+      for (let i = 0; i < activeDrag.rows.length; i++) {
+        if (i === activeDrag.fromIdx) continue;
+        const rowEl = activeDrag.rows[i];
+        let shiftY = 0;
+        if (activeDrag.fromIdx < resolvedToIdx && i > activeDrag.fromIdx && i <= resolvedToIdx) {
+          shiftY = -stepPx;
+        } else if (activeDrag.fromIdx > resolvedToIdx && i >= resolvedToIdx && i < activeDrag.fromIdx) {
+          shiftY = stepPx;
+        }
+        rowEl.style.transform = shiftY !== 0 ? `translate3d(0, ${shiftY}px, 0)` : '';
+      }
+
+      if (resolvedToIdx !== activeDrag.currentToIdx) {
+        activeDrag.currentToIdx = resolvedToIdx;
+        triggerHaptic('light');
+      }
+    }
+
+    function runAutoScrollStep() {
+      if (!activeDrag) return;
+      const sp = activeDrag.scrollParent;
+      const y = activeDrag.lastClientY;
+      const edgePx = 56;
+      let delta = 0;
+
+      if (sp && sp !== document.documentElement && sp !== document.body && sp.getBoundingClientRect) {
+        const bounds = sp.getBoundingClientRect();
+        if (y < bounds.top + edgePx) {
+          delta = -Math.ceil(((bounds.top + edgePx - y) / edgePx) * 12);
+        } else if (y > bounds.bottom - edgePx) {
+          delta = Math.ceil(((y - (bounds.bottom - edgePx)) / edgePx) * 12);
+        }
+        if (delta !== 0) {
+          const prev = sp.scrollTop;
+          sp.scrollTop += delta;
+          if (sp.scrollTop !== prev) {
+            updateDragPositionAtClientY(y);
+          }
+        }
+      } else if (typeof window !== 'undefined') {
+        const vh = window.innerHeight || 0;
+        if (y < edgePx) {
+          delta = -Math.ceil(((edgePx - y) / edgePx) * 12);
+        } else if (vh > 0 && y > vh - edgePx) {
+          delta = Math.ceil(((y - (vh - edgePx)) / edgePx) * 12);
+        }
+        if (delta !== 0) {
+          window.scrollBy(0, delta);
+          updateDragPositionAtClientY(y);
+        }
+      }
+
+      if (delta !== 0 && activeDrag) {
+        activeDrag.autoScrollRaf = requestAnimationFrame(runAutoScrollStep);
+      } else if (activeDrag) {
+        activeDrag.autoScrollRaf = 0;
+      }
+    }
+
+    function detachWindowListeners() {
+      if (typeof window === 'undefined') return;
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('touchmove', onWindowTouchMove);
+      window.removeEventListener('touchend', onWindowTouchEnd);
+      window.removeEventListener('touchcancel', onWindowTouchCancel);
+    }
+
+    function finishDrag(commitMove) {
+      cancelPendingLongPress();
+      if (!activeDrag) return;
+      const finished = activeDrag;
+      activeDrag = null;
+      detachWindowListeners();
+      if (finished.autoScrollRaf) {
+        cancelAnimationFrame(finished.autoScrollRaf);
+      }
+      finished.rows.forEach((r) => {
+        r.classList.remove('is-dragging-source', 'is-drag-shifted', 'queue-drop-above', 'queue-drop-below');
+        r.style.transform = '';
+      });
+      container.classList.remove('is-queue-dragging');
+      try {
+        if (finished.handle && finished.pointerId !== null && finished.handle.hasPointerCapture && finished.handle.hasPointerCapture(finished.pointerId)) {
+          finished.handle.releasePointerCapture(finished.pointerId);
+        }
+      } catch (_) {}
+
+      state.isDraggingQueueTrack = false;
+      state.suppressQueueRowClickUntil = Date.now() + 340;
+
+      const didMove = Boolean(commitMove && finished.currentToIdx !== finished.fromIdx);
+      if (didMove) {
+        state.deferredQueuePayloadDuringDrag = null;
+        moveQueueTrackOptimistic(finished.fromIdx, finished.currentToIdx);
+      } else if (state.deferredQueuePayloadDuringDrag) {
+        const deferred = state.deferredQueuePayloadDuringDrag;
+        state.deferredQueuePayloadDuringDrag = null;
+        updateQueue(deferred);
+      }
+    }
+
+    function startActiveDragSession({ sourceRow, handle, pointerId, clientY }) {
+      const rows = Array.from(container.querySelectorAll(rowSelector));
+      if (rows.length <= 1) return false;
+      const fromIdx = Number(sourceRow.dataset.upcomingIndex);
+      if (!Number.isInteger(fromIdx) || fromIdx < 0 || fromIdx >= rows.length) return false;
+
+      if (activeDrag) {
+        finishDrag(false);
+      }
+      cancelPendingLongPress();
+
+      const containerRect = container.getBoundingClientRect();
+      const relTops = [];
+      const heights = [];
+      const relMids = [];
+      for (let i = 0; i < rows.length; i++) {
+        const rect = rows[i].getBoundingClientRect();
+        const rTop = rect.top - containerRect.top;
+        const rH = rect.height || 52;
+        relTops.push(rTop);
+        heights.push(rH);
+        relMids.push(rTop + rH * 0.5);
+        if (i !== fromIdx) {
+          rows[i].classList.add('is-drag-shifted');
+        }
+      }
+
+      const shiftStepPx = (fromIdx + 1 < rows.length)
+        ? Math.max(24, relTops[fromIdx + 1] - relTops[fromIdx])
+        : Math.max(24, relTops[fromIdx] - relTops[fromIdx - 1]);
+      const minDy = (relTops[0] - relTops[fromIdx]) - 8;
+      const lastIdx = rows.length - 1;
+      const maxDy = ((relTops[lastIdx] + heights[lastIdx]) - (relTops[fromIdx] + heights[fromIdx])) + 8;
+
+      state.isDraggingQueueTrack = true;
+      container.classList.add('is-queue-dragging');
+      sourceRow.classList.add('is-dragging-source');
+      triggerHaptic('medium');
+
+      activeDrag = {
+        pointerId,
+        handle: handle || null,
+        sourceRow,
+        rows,
+        fromIdx,
+        currentToIdx: fromIdx,
+        relTops,
+        relMids,
+        shiftStepPx,
+        minDy,
+        maxDy,
+        startPointerRelY: clientY - containerRect.top,
+        lastClientY: clientY,
+        scrollParent: findQueueScrollParent(container),
+        autoScrollRaf: 0
+      };
+
+      if (typeof window !== 'undefined') {
+        window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+        window.addEventListener('pointerup', onWindowPointerUp, { passive: false });
+        window.addEventListener('pointercancel', onWindowPointerCancel);
+        window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
+        window.addEventListener('touchend', onWindowTouchEnd, { passive: false });
+        window.addEventListener('touchcancel', onWindowTouchCancel);
+      }
+      return true;
+    }
+
+    function onWindowPointerMove(e) {
+      if (pendingLongPress && e.pointerId === pendingLongPress.pointerId) {
+        if (Math.hypot(e.clientX - pendingLongPress.startX, e.clientY - pendingLongPress.startY) > 9) {
+          cancelPendingLongPress();
+        }
+        return;
+      }
+      if (!activeDrag || (activeDrag.pointerId !== null && e.pointerId !== activeDrag.pointerId)) return;
+      if (e.cancelable) e.preventDefault();
+      activeDrag.lastClientY = e.clientY;
+      updateDragPositionAtClientY(e.clientY);
+      if (!activeDrag.autoScrollRaf) {
+        activeDrag.autoScrollRaf = requestAnimationFrame(runAutoScrollStep);
+      }
+    }
+
+    function onWindowPointerUp(e) {
+      cancelPendingLongPress();
+      if (!activeDrag || (activeDrag.pointerId !== null && e.pointerId !== activeDrag.pointerId)) return;
+      if (e.cancelable) e.preventDefault();
+      stopAutoScroll();
+      updateDragPositionAtClientY(e.clientY);
+      finishDrag(true);
+    }
+
+    function onWindowPointerCancel(e) {
+      cancelPendingLongPress();
+      if (!activeDrag || (activeDrag.pointerId !== null && e.pointerId !== activeDrag.pointerId)) return;
+      stopAutoScroll();
+      finishDrag(false);
+    }
+
+    function onWindowTouchMove(e) {
+      if (pendingLongPress && e.touches && e.touches.length === 1) {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - pendingLongPress.startX, t.clientY - pendingLongPress.startY) > 9) {
+          cancelPendingLongPress();
+        }
+        return;
+      }
+      if (!activeDrag) return;
+      if (e.cancelable) e.preventDefault();
+      const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+      if (!touch) return;
+      activeDrag.lastClientY = touch.clientY;
+      updateDragPositionAtClientY(touch.clientY);
+      if (!activeDrag.autoScrollRaf) {
+        activeDrag.autoScrollRaf = requestAnimationFrame(runAutoScrollStep);
+      }
+    }
+
+    function onWindowTouchEnd(e) {
+      cancelPendingLongPress();
+      if (!activeDrag) return;
+      if (e.cancelable) e.preventDefault();
+      const touch = e.changedTouches && e.changedTouches[0];
+      stopAutoScroll();
+      if (touch) {
+        updateDragPositionAtClientY(touch.clientY);
+      }
+      finishDrag(true);
+    }
+
+    function onWindowTouchCancel() {
+      cancelPendingLongPress();
+      if (!activeDrag) return;
+      stopAutoScroll();
+      finishDrag(false);
+    }
+
+    container.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      const handle = e.target && e.target.closest ? e.target.closest('[data-queue-drag-handle="1"]') : null;
+      if (!handle || handle.disabled) return;
+      const sourceRow = handle.closest(rowSelector);
+      if (!sourceRow || !container.contains(sourceRow)) return;
+      if (e.cancelable) e.preventDefault();
+      if (!activeDrag) {
+        startActiveDragSession({
+          sourceRow,
+          handle,
+          pointerId: null,
+          clientY: e.touches[0].clientY
+        });
+      }
+    }, { passive: false });
+
+    container.addEventListener('contextmenu', (e) => {
+      if (activeDrag || (e.target && e.target.closest && e.target.closest('[data-queue-drag-handle="1"]'))) {
+        e.preventDefault();
+      }
+    });
+
+    container.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const handle = e.target && e.target.closest ? e.target.closest('[data-queue-drag-handle="1"]') : null;
+      if (handle) {
+        if (handle.disabled) return;
+        const sourceRow = handle.closest(rowSelector);
+        if (!sourceRow || !container.contains(sourceRow)) return;
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        if (activeDrag) {
+          activeDrag.pointerId = e.pointerId;
+          activeDrag.handle = handle;
+        } else {
+          startActiveDragSession({
+            sourceRow,
+            handle,
+            pointerId: e.pointerId,
+            clientY: e.clientY
+          });
+        }
+        try {
+          if (e.pointerType === 'mouse' && handle.setPointerCapture) {
+            handle.setPointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+        return;
+      }
+
+      // Touch long-press anywhere on an upcoming row (excluding action buttons/links)
+      if (e.pointerType === 'touch') {
+        const interactive = e.target && e.target.closest
+          ? e.target.closest('button, a, .queue-artist-link, .queue-row-controls, .tv-queue-row-actions')
+          : null;
+        if (interactive) return;
+        const sourceRow = e.target && e.target.closest ? e.target.closest(rowSelector) : null;
+        if (!sourceRow || !container.contains(sourceRow)) return;
+        const rows = container.querySelectorAll(rowSelector);
+        if (rows.length <= 1) return;
+
+        cancelPendingLongPress();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const pid = e.pointerId;
+        const clearOnUp = () => {
+          cancelPendingLongPress();
+          window.removeEventListener('pointerup', clearOnUp);
+          window.removeEventListener('pointercancel', clearOnUp);
+        };
+        window.addEventListener('pointerup', clearOnUp);
+        window.addEventListener('pointercancel', clearOnUp);
+        window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+        pendingLongPress = {
+          pointerId: pid,
+          startX,
+          startY,
+          timerId: setTimeout(() => {
+            window.removeEventListener('pointerup', clearOnUp);
+            window.removeEventListener('pointercancel', clearOnUp);
+            window.removeEventListener('pointermove', onWindowPointerMove);
+            pendingLongPress = null;
+            startActiveDragSession({
+              sourceRow,
+              handle: null,
+              pointerId: pid,
+              clientY: startY
+            });
+          }, 280)
+        };
+      }
+    });
   }
 
   function renderQueueList(container, tracks, type) {
     if (!container) return;
+    if (type === 'upcoming') {
+      bindQueueContainerDragReorder(container, '.track-row');
+    }
     if (!tracks || tracks.length === 0) {
       container.innerHTML = `<div class="empty-state">${type === 'upcoming' ? (IS_EN ? 'No upcoming tracks' : 'Нет предстоящих треков') : (IS_EN ? 'No previous tracks' : 'История пуста')}</div>`;
       lastQueueListKey[type] = '';
       return;
     }
 
-    const currentKey = tracks.map(t => `${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.artwork || t.artwork_url || ''}`).join('|');
+    const currentKey = tracks.map((t, idx) => `${idx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.artwork || t.artwork_url || ''}`).join('|');
     if (currentKey === lastQueueListKey[type]) {
       return;
     }
     lastQueueListKey[type] = currentKey;
 
     container.innerHTML = '';
+    const dragTitle = translateTextToEn('Перетащите для изменения порядка в очереди');
     tracks.forEach((t, idx) => {
       const row = document.createElement('div');
       row.className = 'track-row';
+      if (type === 'upcoming') {
+        row.dataset.upcomingIndex = String(idx);
+      }
       const artSrc = getArtworkSrc(t);
       const dur = formatTime(t.duration || 0);
+      const artistStr = t.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель');
+      const canLinkArtist = Boolean(t.artist && String(t.artist).trim().toLowerCase() !== 'apple music');
+      const dragHandleHtml = type === 'upcoming'
+        ? `<button type="button" class="queue-drag-handle" data-queue-drag-handle="1" ${tracks.length <= 1 ? 'disabled' : ''} title="${escapeHtml(dragTitle)}" aria-label="${escapeHtml(dragTitle)}">${QUEUE_DRAG_GRIP_SVG}</button>`
+        : '';
 
       row.innerHTML = `
+        ${dragHandleHtml}
         <img class="track-thumb" src="${escapeHtml(artSrc)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
         <div class="track-details">
           <span class="track-row-title">${escapeHtml(t.name || (IS_EN ? 'Untitled' : 'Без названия'))}</span>
-          <span class="track-row-artist">${escapeHtml(t.artist || (IS_EN ? 'Unknown Artist' : 'Неизвестный исполнитель'))}</span>
+          <span class="track-row-artist ${canLinkArtist ? 'queue-artist-link' : ''}">${escapeHtml(artistStr)}</span>
         </div>
         <span class="track-row-dur">${dur}</span>
       `;
 
+      const dragHandleBtn = row.querySelector('[data-queue-drag-handle="1"]');
+      if (dragHandleBtn) {
+        dragHandleBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+      }
+
+      if (canLinkArtist) {
+        const artLinkEl = row.querySelector('.queue-artist-link');
+        if (artLinkEl) {
+          artLinkEl.title = translateTextToEn(`Перейти к исполнителю «${t.artist}»`);
+          artLinkEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openArtistForTarget(t, 'queue', { source: 'catalog' });
+          });
+        }
+      }
+
+      const resolveLiveUpcomingIdx = () => {
+        const parsed = Number(row.dataset.upcomingIndex);
+        return Number.isInteger(parsed) && parsed >= 0 ? parsed : idx;
+      };
+
+      if (type === 'upcoming') {
+        const ctrls = document.createElement('div');
+        ctrls.className = 'queue-row-controls';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'queue-row-btn queue-btn-up';
+        upBtn.disabled = idx === 0;
+        const upTitle = translateTextToEn('Поднять выше в очереди (Shift+клик — играть следующим)');
+        upBtn.title = upTitle;
+        upBtn.setAttribute('aria-label', upTitle);
+        upBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"/>
+            <polyline points="6 11 12 5 18 11"/>
+          </svg>
+        `;
+        upBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const liveIdx = resolveLiveUpcomingIdx();
+          if (liveIdx <= 0) return;
+          const targetIdx = e.shiftKey ? 0 : (liveIdx - 1);
+          moveQueueTrackOptimistic(liveIdx, targetIdx);
+        });
+        ctrls.appendChild(upBtn);
+
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'queue-row-btn queue-btn-remove';
+        const rmTitle = translateTextToEn('Удалить из очереди');
+        rmBtn.title = rmTitle;
+        rmBtn.setAttribute('aria-label', rmTitle);
+        rmBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        `;
+        rmBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          removeQueueTrackOptimistic(resolveLiveUpcomingIdx());
+        });
+        ctrls.appendChild(rmBtn);
+
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'queue-row-btn queue-btn-more';
+        const moreTitle = translateTextToEn('Действия с треком');
+        moreBtn.title = moreTitle;
+        moreBtn.setAttribute('aria-label', moreTitle);
+        moreBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+            <circle cx="5" cy="12" r="1.7"/>
+            <circle cx="12" cy="12" r="1.7"/>
+            <circle cx="19" cy="12" r="1.7"/>
+          </svg>
+        `;
+        moreBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openTrackActionsModal({ ...t, _queueUpcomingIndex: resolveLiveUpcomingIdx() });
+        });
+        ctrls.appendChild(moreBtn);
+
+        row.appendChild(ctrls);
+      }
+
       row.addEventListener('click', () => {
+        if (state.suppressQueueRowClickUntil && Date.now() < state.suppressQueueRowClickUntil) {
+          return;
+        }
         optimisticPlay();
         markWaitingForPlayback({ targetName: t.name || '', expectedTrackName: t.name || '' });
         setUIBusy(true, IS_EN ? 'Switching track...' : 'Переход к треку...');
         if (type === 'upcoming') {
-          send({ action: 'queue_play_index', params: { index: idx } });
+          send({ action: 'queue_play_index', params: { index: resolveLiveUpcomingIdx() } });
         } else {
           send({ action: 'play_history_index', index: idx, params: { index: idx } });
         }
       });
+
+      if (type === 'upcoming' && typeof attachQueueUpcomingRowEnhancements === 'function') {
+        attachQueueUpcomingRowEnhancements(row, t, idx);
+      }
 
       container.appendChild(row);
     });
   }
 
   dom.btnClearQueue.addEventListener('click', () => {
-    send({ action: 'queue_clear' });
+    clearQueueOptimistic();
   });
 
   if (dom.btnSaveQueuePlaylist) {
@@ -8333,6 +11286,17 @@
         const cleanQ = String(state.searchQuery).trim();
         plName = IS_EN ? `Search: ${cleanQ}` : `Поиск: ${cleanQ}`;
       }
+      if (typeof closeQueueOptionsPopover === 'function') {
+        closeQueueOptionsPopover();
+      }
+      if (typeof openNewPlaylistModal === 'function') {
+        openNewPlaylistModal({
+          defaultName: plName,
+          tracks: allQueueTracks,
+          isQueueSave: true
+        });
+        return;
+      }
       dom.btnSaveQueuePlaylist.disabled = true;
       if (dom.btnSaveQueueText) {
         dom.btnSaveQueueText.textContent = translateTextToEn('Добавление...');
@@ -8348,7 +11312,6 @@
   }
 
   // --- StandBy / TV Mode Fullscreen Queue Overlay (Previous, Current, Up Next) ---
-  const TV_QUEUE_HISTORY_PREVIEW_LIMIT = 3;
   const lastTvQueueRenderKeys = { history: '', current: '', upcoming: '' };
 
   function isMobileLandscapeStandbyViewport() {
@@ -8401,10 +11364,6 @@
     const cur = (state.track && state.track.name) ? state.track : null;
     const isPlaying = state.playerState === 'playing';
 
-    if (history.length <= TV_QUEUE_HISTORY_PREVIEW_LIMIT) {
-      state.tvQueueHistoryExpanded = false;
-    }
-
     const subtitleEl = document.getElementById('standby-queue-subtitle');
     if (subtitleEl) {
       const isGenericPl = !playlistName || playlistName === 'Музыка' || playlistName === 'Music' || playlistName === 'Apple Music' || playlistName === 'Очередь';
@@ -8433,11 +11392,10 @@
       clearBtn.classList.toggle('hidden', upcoming.length === 0);
     }
 
-    // 1. History ("Ранее")
+    // 1. History ("Ранее") — always display ALL played tracks chronologically
     const histSection = document.getElementById('standby-queue-history-section');
     const histList = document.getElementById('standby-queue-history-list');
     const histCountEl = document.getElementById('standby-queue-history-count');
-    const histToggleBtn = document.getElementById('btn-standby-queue-history-toggle');
     if (histSection && histList) {
       if (history.length === 0) {
         histSection.classList.add('hidden');
@@ -8448,19 +11406,8 @@
         if (histCountEl && histCountEl.textContent !== String(history.length)) {
           histCountEl.textContent = String(history.length);
         }
-        const hasOverflow = history.length > TV_QUEUE_HISTORY_PREVIEW_LIMIT;
-        const expanded = Boolean(state.tvQueueHistoryExpanded) && hasOverflow;
-        if (histToggleBtn) {
-          histToggleBtn.classList.toggle('hidden', !hasOverflow);
-          if (hasOverflow) {
-            histToggleBtn.textContent = expanded
-              ? (IS_EN ? 'Show Less' : 'Свернуть')
-              : (IS_EN ? `Show All (${history.length})` : `Показать все (${history.length})`);
-          }
-        }
-        const slice = expanded ? history : history.slice(0, TV_QUEUE_HISTORY_PREVIEW_LIMIT);
-        const chronological = slice.map((t, idx) => ({ track: t, historyIdx: idx })).reverse();
-        const histKey = `${expanded ? '1' : '0'}|${chronological.map(({ track: t, historyIdx }) => `${historyIdx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.album || ''}:${t.artwork || t.artwork_url || ''}`).join('|')}`;
+        const chronological = history.map((t, idx) => ({ track: t, historyIdx: idx })).reverse();
+        const histKey = chronological.map(({ track: t, historyIdx }) => `${historyIdx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.album || ''}:${t.artwork || t.artwork_url || ''}`).join('|');
         if (histKey !== lastTvQueueRenderKeys.history) {
           lastTvQueueRenderKeys.history = histKey;
           histList.innerHTML = '';
@@ -8559,6 +11506,7 @@
       upCountEl.textContent = String(upcoming.length);
     }
     if (upList) {
+      bindQueueContainerDragReorder(upList, '.tv-queue-row.is-upcoming');
       if (upcoming.length === 0) {
         const emptyUpKey = '__empty_upcoming__';
         if (lastTvQueueRenderKeys.upcoming !== emptyUpKey) {
@@ -8566,13 +11514,15 @@
           upList.innerHTML = `<div class="tv-queue-empty">${IS_EN ? 'No upcoming tracks in queue' : 'Нет предстоящих треков в очереди'}</div>`;
         }
       } else {
-        const upKey = upcoming.map(t => `${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.album || ''}:${t.artwork || t.artwork_url || ''}`).join('|');
+        const upKey = upcoming.map((t, idx) => `${idx}:${t.id || t.numeric_id || t.numericId || ''}:${t.name}:${t.artist}:${t.album || ''}:${t.artwork || t.artwork_url || ''}`).join('|');
         if (upKey !== lastTvQueueRenderKeys.upcoming) {
           lastTvQueueRenderKeys.upcoming = upKey;
           upList.innerHTML = '';
+          const tvDragTitle = translateTextToEn('Перетащите для изменения порядка в очереди');
           upcoming.forEach((t, idx) => {
             const row = document.createElement('div');
             row.className = 'tv-queue-row is-upcoming';
+            row.dataset.upcomingIndex = String(idx);
             const artSrc = getArtworkSrc(t);
             const dur = formatTime(t.duration || 0);
             row.innerHTML = `
@@ -8589,9 +11539,47 @@
               </div>
               <div class="tv-queue-right">
                 <span class="tv-queue-dur">${dur}</span>
+                <div class="tv-queue-row-actions">
+                  <button type="button" class="tv-queue-action-btn is-drag-handle" data-queue-drag-handle="1" ${upcoming.length <= 1 ? 'disabled' : ''} title="${escapeHtml(tvDragTitle)}" aria-label="${escapeHtml(tvDragTitle)}">
+                    ${QUEUE_DRAG_GRIP_SVG}
+                  </button>
+                  <button type="button" class="tv-queue-action-btn is-up" ${idx === 0 ? 'disabled' : ''} title="${escapeHtml(translateTextToEn('Поднять выше в очереди (Shift+клик — играть следующим)'))}">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>
+                  </button>
+                  <button type="button" class="tv-queue-action-btn is-remove" title="${escapeHtml(translateTextToEn('Удалить из очереди'))}">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
               </div>
             `;
+            const dragBtn = row.querySelector('[data-queue-drag-handle="1"]');
+            if (dragBtn) {
+              dragBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              });
+            }
+            const upBtn = row.querySelector('.tv-queue-action-btn.is-up');
+            if (upBtn) {
+              upBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (idx <= 0) return;
+                moveQueueTrackOptimistic(idx, e.shiftKey ? 0 : (idx - 1));
+              });
+            }
+            const rmBtn = row.querySelector('.tv-queue-action-btn.is-remove');
+            if (rmBtn) {
+              rmBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                removeQueueTrackOptimistic(idx);
+              });
+            }
             row.addEventListener('click', () => {
+              if (state.suppressQueueRowClickUntil && Date.now() < state.suppressQueueRowClickUntil) {
+                return;
+              }
               optimisticPlay();
               markWaitingForPlayback({ targetName: t.name || '', expectedTrackName: t.name || '' });
               setUIBusy(true, IS_EN ? 'Switching track...' : 'Переход к треку...');
@@ -8641,18 +11629,7 @@
   const btnStandbyQueueClear = document.getElementById('btn-standby-queue-clear');
   if (btnStandbyQueueClear) {
     btnStandbyQueueClear.addEventListener('click', () => {
-      triggerHaptic('light');
-      send({ action: 'queue_clear' });
-    });
-  }
-
-  const btnStandbyQueueHistToggle = document.getElementById('btn-standby-queue-history-toggle');
-  if (btnStandbyQueueHistToggle) {
-    btnStandbyQueueHistToggle.addEventListener('click', () => {
-      triggerHaptic('light');
-      state.tvQueueHistoryExpanded = !state.tvQueueHistoryExpanded;
-      lastTvQueueRenderKeys.history = '';
-      renderStandbyQueueModal();
+      clearQueueOptimistic();
     });
   }
 
@@ -8703,14 +11680,42 @@
     return la === ra || la.includes(ra) || ra.includes(la);
   }
 
+  function extractStableCatalogTrackId(obj) {
+    if (!obj) return '';
+    const explicitCat = String(obj.catalog_id || obj.catalogId || '').trim();
+    if (/^(?:\d{7,}|i\.[A-Za-z0-9_-]+)$/.test(explicitCat)) return explicitCat;
+    const rawId = String(obj.id || obj.trackId || '').trim();
+    if (/^(?:\d{7,}|i\.[A-Za-z0-9_-]+)$/.test(rawId)) return rawId;
+    return '';
+  }
+
+  function extractStablePersistentHex(obj) {
+    if (!obj) return '';
+    const pid = String(obj.persistent_id || obj.persistentId || '').trim().toUpperCase();
+    return /^[0-9A-F]{8,32}$/.test(pid) ? pid : '';
+  }
+
   function tracksMatchClient(lhs, rhs) {
     if (!lhs || !rhs) return false;
-    const lhsId = String(lhs.id || lhs.track_id || lhs.trackId || lhs.numeric_id || '').trim();
-    const rhsId = String(rhs.id || rhs.track_id || rhs.trackId || rhs.numeric_id || '').trim();
-    if (lhsId && rhsId && lhsId === rhsId) return true;
+    const lhsCat = extractStableCatalogTrackId(lhs);
+    const rhsCat = extractStableCatalogTrackId(rhs);
+    if (lhsCat && rhsCat) {
+      return lhsCat === rhsCat;
+    }
+    const lhsPid = extractStablePersistentHex(lhs);
+    const rhsPid = extractStablePersistentHex(rhs);
+    if (lhsPid && rhsPid) {
+      return lhsPid === rhsPid;
+    }
+    const lhsNum = Number(lhs.numeric_id || lhs.numericId || lhs.track_id || 0);
+    const rhsNum = Number(rhs.numeric_id || rhs.numericId || rhs.track_id || 0);
+    if (lhsNum >= 5000000 && lhsNum === rhsNum) {
+      return true;
+    }
     const ln = normalizeTrackMatchText(lhs.name || lhs.trackName || '');
     const rn = normalizeTrackMatchText(rhs.name || rhs.trackName || '');
     if (!ln || ln !== rn) return false;
+    if (lhsNum > 0 && rhsNum > 0 && lhsNum === rhsNum) return true;
     const la = normalizeTrackMatchText(lhs.artist || lhs.artistName || '');
     const ra = normalizeTrackMatchText(rhs.artist || rhs.artistName || '');
     if (!la || !ra) return true;
@@ -8727,9 +11732,103 @@
     return fromRecent || null;
   }
 
+  const OPTIMISTIC_ADDED_TRACK_TTL_MS = 300000;
+
+  function recordOptimisticAddedTrackClient(trackObj) {
+    if (!trackObj) return;
+    const tName = String(trackObj.name || trackObj.trackName || '').trim();
+    if (!tName) return;
+    const tArtist = String(trackObj.artist || trackObj.artistName || '').trim();
+    const tAlbum = String(trackObj.album || trackObj.collectionName || '').trim();
+    const tCatId = extractStableCatalogTrackId(trackObj);
+    const tId = String(trackObj.id || trackObj.trackId || tCatId || '').trim();
+    const tNumId = Number(trackObj.numeric_id || trackObj.numericId || 0);
+    const now = Date.now();
+
+    const optimisticSong = {
+      ...trackObj,
+      id: tId || tCatId || `opt-${now}`,
+      catalog_id: tCatId || trackObj.catalog_id || trackObj.catalogId || '',
+      numeric_id: tNumId > 0 ? tNumId : undefined,
+      name: tName,
+      artist: tArtist,
+      album: tAlbum,
+      is_local: true,
+      in_library: true,
+      addedAt: now
+    };
+
+    const prevOpt = Array.isArray(state.optimisticAddedTracks) ? state.optimisticAddedTracks : [];
+    state.optimisticAddedTracks = [
+      optimisticSong,
+      ...prevOpt.filter(item => (now - (item.addedAt || 0) < OPTIMISTIC_ADDED_TRACK_TTL_MS) && !tracksMatchClient(item, optimisticSong))
+    ].slice(0, 100);
+
+    if (Array.isArray(state.librarySongs)) {
+      state.librarySongs = [
+        optimisticSong,
+        ...state.librarySongs.filter(item => !tracksMatchClient(item, optimisticSong))
+      ];
+      if (typeof renderLibrarySongs === 'function') {
+        renderLibrarySongs();
+      }
+    }
+    if (state.libraryRecent && Array.isArray(state.libraryRecent.songs)) {
+      state.libraryRecent.songs = [
+        optimisticSong,
+        ...state.libraryRecent.songs.filter(item => !tracksMatchClient(item, optimisticSong))
+      ];
+    }
+    if (state.track && tracksMatchClient(state.track, optimisticSong)) {
+      state.track.in_library = true;
+      state.track.is_local = true;
+    }
+    if (Array.isArray(state.currentPlaylistTracks)) {
+      state.currentPlaylistTracks.forEach(item => {
+        if (tracksMatchClient(item, optimisticSong)) {
+          item.in_library = true;
+          item.is_local = true;
+        }
+      });
+    }
+    if (state.currentAlbumDetail && Array.isArray(state.currentAlbumDetail.tracks)) {
+      state.currentAlbumDetail.tracks.forEach(item => {
+        if (tracksMatchClient(item, optimisticSong)) {
+          item.in_library = true;
+          item.is_local = true;
+        }
+      });
+    }
+    if (dom.stationPickerModal && !dom.stationPickerModal.classList.contains('hidden') && typeof syncStationPickerModalUI === 'function') {
+      syncStationPickerModalUI();
+    }
+  }
+
+  function removeOptimisticAddedTrackClient(probe) {
+    if (!probe) return;
+    if (Array.isArray(state.optimisticAddedTracks)) {
+      state.optimisticAddedTracks = state.optimisticAddedTracks.filter(item => !tracksMatchClient(item, probe));
+    }
+    if (state.track && tracksMatchClient(state.track, probe)) {
+      state.track.in_library = false;
+      state.track.inLibrary = false;
+      state.track.is_local = false;
+      state.track.isLocal = false;
+    }
+    if (dom.stationPickerModal && !dom.stationPickerModal.classList.contains('hidden') && typeof syncStationPickerModalUI === 'function') {
+      syncStationPickerModalUI();
+    }
+  }
+
   function isTrackInLibraryClient(trackObj) {
     if (!trackObj) return false;
-    if (trackObj.is_local || trackObj.isLocal || trackObj.in_library) return true;
+    if (trackObj.in_library || trackObj.inLibrary || trackObj.is_local || trackObj.isLocal) return true;
+    if (Array.isArray(state.optimisticAddedTracks) && state.optimisticAddedTracks.length > 0) {
+      const now = Date.now();
+      if (state.optimisticAddedTracks.some(item => (now - (item.addedAt || 0) < OPTIMISTIC_ADDED_TRACK_TTL_MS) && tracksMatchClient(item, trackObj))) {
+        return true;
+      }
+    }
     return Boolean(findMatchingLibrarySong(trackObj));
   }
 
@@ -8980,6 +12079,7 @@
     // Optimistic client state pruning
     if (remType === 'track') {
       const probe = { id: remId, name: remName, artist: remArtist, album: remAlbum };
+      removeOptimisticAddedTrackClient(probe);
       if (Array.isArray(state.librarySongs)) {
         state.librarySongs = state.librarySongs.filter(s => !tracksMatchClient(s, probe));
       }
@@ -8988,6 +12088,9 @@
       }
       if (state.track && tracksMatchClient(state.track, probe)) {
         state.track.is_local = false;
+        state.track.isLocal = false;
+        state.track.in_library = false;
+        state.track.inLibrary = false;
       }
       if (state.currentLibraryArtistDetail && Array.isArray(state.currentLibraryArtistDetail.songs)) {
         const beforeLen = state.currentLibraryArtistDetail.songs.length;
@@ -9042,6 +12145,9 @@
           return !albumsMatchClient(a.name, a.artist, targetAlbName, remArtist);
         });
       }
+      if (Array.isArray(state.optimisticAddedTracks) && targetAlbName) {
+        state.optimisticAddedTracks = state.optimisticAddedTracks.filter(s => !albumsMatchClient(s.album, s.artist, targetAlbName, remArtist));
+      }
       if (Array.isArray(state.librarySongs) && targetAlbName) {
         state.librarySongs = state.librarySongs.filter(s => !albumsMatchClient(s.album, s.artist, targetAlbName, remArtist));
       }
@@ -9050,6 +12156,9 @@
       }
       if (state.track && targetAlbName && albumsMatchClient(state.track.album, state.track.artist, targetAlbName, remArtist)) {
         state.track.is_local = false;
+        state.track.isLocal = false;
+        state.track.in_library = false;
+        state.track.inLibrary = false;
       }
       if (state.currentLibraryArtistDetail) {
         const det = state.currentLibraryArtistDetail;
@@ -9098,6 +12207,9 @@
         if (Array.isArray(state.libraryAlbums)) {
           state.libraryAlbums = state.libraryAlbums.filter(a => !artistMatchesClientTarget(a.artist, normArt));
         }
+        if (Array.isArray(state.optimisticAddedTracks)) {
+          state.optimisticAddedTracks = state.optimisticAddedTracks.filter(s => !artistMatchesClientTarget(s.artist, normArt));
+        }
         if (Array.isArray(state.librarySongs)) {
           state.librarySongs = state.librarySongs.filter(s => !artistMatchesClientTarget(s.artist, normArt));
         }
@@ -9111,6 +12223,9 @@
         }
         if (state.track && artistMatchesClientTarget(state.track.artist, normArt)) {
           state.track.is_local = false;
+          state.track.isLocal = false;
+          state.track.in_library = false;
+          state.track.inLibrary = false;
         }
         if (
           state.currentLibraryArtistDetail &&
@@ -9234,32 +12349,9 @@
   }
 
 // === MODULE: 14-playlists-recent-and-artists.js ===
-  function createTrackRowActionButtons(trackObj, opts = {}) {
+  function createTrackRowActionButtons(trackObj, _opts = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'track-row-actions';
-
-    if (opts.showDirectDelete && state.allowLibraryModification !== false) {
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'track-row-action-btn track-row-del-btn';
-      const delTitle = translateTextToEn('Удалить трек из медиатеки');
-      delBtn.title = delTitle;
-      delBtn.setAttribute('aria-label', delTitle);
-      delBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="3 6 5 6 21 6"/>
-          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-          <path d="M10 11v6"/>
-          <path d="M14 11v6"/>
-        </svg>
-      `;
-      delBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        promptRemoveTrackFromLibrary(trackObj);
-      });
-      wrap.appendChild(delBtn);
-    }
 
     const moreBtn = document.createElement('button');
     moreBtn.type = 'button';
@@ -9343,8 +12435,6 @@
       card.className = 'playlist-card';
       const art = appendDeviceIdToUrl(pl.artwork_url || pl.artworkUrl || 'apple-touch-icon.svg');
       const count = pl.track_count || pl.trackCount || 0;
-      const canDelete = !isProtectedSystemPlaylistClient(pl.name);
-      const delBtnTitle = translateTextToEn('Удалить плейлист из медиатеки');
 
       card.innerHTML = `
         <div class="playlist-card-art-wrap">
@@ -9354,30 +12444,18 @@
               <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
             </svg>
           </div>
-          ${canDelete ? `<button type="button" class="playlist-card-del-btn" title="${escapeHtml(delBtnTitle)}" aria-label="${escapeHtml(delBtnTitle)}">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="3 6 5 6 21 6"/>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-              <path d="M10 11v6M14 11v6"/>
-            </svg>
-          </button>` : ''}
         </div>
         <span class="playlist-card-title">${escapeHtml(pl.name)}</span>
         <span class="playlist-card-count">${escapeHtml(formatTracksCount(count))}</span>
       `;
 
-      const delCardBtn = card.querySelector('.playlist-card-del-btn');
-      if (delCardBtn) {
-        delCardBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          promptRemovePlaylistFromLibrary({ ...pl, is_local: true });
-        });
-      }
-
       card.addEventListener('click', () => {
         openPlaylistDetail({ ...pl, is_local: true }, 'playlists');
       });
+
+      if (typeof attachPlaylistCardContextMenu === 'function') {
+        attachPlaylistCardContextMenu(card, { ...pl, is_local: true }, 'playlists');
+      }
 
       dom.playlistsGrid.appendChild(card);
     });
@@ -9548,6 +12626,10 @@
       openAlbumDetail({ ...alb, artwork: candidateArt || alb.artwork, in_library: true }, originKey, { source: 'library' });
     });
 
+    if (typeof attachAlbumCardContextMenu === 'function') {
+      attachAlbumCardContextMenu(card, { ...alb, artwork: candidateArt || alb.artwork, in_library: true }, originKey, 'library');
+    }
+
     return card;
   }
 
@@ -9584,6 +12666,9 @@
     };
     row.appendChild(createTrackRowActionButtons(normalizedTrack, { showDirectDelete: true }));
     row.addEventListener('click', onPlayClick);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedTrack, { onPlay: onPlayClick });
+    }
     return row;
   }
 
@@ -9722,7 +12807,7 @@
 
       row.innerHTML = `
         <div class="artist-avatar-circle">
-          ${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="" loading="lazy" data-fallback-mode="next-flex">` : ''}
+          ${avatarUrl ? `<img class="artist-avatar-img" src="${escapeHtml(avatarUrl)}" alt="" loading="lazy" data-fallback-mode="next-flex">` : ''}
           <span class="artist-avatar-initials" style="${avatarUrl ? 'display:none;' : ''}">${escapeHtml(initials)}</span>
         </div>
         <div class="artist-row-info">
@@ -9730,30 +12815,6 @@
           ${metaStr ? `<span class="artist-row-meta">${escapeHtml(metaStr)}</span>` : ''}
         </div>
       `;
-
-      const actionsWrap = document.createElement('div');
-      actionsWrap.className = 'track-row-actions';
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'track-row-action-btn track-row-del-btn';
-      const delTitle = translateTextToEn('Удалить исполнителя из медиатеки');
-      delBtn.title = delTitle;
-      delBtn.setAttribute('aria-label', delTitle);
-      delBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="3 6 5 6 21 6"/>
-          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-          <path d="M10 11v6"/>
-          <path d="M14 11v6"/>
-        </svg>
-      `;
-      delBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        promptRemoveArtistFromLibrary(art);
-      });
-      actionsWrap.appendChild(delBtn);
-      row.appendChild(actionsWrap);
 
       const chev = document.createElement('span');
       chev.className = 'artist-row-chevron';
@@ -9763,6 +12824,10 @@
       row.addEventListener('click', () => {
         openLibraryArtistDetail(art);
       });
+
+      if (typeof attachArtistRowContextMenu === 'function') {
+        attachArtistRowContextMenu(row, art);
+      }
 
       frag.appendChild(row);
     });
@@ -9797,15 +12862,21 @@
     const initials = getArtistInitials(artistName);
     if (dom.artistDetailInitials) {
       dom.artistDetailInitials.textContent = initials;
+      dom.artistDetailInitials.style.display = '';
     }
     if (dom.artistDetailArtwork) {
+      delete dom.artistDetailArtwork.dataset.fallbackApplied;
+      dom.artistDetailArtwork.style.display = '';
       if (artUrl) {
         dom.artistDetailArtwork.src = appendDeviceIdToUrl(artUrl);
         dom.artistDetailArtwork.classList.remove('hidden');
         if (dom.artistDetailInitials) dom.artistDetailInitials.classList.add('hidden');
         dom.artistDetailArtwork.onerror = () => {
           dom.artistDetailArtwork.classList.add('hidden');
-          if (dom.artistDetailInitials) dom.artistDetailInitials.classList.remove('hidden');
+          if (dom.artistDetailInitials) {
+            dom.artistDetailInitials.style.display = '';
+            dom.artistDetailInitials.classList.remove('hidden');
+          }
         };
       } else {
         dom.artistDetailArtwork.classList.add('hidden');
@@ -9814,58 +12885,300 @@
     }
   }
 
-  function openLibraryArtistDetail(art) {
-    const artistName = String((art && (art.name || art.artist)) || '').trim();
+  function syncArtistDetailBackLabel(origin) {
+    const backEl = dom.artistDetailBackLabel || (dom.btnBackToArtists && dom.btnBackToArtists.querySelector('span'));
+    if (!backEl) return;
+    if (origin === 'playlist-detail' && state.currentPlaylistDetail) {
+      const colName = String(state.currentPlaylistDetail.name || state.currentPlaylistDetail.title || '').trim();
+      if (colName) {
+        backEl.setAttribute('data-dynamic-text', 'true');
+        backEl.textContent = colName;
+        return;
+      }
+    }
+    backEl.removeAttribute('data-dynamic-text');
+    let label = 'Артисты';
+    if (origin === 'playlists') label = 'Плейлисты';
+    else if (origin === 'library-recent') label = 'Недавние';
+    else if (origin === 'library-artists') label = 'Артисты';
+    else if (origin === 'library-albums') label = 'Альбомы';
+    else if (origin === 'library-songs') label = 'Треки';
+    else if (origin === 'library') {
+      const subMap = { recent: 'Недавние', artists: 'Артисты', albums: 'Альбомы', songs: 'Треки' };
+      label = subMap[state.libraryTab] || 'Медиатека';
+    } else if (origin === 'queue') label = 'Очередь';
+    else if (origin === 'search') label = 'Поиск';
+    else if (origin === 'home' || origin === 'home-grid') label = 'Главная';
+    else if (origin === 'player') label = 'Плеер';
+    else if (origin === 'booklet') label = 'Буклет';
+    backEl.textContent = translateTextToEn(label);
+  }
+
+  function openArtistDetail(artOrName, fromOrigin = 'library-artists', opts = {}) {
+    const isStr = typeof artOrName === 'string';
+    const art = isStr ? { name: artOrName } : (artOrName || {});
+    const artistName = String(art.name || art.artist || art.artistName || '').trim();
     if (!artistName) return;
     triggerHaptic('light');
 
-    const albCount = Number((art && (art.album_count || art.albumCount)) || 0);
-    const trkCount = Number((art && (art.track_count || art.trackCount)) || 0);
-    const rawAvatar = (art && (art.artwork || art.artwork_url)) || '';
+    let origin = resolveDetailOrigin(fromOrigin, 'library-artists');
+    if (origin === 'artist-detail' && state.artistDetailReturnOrigin === 'booklet') {
+      origin = 'booklet';
+    }
+    const isDetailPaneCurrentlyOpen = Boolean(
+      dom.playlistDetailPane &&
+      !dom.playlistDetailPane.classList.contains('hidden') &&
+      state.currentPlaylistDetail
+    );
+    if (origin !== 'library-artists' && origin !== 'booklet' && isDetailPaneCurrentlyOpen && origin !== 'playlist-detail') {
+      state.detailReturnOriginBeforeArtist = state.detailReturnOrigin || origin || 'library';
+      origin = 'playlist-detail';
+    } else if (origin === 'playlist-detail') {
+      state.detailReturnOriginBeforeArtist = state.detailReturnOrigin || 'library';
+    }
+
+    const requestedSource = (opts && opts.source)
+      ? String(opts.source).toLowerCase()
+      : (origin === 'library-artists' ? 'library' : 'catalog');
+    const isLibMode = requestedSource === 'library';
+
+    state.artistDetailReturnOrigin = origin;
+    state.currentArtistSource = requestedSource;
+    state.artistFallbackToSearchOnEmpty = Boolean(opts && opts.fallbackToSearchOnEmpty && !isLibMode);
+
+    const artistId = String(art.id || art.artist_id || art.artistId || '').trim();
+    const genre = String(art.genre || '').trim();
+    const albCount = Number(art.album_count || art.albumCount || 0);
+    const trkCount = Number(art.track_count || art.trackCount || 0);
+    const rawAvatar = String(art.artwork || art.artwork_url || '').trim();
+    const matchedLibArtist = typeof findMatchingLibraryArtist === 'function' ? findMatchingLibraryArtist(artistName) : null;
+    const knownInLibrary = Boolean(isLibMode || art.in_library || matchedLibArtist);
 
     state.currentLibraryArtistDetail = {
       artist: artistName,
-      id: (art && art.id) || '',
+      id: artistId,
+      genre,
       album_count: albCount,
       track_count: trkCount,
       artwork: rawAvatar,
+      in_library: knownInLibrary,
+      is_library_view: isLibMode,
       albums: [],
       songs: []
     };
 
-    if (dom.artistDetailTitle) dom.artistDetailTitle.textContent = artistName;
+    if (dom.artistDetailBadge) {
+      dom.artistDetailBadge.textContent = translateTextToEn(
+        isLibMode ? 'ИСПОЛНИТЕЛЬ В МЕДИАТЕКЕ' : 'ИСПОЛНИТЕЛЬ APPLE MUSIC'
+      );
+    }
+    if (dom.artistDetailTitle) {
+      dom.artistDetailTitle.setAttribute('data-dynamic-text', 'true');
+      dom.artistDetailTitle.textContent = artistName;
+    }
     if (dom.artistDetailMeta) {
       const mParts = [];
+      if (!isLibMode && genre) mParts.push(genre);
       if (albCount > 0) mParts.push(formatAlbumsCount(albCount));
       if (trkCount > 0) mParts.push(formatTracksCount(trkCount));
-      dom.artistDetailMeta.textContent = mParts.join(' • ') || translateTextToEn('Медиатека Apple Music');
+      dom.artistDetailMeta.textContent = mParts.join(' • ') || (isLibMode ? translateTextToEn('Медиатека Apple Music') : 'Apple Music');
     }
     syncArtistDetailAvatar(rawAvatar, artistName);
 
+    if (dom.btnPlayArtistLibrary) dom.btnPlayArtistLibrary.disabled = true;
+    if (dom.btnShuffleArtistLibrary) dom.btnShuffleArtistLibrary.disabled = true;
+    if (dom.btnRadioArtistDetail) dom.btnRadioArtistDetail.disabled = false;
+    if (dom.btnRemoveArtistDetailLibrary) {
+      const canModifyLib = state.allowLibraryModification !== false;
+      dom.btnRemoveArtistDetailLibrary.classList.toggle('hidden', !(canModifyLib && knownInLibrary));
+    }
+    if (typeof syncArtistDetailHeaderChipsUI === 'function') {
+      syncArtistDetailHeaderChipsUI();
+    }
+
     if (dom.artistDetailContent) {
-      dom.artistDetailContent.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn('Загрузка медиатеки артиста...'))}</div>`;
+      const loadingMsg = isLibMode ? 'Загрузка медиатеки артиста...' : 'Загрузка страницы исполнителя...';
+      dom.artistDetailContent.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn(loadingMsg))}</div>`;
     }
 
     navigateToView('view-library', 'library', true);
-    syncNavHighlightForDetailOrigin('library-artists');
+    syncArtistDetailBackLabel(origin);
+    const navOrigin = origin === 'playlist-detail' ? (state.detailReturnOrigin || 'library') : origin;
+    syncNavHighlightForDetailOrigin(navOrigin);
     if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
     if (dom.playlistDetailPane) dom.playlistDetailPane.classList.add('hidden');
     if (dom.libraryArtistDetailPane) dom.libraryArtistDetailPane.classList.remove('hidden');
 
     send({
-      action: 'get_library_artist_detail',
+      action: 'get_artist_detail',
       params: {
-        artist: artistName
+        id: artistId,
+        artist: artistName,
+        source: requestedSource,
+        country: getActiveStorefront()
       }
     });
   }
 
+  function openLibraryArtistDetail(art) {
+    openArtistDetail(art, 'library-artists', { source: 'library' });
+  }
+
 // === MODULE: 15-artist-detail-albums-and-songs.js ===
+  function createCatalogArtistAlbumCardElement(alb, fallbackArtistName) {
+    const card = document.createElement('div');
+    card.className = 'playlist-card';
+    const rawArt = alb.artwork || alb.artwork_url || alb.artworkUrl || 'apple-touch-icon.svg';
+    const art = appendDeviceIdToUrl(rawArt);
+    const count = Number(alb.track_count || alb.trackCount || 0);
+    const yearStr = alb.release_date ? String(alb.release_date).slice(0, 4) : '';
+    const matchedLib = findMatchingLibraryAlbum({
+      ...alb,
+      artist: alb.artist || fallbackArtistName
+    });
+    const inLib = Boolean(alb.in_library || alb.is_local || matchedLib);
+    const metaParts = [];
+    if (inLib) metaParts.push(`✓ ${IS_EN ? 'In Library' : 'В медиатеке'}`);
+    if (yearStr && /^\d{4}$/.test(yearStr)) metaParts.push(yearStr);
+    if (count > 0) metaParts.push(formatTracksCount(count));
+    const metaStr = metaParts.join(' • ') || (alb.artist || fallbackArtistName || '');
+
+    card.innerHTML = `
+      <div class="playlist-card-art-wrap">
+        <img class="playlist-card-art" src="${escapeHtml(art)}" alt="" loading="lazy" decoding="async" data-fallback-mode="next-flex">
+        <div class="playlist-card-art-fallback" style="display:none;">
+          <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="#6e6e73" stroke-width="1.8">
+            <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+        </div>
+      </div>
+      <span class="playlist-card-title">${escapeHtml(alb.name || alb.title || translateTextToEn('Альбом'))}</span>
+      <span class="playlist-card-count">${escapeHtml(metaStr)}</span>
+    `;
+
+    card.addEventListener('click', () => {
+      openAlbumDetail({
+        ...alb,
+        id: `${alb.id || alb.collectionId || ''}`,
+        name: alb.name || alb.title || '',
+        artist: alb.artist || fallbackArtistName || '',
+        artwork: rawArt,
+        in_library: inLib
+      }, 'artist-detail', { source: 'catalog' });
+    });
+
+    if (typeof attachAlbumCardContextMenu === 'function') {
+      attachAlbumCardContextMenu(card, {
+        ...alb,
+        id: `${alb.id || alb.collectionId || ''}`,
+        name: alb.name || alb.title || '',
+        artist: alb.artist || fallbackArtistName || '',
+        artwork: rawArt,
+        in_library: inLib
+      }, 'artist-detail', 'catalog');
+    }
+
+    return card;
+  }
+
+  function createCatalogArtistSongRowElement(s, artistName, onPlayClick) {
+    const row = document.createElement('div');
+    row.className = 'track-row';
+    const artistStr = s.artist || s.artistName || artistName || '';
+    const albumStr = s.album || s.collectionName || '';
+    const rawArt = s.artwork_url || s.artwork || getArtworkSrc(s) || 'apple-touch-icon.svg';
+    const artSrc = appendDeviceIdToUrl(rawArt);
+    const dur = s.duration ? formatTime(s.duration) : '';
+    const trackIsLocal = Boolean(s.is_local || s.isLocal);
+    const savedBadgeHtml = trackIsLocal
+      ? `<span class="badge-in-lib-check">${escapeHtml(translateTextToEn('✓ В медиатеке'))}</span>`
+      : '';
+    const subStr = albumStr || artistStr;
+
+    row.innerHTML = `
+      <img class="track-thumb" src="${escapeHtml(artSrc)}" alt="" loading="lazy" decoding="async" data-fallback-icon="apple-touch-icon.svg">
+      <div class="track-details">
+        <div class="track-row-title-wrap">
+          <span class="track-row-title">${escapeHtml(s.name || s.trackName || 'Без названия')}</span>
+          ${savedBadgeHtml}
+        </div>
+        <span class="track-row-artist">${escapeHtml(subStr)}</span>
+      </div>
+      ${dur ? `<span class="track-row-dur">${dur}</span>` : ''}
+    `;
+
+    const normalizedTrack = {
+      ...s,
+      name: s.name || s.trackName || '',
+      artist: artistStr,
+      album: albumStr,
+      artwork: s.artwork || s.artwork_url || '',
+      is_local: trackIsLocal
+    };
+    row.appendChild(createTrackRowActionButtons(normalizedTrack, { showDirectDelete: trackIsLocal }));
+    row.addEventListener('click', onPlayClick);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedTrack, { onPlay: onPlayClick });
+    }
+    return row;
+  }
+
+  function navigateToCatalogSearchQuery(rawQuery, opts = {}) {
+    const cleanQ = String(rawQuery || '').trim();
+    if (!cleanQ) return;
+    state.searchReturnToBooklet = Boolean(opts && opts.fromBooklet);
+    if (typeof syncSearchBookletReturnUI === 'function') {
+      syncSearchBookletReturnUI();
+    }
+    if (dom.libraryArtistDetailPane) dom.libraryArtistDetailPane.classList.add('hidden');
+    if (dom.playlistDetailPane) dom.playlistDetailPane.classList.add('hidden');
+    if (!isDesktopLayout()) {
+      switchMobileView('view-search', true);
+    } else {
+      switchDesktopTab('search', true, { fromResize: true });
+    }
+    state.searchScope = 'all';
+    state.searchQuery = cleanQ;
+    if (dom.filterChips) {
+      dom.filterChips.forEach(c => c.classList.toggle('active', c.dataset.scope === 'all'));
+    }
+    if (dom.searchInput) {
+      dom.searchInput.value = cleanQ;
+      dom.searchInput.placeholder = translateTextToEn('Поиск в Apple Music...');
+    }
+    if (dom.btnClearSearch) {
+      dom.btnClearSearch.classList.remove('hidden');
+    }
+    executeSearch(cleanQ, 'all', 0);
+  }
+
   function updateLibraryArtistDetail(data) {
     if (!data || typeof data !== 'object') return;
     const artistName = String(data.artist || data.name || (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.artist) || '').trim();
+    const artistId = String(data.id || (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.id) || '').trim();
+    const genre = String(data.genre || (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.genre) || '').trim();
     const albums = Array.isArray(data.albums) ? data.albums : [];
     const songs = Array.isArray(data.songs) ? data.songs : [];
+    const isLibraryView = data.is_library_view !== undefined
+      ? Boolean(data.is_library_view)
+      : (state.currentArtistSource === 'library');
+    if (!isLibraryView && albums.length === 0 && songs.length === 0 && state.artistFallbackToSearchOnEmpty && artistName) {
+      state.artistFallbackToSearchOnEmpty = false;
+      const fromBooklet = state.artistDetailReturnOrigin === 'booklet';
+      if (fromBooklet) {
+        state.artistDetailReturnOrigin = null;
+      }
+      navigateToCatalogSearchQuery(artistName, { fromBooklet });
+      return;
+    }
+    state.artistFallbackToSearchOnEmpty = false;
+    const libTrackCount = Number(data.library_track_count !== undefined ? data.library_track_count : (isLibraryView ? songs.length : 0));
+    const libAlbumCount = Number(data.library_album_count !== undefined ? data.library_album_count : (isLibraryView ? albums.length : 0));
+    const catTrackCount = Number(data.catalog_track_count !== undefined ? data.catalog_track_count : (!isLibraryView ? songs.length : 0));
+    const catAlbumCount = Number(data.catalog_album_count !== undefined ? data.catalog_album_count : (!isLibraryView ? albums.length : 0));
+    const inLibrary = data.in_library !== undefined
+      ? Boolean(data.in_library)
+      : Boolean(isLibraryView || libTrackCount > 0 || libAlbumCount > 0);
     const albCount = Number(data.album_count !== undefined ? data.album_count : albums.length);
     const trkCount = Number(data.track_count !== undefined ? data.track_count : songs.length);
     const fallbackArt = (albums[0] && (albums[0].artwork || albums[0].artwork_url)) || (songs[0] && (songs[0].artwork || songs[0].artwork_url)) || '';
@@ -9873,72 +13186,177 @@
 
     state.currentLibraryArtistDetail = {
       artist: artistName,
-      id: data.id || (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.id) || '',
+      id: artistId,
+      genre,
+      in_library: inLibrary,
+      is_library_view: isLibraryView,
       album_count: albCount,
       track_count: trkCount,
+      library_track_count: libTrackCount,
+      library_album_count: libAlbumCount,
+      catalog_track_count: catTrackCount,
+      catalog_album_count: catAlbumCount,
       artwork: avatarUrl,
       albums,
       songs
     };
 
+    if (dom.artistDetailBadge) {
+      dom.artistDetailBadge.textContent = translateTextToEn(
+        isLibraryView ? 'ИСПОЛНИТЕЛЬ В МЕДИАТЕКЕ' : 'ИСПОЛНИТЕЛЬ APPLE MUSIC'
+      );
+    }
     if (dom.artistDetailTitle && artistName) {
+      dom.artistDetailTitle.setAttribute('data-dynamic-text', 'true');
       dom.artistDetailTitle.textContent = artistName;
     }
     if (dom.artistDetailMeta) {
       const mParts = [];
+      if (!isLibraryView && genre) mParts.push(genre);
       if (albCount > 0) mParts.push(formatAlbumsCount(albCount));
       if (trkCount > 0) mParts.push(formatTracksCount(trkCount));
-      dom.artistDetailMeta.textContent = mParts.join(' • ') || translateTextToEn('Медиатека Apple Music');
+      if (!isLibraryView && libTrackCount > 0) {
+        mParts.push(`${translateTextToEn('✓ В медиатеке')} (${formatTracksCount(libTrackCount)})`);
+      }
+      dom.artistDetailMeta.textContent = mParts.join(' • ') || (isLibraryView ? translateTextToEn('Медиатека Apple Music') : 'Apple Music');
     }
     syncArtistDetailAvatar(avatarUrl, artistName);
 
+    if (dom.btnPlayArtistLibrary) dom.btnPlayArtistLibrary.disabled = songs.length === 0;
+    if (dom.btnShuffleArtistLibrary) dom.btnShuffleArtistLibrary.disabled = songs.length === 0;
+    if (dom.btnRadioArtistDetail) dom.btnRadioArtistDetail.disabled = !artistName;
+    if (dom.btnRemoveArtistDetailLibrary) {
+      const canModifyLib = state.allowLibraryModification !== false;
+      dom.btnRemoveArtistDetailLibrary.classList.toggle('hidden', !(canModifyLib && inLibrary));
+    }
+    if (typeof syncArtistDetailHeaderChipsUI === 'function') {
+      syncArtistDetailHeaderChipsUI();
+    }
+    if (state.detailReturnOrigin === 'artist-detail' || state.detailReturnOrigin === 'library-artist-detail') {
+      syncDetailBackLabel(state.detailReturnOrigin);
+    }
+
     if (!dom.artistDetailContent) return;
     if (albums.length === 0 && songs.length === 0) {
-      dom.artistDetailContent.innerHTML = `<div class="empty-state">${escapeHtml(translateTextToEn('Нет сохранённых треков этого исполнителя'))}</div>`;
+      const emptyMsg = isLibraryView
+        ? 'Нет сохранённых треков этого исполнителя'
+        : 'Не удалось загрузить страницу исполнителя';
+      dom.artistDetailContent.innerHTML = `<div class="empty-state">${escapeHtml(translateTextToEn(emptyMsg))}</div>`;
       return;
     }
 
     dom.artistDetailContent.innerHTML = '';
+
+    if (isLibraryView) {
+      if (catAlbumCount > albums.length || catTrackCount > songs.length) {
+        const banner = document.createElement('div');
+        banner.className = 'album-completeness-banner';
+        banner.style.marginBottom = '18px';
+        const bannerTitle = songs.length > 0
+          ? translateTextToEn(`В медиатеке сохранено ${songs.length} треков этого исполнителя`)
+          : translateTextToEn('Медиатека Apple Music');
+        const btnLabel = translateTextToEn('Показать полную дискографию в Apple Music →');
+        banner.innerHTML = `
+          <div class="album-completeness-info">
+            <span class="album-completeness-title">${escapeHtml(bannerTitle)}</span>
+          </div>
+          <button type="button" class="btn-show-complete-album">${escapeHtml(btnLabel)}</button>
+        `;
+        const showCatBtn = banner.querySelector('.btn-show-complete-album');
+        if (showCatBtn) {
+          showCatBtn.addEventListener('click', () => {
+            openArtistDetail(
+              { id: artistId, name: artistName, artist: artistName, artwork: avatarUrl },
+              state.artistDetailReturnOrigin || 'library-artists',
+              { source: 'catalog' }
+            );
+          });
+        }
+        dom.artistDetailContent.appendChild(banner);
+      }
+
+      if (albums.length > 0) {
+        const albBlock = document.createElement('div');
+        albBlock.className = 'library-group-block';
+        const heading = document.createElement('h3');
+        heading.className = 'library-group-heading';
+        heading.textContent = translateTextToEn('АЛЬБОМЫ В МЕДИАТЕКЕ');
+        albBlock.appendChild(heading);
+
+        const grid = document.createElement('div');
+        grid.className = 'playlists-grid';
+        albums.forEach(alb => {
+          grid.appendChild(createLibraryAlbumCardElement({
+            ...alb,
+            artist: alb.artist || artistName
+          }, 'library-artist-detail'));
+        });
+        albBlock.appendChild(grid);
+        dom.artistDetailContent.appendChild(albBlock);
+      }
+
+      if (songs.length > 0) {
+        const sngBlock = document.createElement('div');
+        sngBlock.className = 'library-group-block';
+        const heading = document.createElement('h3');
+        heading.className = 'library-group-heading';
+        heading.textContent = translateTextToEn('ТРЕКИ В МЕДИАТЕКЕ');
+        sngBlock.appendChild(heading);
+
+        const listEl = document.createElement('div');
+        listEl.className = 'track-list';
+        songs.forEach((s, idx) => {
+          const enrichedSong = { ...s, artist: s.artist || artistName };
+          listEl.appendChild(createLibrarySongRowElement(enrichedSong, () => {
+            const pool = songs.map(item => ({ ...item, artist: item.artist || artistName, is_local: true }));
+            playLibrarySongsWindow(pool, idx, false, artistName);
+          }));
+        });
+        sngBlock.appendChild(listEl);
+        dom.artistDetailContent.appendChild(sngBlock);
+      }
+      return;
+    }
+
+    // Catalog Artist View: Top Songs + Full Albums & Releases
+    if (songs.length > 0) {
+      const sngBlock = document.createElement('div');
+      sngBlock.className = 'library-group-block';
+      const heading = document.createElement('h3');
+      heading.className = 'library-group-heading';
+      heading.textContent = translateTextToEn('ПОПУЛЯРНЫЕ ТРЕКИ');
+      sngBlock.appendChild(heading);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'track-list';
+      const enrichedPool = songs.map(item => ({ ...item, artist: item.artist || artistName }));
+      songs.forEach((s, idx) => {
+        listEl.appendChild(createCatalogArtistSongRowElement(s, artistName, () => {
+          playSearchResultsList(enrichedPool, false, idx, {
+            queueName: artistName,
+            query: ''
+          });
+        }));
+      });
+      sngBlock.appendChild(listEl);
+      dom.artistDetailContent.appendChild(sngBlock);
+    }
 
     if (albums.length > 0) {
       const albBlock = document.createElement('div');
       albBlock.className = 'library-group-block';
       const heading = document.createElement('h3');
       heading.className = 'library-group-heading';
-      heading.textContent = translateTextToEn('АЛЬБОМЫ В МЕДИАТЕКЕ');
+      heading.textContent = translateTextToEn('АЛЬБОМЫ И РЕЛИЗЫ');
       albBlock.appendChild(heading);
 
       const grid = document.createElement('div');
       grid.className = 'playlists-grid';
       albums.forEach(alb => {
-        grid.appendChild(createLibraryAlbumCardElement({
-          ...alb,
-          artist: alb.artist || artistName
-        }, 'library-artist-detail'));
+        grid.appendChild(createCatalogArtistAlbumCardElement(alb, artistName));
       });
       albBlock.appendChild(grid);
       dom.artistDetailContent.appendChild(albBlock);
-    }
-
-    if (songs.length > 0) {
-      const sngBlock = document.createElement('div');
-      sngBlock.className = 'library-group-block';
-      const heading = document.createElement('h3');
-      heading.className = 'library-group-heading';
-      heading.textContent = translateTextToEn('ТРЕКИ В МЕДИАТЕКЕ');
-      sngBlock.appendChild(heading);
-
-      const listEl = document.createElement('div');
-      listEl.className = 'track-list';
-      songs.forEach((s, idx) => {
-        const enrichedSong = { ...s, artist: s.artist || artistName };
-        listEl.appendChild(createLibrarySongRowElement(enrichedSong, () => {
-          const pool = songs.map(item => ({ ...item, artist: item.artist || artistName, is_local: true }));
-          playLibrarySongsWindow(pool, idx, false, artistName);
-        }));
-      });
-      sngBlock.appendChild(listEl);
-      dom.artistDetailContent.appendChild(sngBlock);
     }
   }
 
@@ -9946,9 +13364,62 @@
     dom.btnBackToArtists.addEventListener('click', () => {
       triggerHaptic('light');
       if (dom.libraryArtistDetailPane) dom.libraryArtistDetailPane.classList.add('hidden');
-      showLibraryBrowsePane();
-      switchLibrarySubtab('artists', false);
-      syncNavHighlightForDetailOrigin('library-artists');
+      const origin = state.artistDetailReturnOrigin || 'library-artists';
+      state.artistDetailReturnOrigin = null;
+
+      if (origin === 'booklet' && typeof returnToSavedBookletViewer === 'function') {
+        returnToSavedBookletViewer();
+        return;
+      }
+
+      if (origin === 'playlist-detail' && state.currentPlaylistDetail && dom.playlistDetailPane) {
+        if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
+        dom.playlistDetailPane.classList.remove('hidden');
+        syncNavHighlightForDetailOrigin(state.detailReturnOrigin || 'library');
+      } else if (origin === 'playlists') {
+        showLibraryBrowsePane();
+        navigateToView('view-playlists', 'playlists');
+      } else if (origin === 'queue') {
+        showLibraryBrowsePane();
+        navigateToView('view-queue', 'queue', true);
+      } else if (origin === 'search') {
+        showLibraryBrowsePane();
+        navigateToView('view-search', 'search');
+      } else if (origin === 'player') {
+        showLibraryBrowsePane();
+        if (!isDesktopLayout()) {
+          switchMobileView('view-now-playing', true);
+        } else {
+          syncNavHighlightForDetailOrigin('library');
+        }
+      } else if (origin === 'home-grid') {
+        showLibraryBrowsePane();
+        navigateToView('view-home', 'home');
+        if (dom.viewHome) dom.viewHome.classList.remove('active');
+        if (dom.sectionGridView) {
+          dom.sectionGridView.classList.remove('hidden');
+          dom.sectionGridView.classList.add('active');
+        }
+      } else if (origin === 'home') {
+        showLibraryBrowsePane();
+        navigateToView('view-home', 'home');
+      } else if (origin === 'library-recent') {
+        showLibraryBrowsePane();
+        switchLibrarySubtab('recent', false);
+        syncNavHighlightForDetailOrigin('library-recent');
+      } else if (origin === 'library-albums') {
+        showLibraryBrowsePane();
+        switchLibrarySubtab('albums', false);
+        syncNavHighlightForDetailOrigin('library-albums');
+      } else if (origin === 'library-songs') {
+        showLibraryBrowsePane();
+        switchLibrarySubtab('songs', false);
+        syncNavHighlightForDetailOrigin('library-songs');
+      } else {
+        showLibraryBrowsePane();
+        switchLibrarySubtab('artists', false);
+        syncNavHighlightForDetailOrigin('library-artists');
+      }
     });
   }
 
@@ -9956,8 +13427,16 @@
     dom.btnPlayArtistLibrary.addEventListener('click', () => {
       const det = state.currentLibraryArtistDetail;
       if (!det || !Array.isArray(det.songs) || det.songs.length === 0) return;
-      const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist, is_local: true }));
-      playLibrarySongsWindow(pool, 0, false, det.artist || 'Медиатека');
+      if (det.is_library_view) {
+        const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist, is_local: true }));
+        playLibrarySongsWindow(pool, 0, false, det.artist || 'Медиатека');
+      } else {
+        const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist }));
+        playSearchResultsList(pool, false, 0, {
+          queueName: det.artist || 'Apple Music',
+          query: ''
+        });
+      }
     });
   }
 
@@ -9965,8 +13444,37 @@
     dom.btnShuffleArtistLibrary.addEventListener('click', () => {
       const det = state.currentLibraryArtistDetail;
       if (!det || !Array.isArray(det.songs) || det.songs.length === 0) return;
-      const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist, is_local: true }));
-      playLibrarySongsWindow(pool, null, true, det.artist || 'Медиатека');
+      if (det.is_library_view) {
+        const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist, is_local: true }));
+        playLibrarySongsWindow(pool, null, true, det.artist || 'Медиатека');
+      } else {
+        const pool = det.songs.map(s => ({ ...s, artist: s.artist || det.artist }));
+        playSearchResultsList(pool, true, null, {
+          queueName: det.artist || 'Apple Music',
+          query: ''
+        });
+      }
+    });
+  }
+
+  if (dom.btnRadioArtistDetail) {
+    dom.btnRadioArtistDetail.addEventListener('click', () => {
+      const det = state.currentLibraryArtistDetail;
+      const artistName = det && det.artist ? String(det.artist).trim() : '';
+      if (!artistName) return;
+      triggerHaptic('medium');
+      optimisticPlay();
+      markWaitingForPlayback({ isStation: true, targetName: artistName });
+      setUIBusy(true, `Запуск радио по артисту «${artistName}»...`, dom.btnRadioArtistDetail);
+      send({
+        action: 'play_station',
+        params: {
+          type: 'artist',
+          query: artistName,
+          name: artistName,
+          id: det.id || ''
+        }
+      });
     });
   }
 
@@ -10120,8 +13628,18 @@
   }
 
   function updateLibrarySongs(data) {
-    const list = (data && Array.isArray(data.songs)) ? data.songs : (Array.isArray(data) ? data : []);
-    state.librarySongs = list;
+    const rawList = (data && Array.isArray(data.songs)) ? data.songs : (Array.isArray(data) ? data : []);
+    let mergedList = rawList;
+    if (Array.isArray(state.optimisticAddedTracks) && state.optimisticAddedTracks.length > 0) {
+      const now = Date.now();
+      state.optimisticAddedTracks = state.optimisticAddedTracks.filter(
+        opt => (now - (opt.addedAt || 0) < 300000) && !rawList.some(item => tracksMatchClient(item, opt))
+      );
+      if (state.optimisticAddedTracks.length > 0) {
+        mergedList = [...state.optimisticAddedTracks, ...rawList];
+      }
+    }
+    state.librarySongs = mergedList;
     state.librarySongsLoaded = true;
     renderLibrarySongs();
     if (dom.stationPickerModal && !dom.stationPickerModal.classList.contains('hidden')) {
@@ -10239,10 +13757,21 @@
   function refreshActiveLibrarySection() {
     triggerHaptic('light');
     if (dom.libraryArtistDetailPane && !dom.libraryArtistDetailPane.classList.contains('hidden') && state.currentLibraryArtistDetail) {
+      const det = state.currentLibraryArtistDetail;
+      const src = state.currentArtistSource || (det.is_library_view ? 'library' : 'catalog');
       if (dom.artistDetailContent) {
-        dom.artistDetailContent.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn('Загрузка медиатеки артиста...'))}</div>`;
+        const loadingMsg = src === 'library' ? 'Загрузка медиатеки артиста...' : 'Загрузка страницы исполнителя...';
+        dom.artistDetailContent.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn(loadingMsg))}</div>`;
       }
-      send({ action: 'get_library_artist_detail', params: { artist: state.currentLibraryArtistDetail.artist } });
+      send({
+        action: 'get_artist_detail',
+        params: {
+          id: det.id || '',
+          artist: det.artist || '',
+          source: src,
+          country: getActiveStorefront()
+        }
+      });
       return;
     }
     const activeSub = state.libraryTab || 'recent';
@@ -10266,11 +13795,17 @@
   }
 
   function syncNavHighlightForDetailOrigin(origin) {
+    if (origin === 'booklet') {
+      origin = (typeof bookletState !== 'undefined' && bookletState.returnContext && bookletState.returnContext.underlyingOrigin) || 'library';
+    }
     let deskTarget = 'library';
     let mobTarget = 'view-library';
     if (origin === 'playlists') {
       deskTarget = 'playlists';
       mobTarget = 'view-playlists';
+    } else if (origin === 'queue') {
+      deskTarget = 'queue';
+      mobTarget = 'view-queue';
     } else if (origin === 'search') {
       deskTarget = 'search';
       mobTarget = 'view-search';
@@ -10292,22 +13827,29 @@
   function syncDetailBackLabel(origin) {
     const backEl = dom.detailBackLabel || (dom.btnBackToPlaylists && dom.btnBackToPlaylists.querySelector('span'));
     if (!backEl) return;
+    if (origin === 'library-artist-detail' || origin === 'artist-detail') {
+      const artLabel = (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.artist) || '';
+      if (artLabel) {
+        backEl.setAttribute('data-dynamic-text', 'true');
+        backEl.textContent = artLabel;
+        return;
+      }
+    }
+    backEl.removeAttribute('data-dynamic-text');
     let label = 'Медиатека';
     if (origin === 'playlists') label = 'Плейлисты';
     else if (origin === 'library-recent') label = 'Недавние';
-    else if (origin === 'library-artists') label = 'Артисты';
-    else if (origin === 'library-artist-detail') {
-      label = (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.artist) || 'Артисты';
-      backEl.textContent = label;
-      return;
-    } else if (origin === 'library-albums') label = 'Альбомы';
+    else if (origin === 'library-artists' || origin === 'library-artist-detail' || origin === 'artist-detail') label = 'Артисты';
+    else if (origin === 'library-albums') label = 'Альбомы';
     else if (origin === 'library-songs') label = 'Треки';
     else if (origin === 'library') {
       const subMap = { recent: 'Недавние', artists: 'Артисты', albums: 'Альбомы', songs: 'Треки' };
       label = subMap[state.libraryTab] || 'Медиатека';
-    } else if (origin === 'search') label = 'Поиск';
+    } else if (origin === 'queue') label = 'Очередь';
+    else if (origin === 'search') label = 'Поиск';
     else if (origin === 'home' || origin === 'home-grid') label = 'Главная';
     else if (origin === 'player') label = 'Плеер';
+    else if (origin === 'booklet') label = 'Буклет';
     backEl.textContent = translateTextToEn(label);
   }
 
@@ -10415,7 +13957,10 @@
     state.detailOpenedFromHome = (origin === 'home' || origin === 'home-grid');
     state.currentPlaylistDetail = pl;
     state.currentAlbumDetail = null;
+    state.currentPlaylistTracks = [];
     const plName = pl.name || pl.title || '';
+    if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = true;
+    if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = true;
     const nextPlId = String(pl.id || '').trim().toLowerCase();
     const nextPlName = String(plName).trim().toLowerCase();
     if (
@@ -10467,6 +14012,9 @@
     }
     const btnDetailBookletPl = document.getElementById('btn-detail-booklet');
     if (btnDetailBookletPl) btnDetailBookletPl.classList.add('hidden');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
 
     navigateToView('view-library', 'library', true);
     syncDetailBackLabel(origin);
@@ -10486,8 +14034,48 @@
   }
 
 // === MODULE: 16-album-detail-and-tracks.js ===
+  function renderAlbumDetailMetaWithArtistLink(artistName, extraParts = []) {
+    if (!dom.detailMeta) return;
+    const cleanArtist = String(artistName || '').trim();
+    const lowerArtist = cleanArtist.toLowerCase();
+    const isClickableArtist = Boolean(
+      cleanArtist &&
+      lowerArtist !== 'apple music' &&
+      lowerArtist !== 'various artists' &&
+      lowerArtist !== 'разные артисты' &&
+      lowerArtist !== 'разные исполнители'
+    );
+    dom.detailMeta.innerHTML = '';
+    if (isClickableArtist) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-meta-artist-link';
+      btn.setAttribute('data-dynamic-text', 'true');
+      btn.title = translateTextToEn(`Перейти к исполнителю «${cleanArtist}»`);
+      btn.textContent = cleanArtist;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openArtistDetail({ name: cleanArtist, artist: cleanArtist }, 'playlist-detail', { source: 'catalog' });
+      });
+      dom.detailMeta.appendChild(btn);
+      if (extraParts.length > 0) {
+        dom.detailMeta.appendChild(document.createTextNode(` • ${extraParts.join(' • ')}`));
+      }
+      return;
+    }
+    const allParts = cleanArtist ? [cleanArtist, ...extraParts] : [...extraParts];
+    dom.detailMeta.textContent = allParts.join(' • ');
+  }
+
   function openAlbumDetail(alb, fromOrigin = true, opts = {}) {
     const origin = resolveDetailOrigin(fromOrigin, 'library-albums');
+    if ((origin === 'artist-detail' || origin === 'library-artist-detail') && state.artistDetailReturnOrigin === 'playlist-detail') {
+      state.artistDetailReturnOrigin = state.detailReturnOriginBeforeArtist || 'library-albums';
+      if (typeof syncArtistDetailBackLabel === 'function') {
+        syncArtistDetailBackLabel(state.artistDetailReturnOrigin);
+      }
+    }
     const albumSource = (opts && opts.source)
       ? opts.source
       : ((origin === 'library-albums' || origin === 'library-recent' || origin === 'library-artist-detail') ? 'library' : 'catalog');
@@ -10497,6 +14085,8 @@
     state.detailOpenedFromHome = (origin === 'home' || origin === 'home-grid');
     state.currentPlaylistDetail = { ...alb, isAlbum: true };
     state.currentAlbumDetail = null;
+    if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = true;
+    if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = true;
     const nextAlbId = String(alb.id || '').trim().toLowerCase();
     const nextAlbName = String(alb.name || alb.title || '').trim().toLowerCase();
     if (
@@ -10512,12 +14102,15 @@
     state.currentDetailAlbumId = String(alb.id || '');
     state.currentDetailTitle = String(alb.name || alb.title || '');
     if (dom.detailTitle) dom.detailTitle.textContent = alb.name || alb.title || translateTextToEn('Альбом');
-    if (dom.detailMeta) dom.detailMeta.textContent = alb.artist || alb.sub || alb.subtitle || '';
+    renderAlbumDetailMetaWithArtistLink(alb.artist || alb.sub || alb.subtitle || '', []);
     if (dom.detailArtwork) {
       delete dom.detailArtwork.dataset.fallbackApplied;
       dom.detailArtwork.src = appendDeviceIdToUrl(alb.artwork || alb.artwork_url || 'apple-touch-icon.svg');
     }
     if (dom.detailBadge) dom.detailBadge.textContent = translateTextToEn('АЛЬБОМ');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
     if (dom.playlistTracksList) dom.playlistTracksList.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn('Загрузка треков альбома...'))}</div>`;
     if (dom.albumCompletenessBannerSlot) dom.albumCompletenessBannerSlot.innerHTML = '';
 
@@ -10550,6 +14143,9 @@
     }
     const btnDetailBookletAlb = document.getElementById('btn-detail-booklet');
     if (btnDetailBookletAlb) btnDetailBookletAlb.classList.add('hidden');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
     syncDetailAlbumBookletAvailability(alb);
 
     navigateToView('view-library', 'library', true);
@@ -10581,6 +14177,8 @@
 
     if (origin === 'playlists') {
       navigateToView('view-playlists', 'playlists');
+    } else if (origin === 'queue') {
+      navigateToView('view-queue', 'queue', true);
     } else if (origin === 'search') {
       navigateToView('view-search', 'search');
     } else if (origin === 'player') {
@@ -10599,11 +14197,11 @@
       }
     } else if (origin === 'home') {
       navigateToView('view-home', 'home');
-    } else if (origin === 'library-artist-detail') {
+    } else if (origin === 'library-artist-detail' || origin === 'artist-detail') {
       if (state.currentLibraryArtistDetail && dom.libraryArtistDetailPane) {
         if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
         dom.libraryArtistDetailPane.classList.remove('hidden');
-        syncNavHighlightForDetailOrigin('library-artists');
+        syncNavHighlightForDetailOrigin(state.artistDetailReturnOrigin || 'library-artists');
       } else {
         showLibraryBrowsePane();
         switchLibrarySubtab('artists', false);
@@ -10734,6 +14332,46 @@
     }
   });
 
+  function resolveDetailEnqueuableTracks() {
+    if (!state.currentPlaylistDetail) return [];
+    const isAlbum = Boolean(state.currentPlaylistDetail.isAlbum);
+    if (isAlbum) {
+      const alb = state.currentAlbumDetail || state.currentPlaylistDetail;
+      const rawTracks = (alb && Array.isArray(alb.tracks)) ? alb.tracks : [];
+      const fallbackArt = alb.artwork || alb.artwork_url || '';
+      return rawTracks.map(t => ({
+        ...t,
+        artist: t.artist || alb.artist || '',
+        album: t.album || alb.name || '',
+        artwork: t.artwork || t.artwork_url || fallbackArt
+      }));
+    }
+    const pl = state.currentPlaylistDetail;
+    const plArt = pl.artwork_url || pl.artworkUrl || pl.artwork || '';
+    return (Array.isArray(state.currentPlaylistTracks) ? state.currentPlaylistTracks : []).map(t => ({
+      ...t,
+      artwork: t.artwork || t.artwork_url || plArt
+    }));
+  }
+
+  if (dom.btnDetailPlayNext) {
+    dom.btnDetailPlayNext.addEventListener('click', () => {
+      const tracks = resolveDetailEnqueuableTracks();
+      if (tracks.length === 0) return;
+      const title = (state.currentPlaylistDetail && (state.currentPlaylistDetail.name || state.currentPlaylistDetail.title)) || '';
+      enqueueTrackListOptimistic(tracks, true, title);
+    });
+  }
+
+  if (dom.btnDetailAddQueue) {
+    dom.btnDetailAddQueue.addEventListener('click', () => {
+      const tracks = resolveDetailEnqueuableTracks();
+      if (tracks.length === 0) return;
+      const title = (state.currentPlaylistDetail && (state.currentPlaylistDetail.name || state.currentPlaylistDetail.title)) || '';
+      enqueueTrackListOptimistic(tracks, false, title);
+    });
+  }
+
   if (dom.btnAddPlaylistLibrary) {
     dom.btnAddPlaylistLibrary.addEventListener('click', () => {
       if (!state.currentPlaylistDetail) return;
@@ -10806,6 +14444,8 @@
     state.currentDetailTitle = String(alb.name || alb.title || state.currentDetailTitle || '');
 
     const tracks = Array.isArray(alb.tracks) ? alb.tracks : [];
+    if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = tracks.length === 0;
+    if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = tracks.length === 0;
     const allLocal = tracks.length > 0 && tracks.every(t => Boolean(t.is_local || t.isLocal));
     const localInTracksCount = tracks.filter(t => Boolean(t.is_local || t.isLocal)).length;
     const libCount = alb.library_track_count !== undefined
@@ -10860,30 +14500,32 @@
 
     if (dom.detailTitle) dom.detailTitle.textContent = alb.name || translateTextToEn('Альбом');
     if (dom.detailMeta) {
-      const parts = [];
-      if (alb.artist) parts.push(alb.artist);
-      if (alb.release_date) parts.push(String(alb.release_date).slice(0, 4));
+      const extraParts = [];
+      if (alb.release_date) extraParts.push(String(alb.release_date).slice(0, 4));
       if (isComplete) {
         const totCnt = catCount || tracks.length || Number(alb.track_count || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
-        parts.push(translateTextToEn('В медиатеке целиком'));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
+        extraParts.push(translateTextToEn('В медиатеке целиком'));
       } else if (!isComplete && isLibraryView && catCount > tracks.length) {
         const shownLib = libCount > 0 ? libCount : tracks.length;
-        parts.push(translateTextToEn(`${shownLib} из ${catCount} треков в медиатеке`));
+        extraParts.push(translateTextToEn(`${shownLib} из ${catCount} треков в медиатеке`));
       } else if (!isComplete && !isLibraryView && libCount > 0 && catCount > libCount) {
         const totCnt = catCount || tracks.length || Number(alb.track_count || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
-        parts.push(translateTextToEn(`${libCount} из ${catCount} треков в медиатеке`));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
+        extraParts.push(translateTextToEn(`${libCount} из ${catCount} треков в медиатеке`));
       } else {
         const totCnt = Number(alb.track_count || tracks.length || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
       }
-      dom.detailMeta.textContent = parts.join(' • ');
+      renderAlbumDetailMetaWithArtistLink(alb.artist || '', extraParts);
     }
     if (dom.detailArtwork && (alb.artwork || alb.artwork_url)) {
       dom.detailArtwork.src = appendDeviceIdToUrl(alb.artwork || alb.artwork_url);
     }
     if (dom.detailBadge) dom.detailBadge.textContent = translateTextToEn('АЛЬБОМ');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
 
     // Completeness Banner Slot: ONLY shown when !isComplete && isLibraryView && catCount > tracks.length
     if (dom.albumCompletenessBannerSlot) {
@@ -10959,7 +14601,7 @@
         showDirectDelete: Boolean(trackIsLocal || isLibraryView || isComplete)
       }));
 
-      row.addEventListener('click', () => {
+      const playAlbumTrack = () => {
         optimisticPlay();
         markWaitingForPlayback({ targetName: t.name || alb.name || '' });
         setUIBusy(true, 'Запуск трека...');
@@ -10974,7 +14616,11 @@
             shuffle: false
           }
         });
-      });
+      };
+      row.addEventListener('click', playAlbumTrack);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, actionTrackObj, { onPlay: playAlbumTrack });
+      }
 
       dom.playlistTracksList.appendChild(row);
     });
@@ -10983,6 +14629,10 @@
   function updatePlaylistTracks(data) {
     const tracks = data.tracks || [];
     state.currentPlaylistTracks = tracks;
+    if (!state.currentPlaylistDetail || !state.currentPlaylistDetail.isAlbum) {
+      if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = tracks.length === 0;
+      if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = tracks.length === 0;
+    }
     if (state.currentPlaylistDetail && !state.currentPlaylistDetail.isAlbum) {
       const pl = state.currentPlaylistDetail;
       const plName = pl.name || pl.title || '';
@@ -11029,12 +14679,13 @@
         <span class="track-row-dur">${dur}</span>
       `;
 
-      row.appendChild(createTrackRowActionButtons({
+      const normalizedPlaylistTrack = {
         ...t,
         is_local: trackIsLocal
-      }, { showDirectDelete: trackIsLocal }));
+      };
+      row.appendChild(createTrackRowActionButtons(normalizedPlaylistTrack, { showDirectDelete: trackIsLocal }));
 
-      row.addEventListener('click', () => {
+      const playPlaylistTrack = () => {
         if (!state.currentPlaylistDetail) return;
         const plName = state.currentPlaylistDetail.name || state.currentPlaylistDetail.title || '';
         const matchedLocal = findMatchingLocalPlaylist(plName, state.currentPlaylistDetail.id, tracks.length);
@@ -11067,7 +14718,11 @@
             }
           });
         }
-      });
+      };
+      row.addEventListener('click', playPlaylistTrack);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, normalizedPlaylistTrack, { onPlay: playPlaylistTrack });
+      }
 
       dom.playlistTracksList.appendChild(row);
     });
@@ -11083,6 +14738,10 @@
   }
 
   dom.searchInput.addEventListener('input', function (e) {
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     const q = e.target.value.trim();
     state.searchQuery = q;
     dom.btnClearSearch.classList.toggle('hidden', q.length === 0);
@@ -11766,6 +15425,10 @@
 
   function openSonicBridgeTab(focusDestination = false) {
     if (!state.aiCuratorEnabled) return;
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     if (!isDesktopLayout()) {
       switchMobileView('view-search', true);
     } else {
@@ -11917,6 +15580,10 @@
       btn.addEventListener('click', () => {
         const prompt = btn.getAttribute('data-ai-prompt') || '';
         if (!prompt) return;
+        if (state.searchReturnToBooklet) {
+          state.searchReturnToBooklet = false;
+          if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+        }
         dom.filterChips.forEach(c => c.classList.toggle('active', c.dataset.scope === 'ai'));
         state.searchScope = 'ai';
         dom.searchInput.value = prompt;
@@ -11955,6 +15622,10 @@
   renderSearchPlaceholder();
 
   dom.btnClearSearch.addEventListener('click', () => {
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     dom.searchInput.value = '';
     dom.btnClearSearch.classList.add('hidden');
     state.searchQuery = '';
@@ -11966,6 +15637,10 @@
       dom.filterChips.forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       state.searchScope = chip.dataset.scope;
+      if ((state.searchScope === 'bridge' || state.searchScope === 'ai') && state.searchReturnToBooklet) {
+        state.searchReturnToBooklet = false;
+        if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+      }
       if (dom.searchInput) {
         if (state.searchScope === 'bridge') {
           dom.searchInput.placeholder = IS_EN
@@ -12091,16 +15766,17 @@
       </div>
     `;
 
-    row.appendChild(createTrackRowActionButtons({
+    const normalizedTrack = {
       ...s,
       name: s.name || s.trackName || '',
       artist: s.artist || s.artistName || '',
       album: s.album || s.collectionName || '',
       artwork: s.artwork_url || s.artwork || '',
       is_local: isLocal
-    }, { showDirectDelete: isLocal }));
+    };
+    row.appendChild(createTrackRowActionButtons(normalizedTrack, { showDirectDelete: isLocal }));
 
-    row.addEventListener('click', () => {
+    const playSearchTrack = () => {
       setUIBusy(true, 'Запуск трека...');
       if (currentSearchSongs && currentSearchSongs.length > 0) {
         const sId = `${s.id || s.trackId || ''}`;
@@ -12121,7 +15797,11 @@
           artwork: s.artwork_url || s.artwork || ''
         }
       });
-    });
+    };
+    row.addEventListener('click', playSearchTrack);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedTrack, { onPlay: playSearchTrack });
+    }
     return row;
   }
 
@@ -12156,7 +15836,16 @@
       <span class="bridge-progress-pill">${escapeHtml(stageLabel)}</span>
     `;
 
-    row.addEventListener('click', () => {
+    const normalizedBridgeTrack = {
+      ...s,
+      name: s.name || s.trackName || '',
+      artist: s.artist || s.artistName || '',
+      album: s.album || s.collectionName || '',
+      artwork: s.artwork_url || s.artwork || '',
+      is_local: isLocal
+    };
+    row.appendChild(createTrackRowActionButtons(normalizedBridgeTrack, { showDirectDelete: isLocal }));
+    const playBridgeTrack = () => {
       setUIBusy(true, IS_EN ? 'Starting Sonic Bridge...' : 'Запуск маршрута Sonic Bridge...');
       if (currentSearchSongs && currentSearchSongs.length > 0) {
         playSearchResultsList(currentSearchSongs, false, stepIdx, {
@@ -12175,7 +15864,11 @@
           artwork: s.artwork_url || s.artwork || ''
         }
       });
-    });
+    };
+    row.addEventListener('click', playBridgeTrack);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedBridgeTrack, { onPlay: playBridgeTrack });
+    }
     return row;
   }
 
@@ -12522,15 +16215,19 @@
           <span class="playlist-card-count">${escapeHtml(alb.artist || alb.artistName || '')}</span>
         `;
 
+        const albPayload = {
+          id: `${alb.id || alb.collectionId || ''}`,
+          name: alb.name || alb.collectionName || '',
+          artist: alb.artist || alb.artistName || '',
+          artwork: art,
+          url: alb.url || alb.collectionViewUrl || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${alb.id || alb.collectionId || ''}`,
-            name: alb.name || alb.collectionName || '',
-            artist: alb.artist || alb.artistName || '',
-            artwork: art,
-            url: alb.url || alb.collectionViewUrl || ''
-          }, 'search');
+          openAlbumDetail(albPayload, 'search');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, albPayload, 'search', 'catalog');
+        }
 
         grid.appendChild(card);
       });
@@ -12721,15 +16418,19 @@
           <span class="playlist-card-count">${escapeHtml(alb.artist || alb.artistName || '')}</span>
         `;
 
+        const albPayload = {
+          id: `${alb.id || alb.collectionId || ''}`,
+          name: alb.name || alb.collectionName || '',
+          artist: alb.artist || alb.artistName || '',
+          artwork: art,
+          url: alb.url || alb.collectionViewUrl || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${alb.id || alb.collectionId || ''}`,
-            name: alb.name || alb.collectionName || '',
-            artist: alb.artist || alb.artistName || '',
-            artwork: art,
-            url: alb.url || alb.collectionViewUrl || ''
-          }, 'search');
+          openAlbumDetail(albPayload, 'search');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, albPayload, 'search', 'catalog');
+        }
 
         grid.appendChild(card);
       });
@@ -12786,6 +16487,20 @@
           }, 'search');
         });
 
+        if (typeof attachPlaylistCardContextMenu === 'function') {
+          attachPlaylistCardContextMenu(card, {
+            ...pl,
+            id: pl.id || '',
+            catalog_id: pl.catalog_id || (String(pl.id || '').toLowerCase().startsWith('pl.') ? pl.id : ''),
+            name: plName,
+            url: pl.url || '',
+            artwork_url: art,
+            curator_name: baseSub,
+            is_local: isInLib,
+            in_library: isInLib
+          }, 'search');
+        }
+
         grid.appendChild(card);
       });
       dom.searchResults.appendChild(grid);
@@ -12795,7 +16510,7 @@
     if (artists.length > 0 && (state.searchScope === 'all' || state.searchScope === 'artists')) {
       const heading = document.createElement('h3');
       heading.className = 'search-section-title';
-      heading.textContent = 'ИСПОЛНИТЕЛИ';
+      heading.textContent = translateTextToEn('ИСПОЛНИТЕЛИ');
       dom.searchResults.appendChild(heading);
 
       const list = document.createElement('div');
@@ -12804,35 +16519,57 @@
         const row = document.createElement('div');
         row.className = 'track-row artist-row';
         const artistName = art.name || art.artistName || '';
-        const genre = art.genre || 'Исполнитель';
+        const genre = art.genre || translateTextToEn('Исполнитель');
+        const rawArt = art.artwork || art.artwork_url || '';
+        const avatarUrl = rawArt ? appendDeviceIdToUrl(rawArt) : '';
+        const initials = getArtistInitials(artistName);
+        const radioTitle = translateTextToEn('Создать радиостанцию по исполнителю');
 
         row.innerHTML = `
-          <div class="track-thumb artist-thumb">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-            </svg>
+          <div class="artist-avatar-circle">
+            ${avatarUrl ? `<img class="artist-avatar-img" src="${escapeHtml(avatarUrl)}" alt="" loading="lazy" decoding="async" data-fallback-mode="next-flex">` : ''}
+            <span class="artist-avatar-initials" style="${avatarUrl ? 'display:none;' : ''}">${escapeHtml(initials)}</span>
           </div>
           <div class="track-details">
             <span class="track-row-title">${escapeHtml(artistName)}</span>
             <span class="track-row-artist">${escapeHtml(genre)}</span>
           </div>
-          <button class="btn-chart-play" type="button" aria-label="Слушать">
+          <button class="btn-chart-play" type="button" title="${escapeHtml(radioTitle)}" aria-label="${escapeHtml(radioTitle)}">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <polygon points="6 3 20 12 6 21 6 3"/>
             </svg>
           </button>
         `;
 
+        const playBtn = row.querySelector('.btn-chart-play');
+        if (playBtn) {
+          playBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!artistName) return;
+            triggerHaptic('medium');
+            optimisticPlay();
+            markWaitingForPlayback({ isStation: true, targetName: artistName });
+            setUIBusy(true, `Запуск радио по артисту «${artistName}»...`, playBtn);
+            send({
+              action: 'play_station',
+              params: {
+                type: 'artist',
+                query: artistName,
+                name: artistName,
+                id: art.id || ''
+              }
+            });
+          });
+        }
+
         row.addEventListener('click', () => {
           if (!artistName) return;
-          // Switch search to artist's songs & load them
-          dom.searchInput.value = artistName;
-          state.searchQuery = artistName;
-          state.searchScope = 'songs';
-          dom.filterChips.forEach(c => c.classList.toggle('active', c.dataset.scope === 'songs'));
-          dom.btnClearSearch.classList.remove('hidden');
-          executeSearch(artistName, 'songs');
+          openArtistDetail(art, 'search', { source: 'catalog' });
         });
+        if (typeof attachArtistRowContextMenu === 'function') {
+          attachArtistRowContextMenu(row, art, 'catalog');
+        }
 
         list.appendChild(row);
       });
@@ -13762,15 +17499,19 @@
           <div class="media-card-title">${escapeHtml(t.name || t.album || 'Unknown')}</div>
           <div class="media-card-sub">${escapeHtml(t.artist || '')}</div>
         `;
+      const heavyAlbPayload = {
+        id: `${t.id || ''}`,
+        name: t.name || t.album || '',
+        artist: t.artist || '',
+        artwork: art,
+        url: t.url || ''
+      };
       card.addEventListener('click', () => {
-        openAlbumDetail({
-          id: `${t.id || ''}`,
-          name: t.name || t.album || '',
-          artist: t.artist || '',
-          artwork: art,
-          url: t.url || ''
-        }, 'home');
+        openAlbumDetail(heavyAlbPayload, 'home');
       });
+      if (typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(card, heavyAlbPayload, 'home', 'catalog');
+      }
       dom.homeHeavyCarousel.appendChild(card);
     });
   }
@@ -13813,16 +17554,20 @@
         <div class="media-card-title">${escapeHtml(displayMixName)}</div>
         <div class="media-card-sub">${escapeHtml(curator)}</div>
       `;
+      const mixPayload = {
+        id: mix.id || '',
+        name: mName,
+        url: mix.url || '',
+        artwork_url: art,
+        track_count: Number(mix.track_count || mix.trackCount || 0),
+        curator_name: curator
+      };
       card.addEventListener('click', () => {
-        openPlaylistDetail({
-          id: mix.id || '',
-          name: mName,
-          url: mix.url || '',
-          artwork_url: art,
-          track_count: Number(mix.track_count || mix.trackCount || 0),
-          curator_name: curator
-        }, 'home');
+        openPlaylistDetail(mixPayload, 'home');
       });
+      if (typeof attachPlaylistCardContextMenu === 'function') {
+        attachPlaylistCardContextMenu(card, mixPayload, 'home');
+      }
       dom.homeMixesCarousel.appendChild(card);
     });
   }
@@ -13873,9 +17618,9 @@
           <div class="media-card-sub">${escapeHtml(iSub)}</div>
         `;
 
+        const recItemType = (item.type || '').toLowerCase();
         card.addEventListener('click', () => {
-          const itemType = (item.type || '').toLowerCase();
-          if (itemType === 'album' || itemType === 'albums') {
+          if (recItemType === 'album' || recItemType === 'albums') {
             openAlbumDetail({
               id: `${item.id || ''}`,
               name: iName,
@@ -13883,7 +17628,7 @@
               artwork: art,
               url: item.url || ''
             }, 'home');
-          } else if (itemType === 'playlist' || itemType === 'playlists') {
+          } else if (recItemType === 'playlist' || recItemType === 'playlists') {
             openPlaylistDetail({
               id: item.id || '',
               name: iName,
@@ -13908,6 +17653,28 @@
             });
           }
         });
+        if (recItemType === 'album' || recItemType === 'albums') {
+          if (typeof attachAlbumCardContextMenu === 'function') {
+            attachAlbumCardContextMenu(card, {
+              id: `${item.id || ''}`,
+              name: iName,
+              artist: iSub,
+              artwork: art,
+              url: item.url || ''
+            }, 'home', 'catalog');
+          }
+        } else if (recItemType === 'playlist' || recItemType === 'playlists') {
+          if (typeof attachPlaylistCardContextMenu === 'function') {
+            attachPlaylistCardContextMenu(card, {
+              id: item.id || '',
+              name: iName,
+              url: item.url || '',
+              artwork_url: art,
+              track_count: Number(item.track_count || item.trackCount || 0),
+              curator_name: iSub
+            }, 'home');
+          }
+        }
 
         carousel.appendChild(card);
       });
@@ -13955,15 +17722,19 @@
           <div class="media-card-title">${escapeHtml(aName)}</div>
           <div class="media-card-sub">${escapeHtml(a.artist || '')}</div>
         `;
+        const simAlbPayload = {
+          id: `${a.id || ''}`,
+          name: aName,
+          artist: a.artist || '',
+          artwork: art,
+          url: a.url || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${a.id || ''}`,
-            name: aName,
-            artist: a.artist || '',
-            artwork: art,
-            url: a.url || ''
-          }, 'home');
+          openAlbumDetail(simAlbPayload, 'home');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, simAlbPayload, 'home', 'catalog');
+        }
         carousel.appendChild(card);
       });
       
@@ -14307,6 +18078,25 @@
         }
       });
 
+      if (key === 'mixes' && typeof attachPlaylistCardContextMenu === 'function') {
+        attachPlaylistCardContextMenu(tile, {
+          id: item.id || '',
+          name: itemName,
+          url: item.url || '',
+          artwork_url: artUrl,
+          track_count: Number(item.track_count || item.trackCount || 0),
+          curator_name: itemSub
+        }, 'home-grid');
+      } else if (key === 'albums' && typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(tile, {
+          id: `${item.id || ''}`,
+          name: itemName,
+          artist: itemSub,
+          artwork: artUrl,
+          url: item.url || ''
+        }, 'home-grid', 'catalog');
+      }
+
       dom.sectionTilesGrid.appendChild(tile);
     });
   }
@@ -14369,6 +18159,15 @@
       const art = getArtworkSrc(t);
       const dur = t.duration ? formatTime(t.duration) : '';
 
+      const normalizedRecentTrack = {
+        ...t,
+        id: `${t.id || ''}`,
+        name: t.name || '',
+        artist: t.artist || '',
+        album: t.album || '',
+        artwork: art
+      };
+
       row.innerHTML = `
         <span class="track-index-num">${idx + 1}</span>
         <img class="track-thumb" src="${escapeHtml(art)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
@@ -14377,14 +18176,10 @@
           <span class="track-row-artist">${escapeHtml(t.artist || '')}${t.album ? ' &bull; ' + escapeHtml(t.album) : ''}</span>
         </div>
         ${dur ? `<span class="track-row-dur">${dur}</span>` : ''}
-        <button class="btn-chart-play" type="button" aria-label="Слушать">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-            <polygon points="6 3 20 12 6 21 6 3"/>
-          </svg>
-        </button>
       `;
+      row.appendChild(createTrackRowActionButtons(normalizedRecentTrack, { showDirectDelete: false }));
 
-      row.addEventListener('click', () => {
+      const playRecentRow = () => {
         setUIBusy(true, 'Запуск трека...');
         send({
           action: 'play_cloud',
@@ -14397,7 +18192,11 @@
             artwork: art
           }
         });
-      });
+      };
+      row.addEventListener('click', playRecentRow);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, normalizedRecentTrack, { onPlay: playRecentRow });
+      }
 
       dom.recentTracksFullList.appendChild(row);
     });
@@ -14433,15 +18232,19 @@
         <span class="media-card-sub">${escapeHtml(alb.artist || '')}</span>
       `;
 
+      const homeAlbPayload = {
+        id: `${alb.id || ''}`,
+        name: alb.name || '',
+        artist: alb.artist || '',
+        artwork: art,
+        url: alb.url || ''
+      };
       card.addEventListener('click', () => {
-        openAlbumDetail({
-          id: `${alb.id || ''}`,
-          name: alb.name || '',
-          artist: alb.artist || '',
-          artwork: art,
-          url: alb.url || ''
-        }, 'home');
+        openAlbumDetail(homeAlbPayload, 'home');
       });
+      if (typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(card, homeAlbPayload, 'home', 'catalog');
+      }
 
       container.appendChild(card);
     });
@@ -15996,7 +19799,7 @@
     const btnTop = document.getElementById('btn-top-settings');
     const btnMob = document.getElementById('mobile-btn-settings');
     const btnPl = document.getElementById('player-btn-settings');
-    const btnSb = document.getElementById('standby-btn-wled-toggle');
+    const btnSbDisplay = document.getElementById('standby-btn-display-settings');
     const popover = document.getElementById('top-settings-popover');
 
     if (modeSel) modeSel.value = mode;
@@ -16017,17 +19820,29 @@
     }
     if (sbWledBadge) sbWledBadge.classList.toggle('hidden', !isActive);
 
-    // Hide all WLED buttons across Mobile, StandBy/TV, and Tablet/PC when WLED is disabled in AMR settings
-    [btnTop, btnMob, btnPl, btnSb].forEach(b => {
+    state.wledEnabled = Boolean(enabled);
+    const wledFieldsGroup = document.getElementById('wled-settings-fields-group');
+    if (wledFieldsGroup) {
+      wledFieldsGroup.classList.toggle('hidden', !enabled);
+    }
+
+    // Hide WLED-only buttons outside StandBy when WLED is disabled; keep unified StandBy settings button visible
+    [btnTop, btnMob, btnPl].forEach(b => {
       if (!b) return;
       b.classList.toggle('hidden', !enabled);
       b.classList.toggle('active', isConfigured);
     });
+    if (btnSbDisplay) {
+      btnSbDisplay.classList.toggle('active', isConfigured);
+    }
+    if (typeof syncTopSettingsPopoverModeUI === 'function') {
+      syncTopSettingsPopoverModeUI();
+    }
     if (typeof syncDesktopNavFit === 'function') {
       requestAnimationFrame(syncDesktopNavFit);
     }
 
-    if (!enabled && popover) {
+    if (!enabled && popover && !isStandbyOrLandscapeVisible()) {
       blurFocusedInContainer(popover);
       popover.classList.add('hidden');
       popover.setAttribute('aria-hidden', 'true');
@@ -16068,17 +19883,52 @@
     if (data.mastering_restoration && typeof data.mastering_restoration === 'object') {
       updateMasteringRestorationUI(data.mastering_restoration, { skipSignalRefresh: true });
     }
-    if (data.mode !== undefined) state.dspMode = String(data.mode || 'passthrough');
+    if (data.mode !== undefined) {
+      const nextMode = String(data.mode || 'passthrough');
+      state.dspMode = nextMode;
+      state.dspSelectedMode = nextMode;
+    }
+    if (data.hires_bridge_installed !== undefined) {
+      state.hiresBridgeInstalled = Boolean(data.hires_bridge_installed);
+    }
     if (data.dsd_rate !== undefined) state.dspRate = Number(data.dsd_rate) || 256;
     if (data.profile !== undefined) {
       const p = String(data.profile || 'balanced');
       state.dspProfileKey = p;
       state.dspProfile = (p === 'transient') ? '7EC-Transient' : ((p === 'superWide') ? '7EC-Super' : '7EC-Balanced');
     }
-    if (data.clock_policy !== undefined) state.dspClockPolicy = String(data.clock_policy || 'strictSACD44k1');
+    if (data.clock_policy !== undefined) state.dspClockPolicy = String(data.clock_policy || 'adaptiveDualGrid');
     if (data.oversampler_backend !== undefined) state.dspOversamplerBackend = String(data.oversampler_backend || 'accelerateAMX');
+    if (data.oversampler_taps !== undefined) state.dspOversamplerTaps = Number(data.oversampler_taps) || 65536;
     if (data.phase_mode !== undefined) state.dspPhaseMode = String(data.phase_mode || 'linearPhase');
-    if (data.trellis_order !== undefined) state.dspTrellisOrder = Number(data.trellis_order) || 8;
+    if (data.nos_dither_mode !== undefined) state.dspNosDitherMode = String(data.nos_dither_mode || 'lns15');
+    if (data.nos_target_bits !== undefined) state.dspNosTargetBits = Number(data.nos_target_bits) || 24;
+    if (data.zoh_compensation !== undefined) state.dspZohCompensation = Boolean(data.zoh_compensation);
+    if (data.trellis_order !== undefined) {
+      const cfgOrder = Number(data.trellis_order) || 8;
+      state.dspConfiguredTrellisOrder = cfgOrder;
+      if (data.active_trellis_order === undefined) {
+        state.dspTrellisOrder = cfgOrder;
+      }
+      if (data.configured_trellis_branches === undefined) {
+        state.dspConfiguredTrellisBranches = (cfgOrder === 1) ? 4 : ((cfgOrder === 4) ? 8 : ((cfgOrder === 16) ? 32 : 16));
+      }
+      if (data.trellis_branches === undefined) {
+        state.dspTrellisBranches = state.dspConfiguredTrellisBranches;
+      }
+    }
+    if (data.active_trellis_order !== undefined) {
+      state.dspTrellisOrder = Number(data.active_trellis_order) || state.dspConfiguredTrellisOrder || 8;
+    }
+    if (data.trellis_branches !== undefined) {
+      state.dspTrellisBranches = Number(data.trellis_branches) || 16;
+    }
+    if (data.configured_trellis_branches !== undefined) {
+      state.dspConfiguredTrellisBranches = Number(data.configured_trellis_branches) || state.dspTrellisBranches || 16;
+    }
+    if (data.trellis_governor_active !== undefined) {
+      state.dspTrellisGovernorActive = Boolean(data.trellis_governor_active);
+    }
     if (data.output_sample_rate !== undefined) state.dspOutputSampleRate = Number(data.output_sample_rate) || 0;
     if (data.dop_carrier_rate !== undefined) state.dspDoPCarrierRate = Number(data.dop_carrier_rate) || 0;
     if (data.is_hog_mode !== undefined) state.dspIsHogMode = Boolean(data.is_hog_mode);
@@ -16087,10 +19937,18 @@
     if (data.ring_buffer_fill_percent !== undefined) state.dspRingBufferFillPercent = Number(data.ring_buffer_fill_percent) || 0;
 
     if (data.usb_dac_available !== undefined) state.usbDacAvailable = Boolean(data.usb_dac_available);
+    if (data.unselected_usb_dac_name !== undefined) state.unselectedUsbDacName = String(data.unselected_usb_dac_name || '');
     if (data.supports_nos_pcm !== undefined) state.dspSupportsNos = Boolean(data.supports_nos_pcm);
     if (data.supports_dsd_dop !== undefined) state.dspSupportsDsd = Boolean(data.supports_dsd_dop);
     if (data.max_dsd_rate !== undefined) state.dspMaxDsdRate = Number(data.max_dsd_rate) || 0;
     if (data.active_output_transport !== undefined) state.dspActiveOutputTransport = String(data.active_output_transport || '');
+    if (data.is_upnp_native_dsd !== undefined) state.isUpnpNativeDsd = Boolean(data.is_upnp_native_dsd);
+    if (data.is_sdm_link !== undefined) state.isSdmLink = Boolean(data.is_sdm_link);
+    if (data.sdm_link_transport !== undefined) state.sdmLinkTransport = String(data.sdm_link_transport || '');
+    if (data.sdm_link_wire_format !== undefined) state.sdmLinkWireFormat = String(data.sdm_link_wire_format || '');
+    if (data.sdm_link_buffer_permille !== undefined) state.sdmLinkBufferPermille = Number(data.sdm_link_buffer_permille) || 0;
+    if (data.upnp_dsd_container !== undefined) state.upnpDsdContainer = String(data.upnp_dsd_container || 'dff');
+    if (data.upnp_dsd_mime !== undefined) state.upnpDsdMime = String(data.upnp_dsd_mime || 'audio/x-dff');
 
     if (data.active_preset_id !== undefined) {
       state.dspActivePresetId = String(data.active_preset_id || 'builtin_passthrough');
@@ -16110,23 +19968,55 @@
       : null;
     const isNetDev = Boolean(
       state.isDlnaActive ||
-      (activeDev && (activeDev.isNetwork || activeDev.is_network || activeDev.protocol === 'dlna' || activeDev.protocol === 'bluos'))
+      (activeDev && (
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
     );
+    const isNetworkDspCapable = Boolean(
+      state.isUpnpNativeDsd ||
+      state.isSdmLink ||
+      state.dspActiveOutputTransport === 'upnp_native_dsd' ||
+      (activeDev && (activeDev.protocol === 'upnp_native_dsd' || activeDev.supportsNOS || activeDev.supports_nos || activeDev.supportsDSDDoP || activeDev.supports_dsd_dop))
+    );
+    const rawCont = String(state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || '').toLowerCase();
+    const isUpnpNativeDsd = Boolean(
+      isNetworkDspCapable &&
+      rawCont !== 'dop_s32_le' &&
+      rawCont !== 's32_le' &&
+      (state.isUpnpNativeDsd || (activeDev && (activeDev.supportsNativeDSD || activeDev.supports_native_dsd)))
+    );
+    const isBlockedNetDev = isNetDev && !isNetworkDspCapable;
     const devSupportsNos = state.dspSupportsNos !== undefined
       ? Boolean(state.dspSupportsNos)
-      : Boolean(activeDev && (activeDev.supportsNOS || activeDev.supports_nos));
+      : Boolean(activeDev ? (activeDev.supportsNOS || activeDev.supports_nos) : isUpnpNativeDsd);
     const devSupportsDsd = state.dspSupportsDsd !== undefined
       ? Boolean(state.dspSupportsDsd)
-      : Boolean(activeDev && (activeDev.supportsDSDDoP || activeDev.supports_dsd_dop));
+      : Boolean(activeDev ? (activeDev.supportsDSDDoP || activeDev.supports_dsd_dop) : isUpnpNativeDsd);
     const hasEligibleUsbDac = state.usbDacAvailable !== undefined
       ? Boolean(state.usbDacAvailable)
       : (devSupportsNos || devSupportsDsd);
 
-    if (!isNetDev && devSupportsDsd && state.dspMode === 'sdm_dop') {
-      state.dspBadge = `DSD${state.dspRate || 256} DoP · ${state.dspProfile || '7EC-Balanced'}`;
-    } else if (!isNetDev && devSupportsNos && state.dspMode === 'hq_nos_pcm') {
-      const khz = ((state.dspDoPCarrierRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
-      state.dspBadge = `HQ NOS PCM · ${khz} kHz`;
+    if (!isBlockedNetDev && devSupportsDsd && state.dspMode === 'sdm_dop') {
+      const outRate = Number(state.dspOutputSampleRate) || 0;
+      let effDsdMult = Number(state.dspRate) || 256;
+      if (outRate >= 2822400) {
+        const gridBase = (outRate % 48000 === 0) ? 48000 : 44100;
+        effDsdMult = Math.max(64, Math.round(outRate / gridBase));
+      } else if (Number(state.dspMaxDsdRate) >= 64) {
+        effDsdMult = Math.min(effDsdMult, Number(state.dspMaxDsdRate));
+      }
+      state.dspBadge = `DSD${effDsdMult} ${isUpnpNativeDsd ? 'Native' : 'DoP'} · ${state.dspProfile || '7EC-Balanced'}`;
+    } else if (!isBlockedNetDev && devSupportsNos && state.dspMode === 'hq_nos_pcm') {
+      const khz = ((state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
+      const nosModeKey = String(state.dspNosDitherMode || 'lns15');
+      const shaperShort = (nosModeKey === 'tpdf')
+        ? 'TPDF'
+        : ((nosModeKey === 'ns9_r2r20') ? 'NS9 20-bit' : ((nosModeKey === 'lns15_r2r20') ? 'LNS15 20-bit' : 'LNS15'));
+      state.dspBadge = `HQ NOS PCM · ${shaperShort} · ${khz} ${IS_EN ? 'kHz' : 'кГц'}`;
     } else {
       state.dspBadge = '';
     }
@@ -16138,7 +20028,15 @@
       const pMode = String(p.mode || (p.configuration && p.configuration.mode) || '');
       if (pMode === 'passthrough' || pMode === 'bitPerfectPassthrough') return true;
       if (pMode === 'hq_nos_pcm') return devSupportsNos;
-      if (pMode === 'sdm_dop') return devSupportsDsd;
+      if (pMode === 'sdm_dop') {
+        if (!devSupportsDsd) return false;
+        const pDsdRate = Number(p.dsd_rate || (p.configuration && p.configuration.dsdRate) || 0);
+        const maxDsd = Number(state.dspMaxDsdRate) || (isUpnpNativeDsd ? 512 : 0);
+        if (pDsdRate > 256) {
+          return maxDsd >= pDsdRate;
+        }
+        return maxDsd === 0 || pDsdRate <= maxDsd;
+      }
       return hasEligibleUsbDac;
     };
 
@@ -16153,10 +20051,17 @@
           const isBuiltIn = Boolean(p.is_builtin !== undefined ? p.is_builtin : p.isBuiltIn);
           const rawName = String(p.name || p.id);
           opt.textContent = isBuiltIn ? translateTextToEn(rawName) : `★ ${rawName}`;
-          opt.disabled = isNetDev || !isPresetSupportedByHardware(p);
+          opt.disabled = isBlockedNetDev || !isPresetSupportedByHardware(p);
           presetSel.appendChild(opt);
         });
-        if (!isNetDev && hasEligibleUsbDac && state.dspActivePresetId === 'unsaved_custom') {
+        const targetId = String(state.dspActivePresetId || '');
+        const matchingOpt = targetId
+          ? Array.from(presetSel.options).find((o) => o.value === targetId)
+          : null;
+        const needsUnsavedFallback = !isBlockedNetDev && hasEligibleUsbDac && (
+          targetId === 'unsaved_custom' || (matchingOpt && matchingOpt.disabled)
+        );
+        if (needsUnsavedFallback && !Array.from(presetSel.options).some((o) => o.value === 'unsaved_custom')) {
           const customOpt = document.createElement('option');
           customOpt.value = 'unsaved_custom';
           customOpt.disabled = true;
@@ -16164,25 +20069,32 @@
           presetSel.appendChild(customOpt);
         }
       }
-      if (isNetDev || !hasEligibleUsbDac) {
+      if (isBlockedNetDev || !hasEligibleUsbDac) {
         presetSel.value = 'builtin_passthrough';
         presetSel.disabled = true;
       } else if (state.dspActivePresetId) {
-        presetSel.value = state.dspActivePresetId;
+        const chosenOpt = Array.from(presetSel.options).find((o) => o.value === String(state.dspActivePresetId));
+        presetSel.value = (chosenOpt && !chosenOpt.disabled) ? state.dspActivePresetId : 'unsaved_custom';
         presetSel.disabled = (state.allowDspPresetSelection === false);
       }
     }
 
     const subEl = document.getElementById('dsp-preset-subtitle');
     if (subEl) {
-      if (isNetDev) {
+      if (isBlockedNetDev) {
         subEl.textContent = IS_EN
-          ? 'External network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
-          : 'Активен внешний сетевой плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
+          ? 'PCM-only network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
+          : 'Активен PCM-плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
       } else if (!hasEligibleUsbDac) {
-        subEl.textContent = IS_EN
-          ? 'No external USB / Thunderbolt DAC connected: DSD and HQ NOS modes require a USB or Thunderbolt DAC (≥ 24-bit / 176.4 kHz)'
-          : 'Внешний USB / Thunderbolt ЦАП не подключён: режимы DSD и HQ NOS доступны только для USB / Thunderbolt ЦАП (≥ 24-бит / 176.4 кГц)';
+        if (state.unselectedUsbDacName) {
+          subEl.textContent = IS_EN
+            ? `External DAC '${state.unselectedUsbDacName}' is connected, but not selected as Default Output — select it in Audio Output to unlock DSD & HQ NOS`
+            : `Внешний ЦАП «${state.unselectedUsbDacName}» подключён, но не выбран по умолчанию — выберите его в «Аудиовыход» для разблокировки DSD и HQ NOS`;
+        } else {
+          subEl.textContent = IS_EN
+            ? 'No external USB DAC or Native-DSD UPnP endpoint selected: DSD and HQ NOS require a USB DAC or UPnP Native DSD renderer'
+            : 'Не выбран внешний USB ЦАП или UPnP Native DSD эндпоинт: режимы DSD и HQ NOS доступны для USB ЦАП и UPnP Native DSD рендереров';
+        }
       } else if (state.dspActivePresetSubtitle) {
         subEl.textContent = translateTextToEn(state.dspActivePresetSubtitle);
       }
@@ -16191,24 +20103,30 @@
     applyDeviceCapabilityPermissionsUI();
     renderNowPlaying();
     updateSignalPathDetails();
+    if (typeof syncHiResBridgeRequirementBannerUI === 'function') {
+      syncHiResBridgeRequirementBannerUI();
+    }
   }
 
   function pushDSPSettingsToServer() {
-    if (state.isDlnaActive) {
+    const isUpnpNativeDsd = Boolean(
+      state.isUpnpNativeDsd || state.dspActiveOutputTransport === 'upnp_native_dsd'
+    );
+    if (state.isDlnaActive && !isUpnpNativeDsd) {
       const presetSel = document.getElementById('dsp-preset-select');
       if (presetSel) presetSel.value = 'builtin_passthrough';
       showToast(IS_EN
-        ? 'DSP presets are disabled when outputting to BluOS / DLNA network players'
-        : 'Выбор пресета DSP отключён при выводе на сетевой плеер BluOS / DLNA');
+        ? 'DSP presets are disabled when outputting to PCM-only BluOS / DLNA network players'
+        : 'Выбор пресета DSP отключён при выводе на PCM-плеер BluOS / DLNA');
       return;
     }
     const presetSel = document.getElementById('dsp-preset-select');
     if (!presetSel || !presetSel.value || presetSel.value === 'unsaved_custom') return;
-    if (presetSel.value !== 'builtin_passthrough' && state.usbDacAvailable === false) {
+    if (presetSel.value !== 'builtin_passthrough' && state.usbDacAvailable === false && !isUpnpNativeDsd) {
       presetSel.value = 'builtin_passthrough';
       showToast(IS_EN
-        ? 'DSD & HQ NOS modes are available only for external USB / Thunderbolt DACs'
-        : 'Режимы DSD и HQ NOS доступны только для внешних USB / Thunderbolt ЦАП');
+        ? 'DSD & HQ NOS modes require an external USB DAC or Native-DSD UPnP endpoint'
+        : 'Режимы DSD и HQ NOS доступны для внешних USB ЦАП и UPnP Native DSD рендереров');
       return;
     }
     if (state.allowDspPresetSelection === false) {
@@ -16219,6 +20137,24 @@
       return;
     }
     triggerHaptic('light');
+    if (presetSel.value === 'builtin_passthrough') {
+      state.dspSelectedMode = 'passthrough';
+    } else {
+      const matchedPreset = Array.isArray(state.dspPresets)
+        ? state.dspPresets.find((p) => p && String(p.id) === String(presetSel.value))
+        : null;
+      const pMode = String(
+        (matchedPreset && (matchedPreset.mode || (matchedPreset.configuration && matchedPreset.configuration.mode))) ||
+        (String(presetSel.value).includes('nos') ? 'hq_nos_pcm' : 'sdm_dop')
+      );
+      state.dspSelectedMode = (pMode === 'hq_nos_pcm' || pMode === 'sdm_dop') ? pMode : 'sdm_dop';
+      if (state.hiresBridgeInstalled === false && !isUpnpNativeDsd) {
+        showToast('⚠️ Установите драйвер AMR Hi-Res в «Настройках → Гибридный DSP» на Mac для захвата 192 кГц', 4200);
+      }
+    }
+    if (typeof syncHiResBridgeRequirementBannerUI === 'function') {
+      syncHiResBridgeRequirementBannerUI();
+    }
     send({
       action: 'select_dsp_preset',
       params: {
@@ -16620,7 +20556,7 @@
 
 // === MODULE: 26-room-acoustic-measurement.js ===
   // ==========================================================================
-  // Quick Room Frequency Response Measurement (iPhone / iPad Mic + Auto-PEQ 64-bit)
+  // Quick Room Frequency Response Measurement (Continuity iOS / Mac AUHAL + Auto-PEQ 64-bit)
   // ==========================================================================
   const ROOM_ISO_BANDS_HZ = [
     20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160,
@@ -16630,7 +20566,87 @@
 
   let activeRoomMeasureCtx = null;
   let activeRoomMeasureStream = null;
+  let activeRoomMeasureNode = null;
+  let activeRoomMeasureMuteGain = null;
   let activeRoomMeasureTimer = null;
+  let activeRoomPcmStreamId = '';
+  let activeRoomMeasureAbortFn = null;
+  let roomWsRpcSeq = 0;
+  const pendingRoomWSRpcs = new Map();
+
+  function interceptRoomAcousticWSRpc(msg) {
+    if (!msg || !msg.id || !pendingRoomWSRpcs.has(String(msg.id))) {
+      return false;
+    }
+    const reqId = String(msg.id);
+    const entry = pendingRoomWSRpcs.get(reqId);
+    pendingRoomWSRpcs.delete(reqId);
+    clearTimeout(entry.timerId);
+    if (msg.status === 'error') {
+      entry.reject(new Error(msg.error || (msg.data && msg.data.message) || 'Room RPC error'));
+    } else {
+      entry.resolve(msg.data !== undefined ? msg.data : msg);
+    }
+    return true;
+  }
+
+  function requestRoomWSAction(action, params = {}, timeoutMs = 4000) {
+    return new Promise((resolve, reject) => {
+      if (!state.connected) {
+        reject(new Error('WebSocket disconnected'));
+        return;
+      }
+      roomWsRpcSeq += 1;
+      const reqId = `room_rpc_${Date.now()}_${roomWsRpcSeq}`;
+      const timerId = setTimeout(() => {
+        if (pendingRoomWSRpcs.has(reqId)) {
+          pendingRoomWSRpcs.delete(reqId);
+          reject(new Error(`Timeout waiting for ${action}`));
+        }
+      }, timeoutMs);
+      pendingRoomWSRpcs.set(reqId, { resolve, reject, timerId });
+      const sent = send({
+        id: reqId,
+        action,
+        params
+      });
+      if (sent !== true) {
+        pendingRoomWSRpcs.delete(reqId);
+        clearTimeout(timerId);
+        reject(new Error('Failed to send WebSocket message'));
+      }
+    });
+  }
+
+  function packRoomPcmBinaryPacket(streamId, samplesFloat32Subarray) {
+    const headerLen = 44; // 8 bytes "AMRPCM01" + 36 bytes ASCII streamId
+    const byteLen = headerLen + samplesFloat32Subarray.byteLength;
+    const buf = new ArrayBuffer(byteLen);
+    const u8 = new Uint8Array(buf);
+    const magic = 'AMRPCM01';
+    for (let i = 0; i < 8; i++) {
+      u8[i] = magic.charCodeAt(i);
+    }
+    const cleanId = String(streamId || '').slice(0, 36);
+    for (let i = 0; i < cleanId.length; i++) {
+      u8[8 + i] = cleanId.charCodeAt(i) & 0x7f;
+    }
+    const view = new DataView(buf, headerLen);
+    for (let i = 0; i < samplesFloat32Subarray.length; i++) {
+      view.setFloat32(i * 4, samplesFloat32Subarray[i], true);
+    }
+    return buf;
+  }
+
+  function canUseDirectBrowserGetUserMedia() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.isSecureContext !== false &&
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === 'function'
+    );
+  }
 
   function roomDbToSvgPoints(valuesDb) {
     if (!Array.isArray(valuesDb) || valuesDb.length === 0) return '';
@@ -16724,6 +20740,12 @@
     if (payload.is_test_signal_playing !== undefined) {
       state.roomAcoustic.is_test_signal_playing = Boolean(payload.is_test_signal_playing);
     }
+    if (payload.is_server_measuring !== undefined) {
+      state.roomAcoustic.is_server_measuring = Boolean(payload.is_server_measuring);
+    }
+    if (Array.isArray(payload.input_microphones)) {
+      state.roomAcoustic.input_microphones = payload.input_microphones;
+    }
     if (payload.active_profile_id !== undefined) {
       state.roomAcoustic.active_profile_id = String(payload.active_profile_id || '');
     }
@@ -16744,10 +20766,51 @@
     state.roomCorrectionActive = Boolean(state.roomAcoustic.enabled && activeProf);
     state.roomProfileName = activeProf && activeProf.name ? String(activeProf.name) : '';
 
+    // Seamless Continuity Microphone Reconnect Reconciliation:
+    // If iOS showed the Continuity Microphone screen (temporarily pausing the PWA WebSocket) and the PWA just reconnected:
+    if (state.roomAcoustic.is_server_measuring && !activeRoomMeasureCtx) {
+      state.isMeasuringRoom = true;
+      state.isServerMicMeasuring = true;
+      const progWrap = document.getElementById('room-measure-progress-wrap');
+      const stopBtn = document.getElementById('btn-stop-room-measure');
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+    } else if (!state.roomAcoustic.is_server_measuring && state.isServerMicMeasuring) {
+      const startedMs = Number(state.serverMicMeasureStartedAt || 0);
+      const completedSec = Number(payload.last_measurement_completed_at || 0);
+      const activeUpdatedSec = activeProf ? Number(activeProf.updated_at || activeProf.updatedAt || 0) : 0;
+      const prevUpdatedSec = Number(state.serverMicPrevUpdatedAt || 0);
+      const recentServerErr = payload.last_measurement_error ? String(payload.last_measurement_error) : '';
+
+      // Avoid prematurely clearing right after pressing Start before start_mac_room_measurement reaches Mac (< 1.2s)
+      if (!startedMs || (Date.now() - startedMs > 1200) || completedSec * 1000 >= startedMs - 1000 || recentServerErr) {
+        state.isMeasuringRoom = false;
+        state.isServerMicMeasuring = false;
+        state.serverMicMeasureStartedAt = 0;
+        const progWrap = document.getElementById('room-measure-progress-wrap');
+        const stopBtn = document.getElementById('btn-stop-room-measure');
+        if (progWrap) progWrap.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.add('hidden');
+
+        if (recentServerErr) {
+          showToast(recentServerErr);
+        } else if (
+          (startedMs > 0 && completedSec * 1000 >= startedMs - 2000) ||
+          (activeUpdatedSec > 0 && activeUpdatedSec > prevUpdatedSec + 0.01)
+        ) {
+          showToast(IS_EN
+            ? 'Room measurement complete — Auto-PEQ profile saved & synced to iCloud'
+            : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+        }
+      }
+    }
+
     if (
       !state.roomIsPlayingTestSignal &&
+      !state.roomAcoustic.is_server_measuring &&
       state.isMeasuringRoom &&
       !activeRoomMeasureCtx &&
+      !state.isServerMicMeasuring &&
       (!state.nativePickerOpenedAt || (Date.now() - state.nativePickerOpenedAt > 2500))
     ) {
       state.isMeasuringRoom = false;
@@ -16761,9 +20824,13 @@
     const badgeEl = document.getElementById('room-eq-status-badge');
     const toggleBtn = document.getElementById('btn-room-eq-toggle');
     const selectEl = document.getElementById('room-profile-select');
+    const micSourceRowEl = document.getElementById('room-mic-source-row');
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
     const delBtn = document.getElementById('btn-delete-room-profile');
     const descEl = document.getElementById('room-eq-desc');
     const startLabelEl = document.getElementById('btn-start-room-measure-label');
+    const pinkBtnEl = document.getElementById('btn-toggle-pink-noise');
+    const pinkBtnLabelEl = document.getElementById('btn-toggle-pink-noise-label');
     const uploadBtnEl = document.getElementById('btn-upload-room-audio');
 
     const hasProfiles = Array.isArray(state.roomAcoustic.profiles) && state.roomAcoustic.profiles.length > 0;
@@ -16817,18 +20884,83 @@
       delBtn.classList.toggle('hidden', !activeProf || state.allowRoomMeasurement === false);
     }
 
-    const canLiveGetUserMedia = Boolean(
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getUserMedia === 'function'
-    );
+    const canLiveGetUserMedia = canUseDirectBrowserGetUserMedia();
+    const serverMics = Array.isArray(state.roomAcoustic.input_microphones)
+      ? state.roomAcoustic.input_microphones
+        .filter((m) => m && m.uid)
+        .slice()
+        .sort((a, b) => {
+          const aCont = Boolean(a.is_continuity_ios);
+          const bCont = Boolean(b.is_continuity_ios);
+          if (aCont !== bCont) return aCont ? -1 : 1;
+          const aDef = Boolean(a.is_default);
+          const bDef = Boolean(b.is_default);
+          if (aDef !== bDef) return aDef ? -1 : 1;
+          return String(a.name || a.uid).localeCompare(String(b.name || b.uid));
+        })
+      : [];
+
+    if (micSourceSelectEl) {
+      const prevChoice = state.selectedRoomMicSource || micSourceSelectEl.value || '';
+      micSourceSelectEl.innerHTML = '';
+      if (serverMics.length > 0) {
+        serverMics.forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = `mac:${m.uid}`;
+          const tag = m.is_continuity_ios
+            ? (IS_EN ? ' • iOS Continuity' : ' • Continuity iOS')
+            : (m.is_default ? (IS_EN ? ' • Mac Default' : ' • Mac') : '');
+          opt.textContent = `${m.name || m.uid}${tag}`;
+          micSourceSelectEl.appendChild(opt);
+        });
+      }
+      if (canLiveGetUserMedia) {
+        const bOpt = document.createElement('option');
+        bOpt.value = 'browser';
+        bOpt.textContent = IS_EN ? 'This Browser Microphone' : 'Микрофон этого устройства (браузер)';
+        micSourceSelectEl.appendChild(bOpt);
+      } else if (serverMics.length === 0) {
+        const fallbackOpt = document.createElement('option');
+        fallbackOpt.value = 'mac_default';
+        fallbackOpt.textContent = IS_EN ? 'Continuity / Mac Microphone' : 'Микрофон Continuity / Mac';
+        micSourceSelectEl.appendChild(fallbackOpt);
+      }
+
+      const validValues = Array.from(micSourceSelectEl.options).map((o) => o.value);
+      const continuityMic = serverMics.find((m) => m && m.is_continuity_ios);
+      const defMic = continuityMic || serverMics.find((m) => m && m.is_default) || serverMics[0];
+      if (state.userManuallySelectedRoomMic && prevChoice && validValues.includes(prevChoice)) {
+        micSourceSelectEl.value = prevChoice;
+      } else if (defMic && validValues.includes(`mac:${defMic.uid}`)) {
+        micSourceSelectEl.value = `mac:${defMic.uid}`;
+      } else if (prevChoice && validValues.includes(prevChoice)) {
+        micSourceSelectEl.value = prevChoice;
+      } else if (validValues.length > 0) {
+        micSourceSelectEl.value = validValues[0];
+      }
+      state.selectedRoomMicSource = micSourceSelectEl.value;
+      micSourceSelectEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
+    }
+    if (micSourceRowEl) {
+      micSourceRowEl.classList.toggle('hidden', state.allowRoomMeasurement === false);
+    }
+
     if (startLabelEl) {
-      startLabelEl.textContent = canLiveGetUserMedia
-        ? (IS_EN ? 'Measure Room Mic' : 'Быстрый замер микрофоном')
-        : (IS_EN ? 'Measure via iPhone / iPad Mic' : 'Замер микрофоном iPhone / iPad');
+      startLabelEl.textContent = IS_EN ? 'Quick Mic Measure' : 'Быстрый замер микрофоном';
+    }
+    if (pinkBtnEl) {
+      const noiseActive = Boolean(state.roomIsPlayingTestSignal && !state.isMeasuringRoom);
+      pinkBtnEl.classList.toggle('active', noiseActive);
+      pinkBtnEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
+      if (pinkBtnLabelEl) {
+        pinkBtnLabelEl.textContent = noiseActive
+          ? (IS_EN ? 'Stop Noise' : 'Стоп шум')
+          : (IS_EN ? 'Pink Noise' : 'Розовый шум');
+      }
     }
     if (uploadBtnEl) {
-      uploadBtnEl.classList.toggle('hidden', !canLiveGetUserMedia);
+      uploadBtnEl.classList.remove('hidden');
+      uploadBtnEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
     }
 
     if (descEl && !state.isMeasuringRoom) {
@@ -16839,7 +20971,7 @@
           ? `Активен профиль «${activeProf.name}» (${micLabel} • Headroom ${preGain.toFixed(1)} дБ • синхронизирован с iCloud Drive).`
           : `Профиль «${activeProf.name}» сохранён в облаке (${micLabel}). Нажмите «Вкл» для активации 64-bit Auto-PEQ.`;
       } else {
-        descEl.textContent = 'Сядьте в точку прослушивания с iPhone / iPad: Mac подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.';
+        descEl.textContent = 'Сядьте в точку прослушивания с iPhone / iPad: Mac дождётся готовности микрофона, подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.';
       }
     }
 
@@ -16855,26 +20987,60 @@
     }
   }
 
-  function stopRoomMeasurementSession(sendStopToServer = true) {
-    state.isMeasuringRoom = false;
-    state.awaitingNativeRoomFilePicker = false;
-    state.nativePickerOpenedAt = 0;
+  function releaseLocalWebAudioRoomHardware() {
     if (activeRoomMeasureTimer) {
       clearInterval(activeRoomMeasureTimer);
       activeRoomMeasureTimer = null;
     }
+    if (activeRoomMeasureNode) {
+      try {
+        if (activeRoomMeasureNode.port) activeRoomMeasureNode.port.onmessage = null;
+        activeRoomMeasureNode.onaudioprocess = null;
+        activeRoomMeasureNode.disconnect();
+      } catch (_) {}
+      activeRoomMeasureNode = null;
+    }
+    if (activeRoomMeasureMuteGain) {
+      try { activeRoomMeasureMuteGain.disconnect(); } catch (_) {}
+      activeRoomMeasureMuteGain = null;
+    }
     if (activeRoomMeasureStream) {
       try {
         activeRoomMeasureStream.getTracks().forEach((tr) => tr.stop());
-      } catch (e) {}
+      } catch (_) {}
       activeRoomMeasureStream = null;
     }
     if (activeRoomMeasureCtx) {
-      try { activeRoomMeasureCtx.close(); } catch (e) {}
+      try { activeRoomMeasureCtx.close(); } catch (_) {}
       activeRoomMeasureCtx = null;
     }
+  }
+
+  function stopRoomMeasurementSession(sendStopToServer = true) {
+    const wasServerMeasuring = Boolean(state.isServerMicMeasuring);
+    const activeStreamId = activeRoomPcmStreamId;
+    const abortFn = activeRoomMeasureAbortFn;
+    activeRoomPcmStreamId = '';
+    activeRoomMeasureAbortFn = null;
+    state.isMeasuringRoom = false;
+    state.isServerMicMeasuring = false;
+    state.serverMicMeasureStartedAt = 0;
+    state.awaitingNativeRoomFilePicker = false;
+    state.nativePickerOpenedAt = 0;
+
+    releaseLocalWebAudioRoomHardware();
+    if (typeof abortFn === 'function') {
+      try { abortFn(); } catch (_) {}
+    }
+
     if (sendStopToServer && state.connected) {
-      send({ action: 'stop_room_test_signal' });
+      if (wasServerMeasuring) {
+        send({ action: 'cancel_mac_room_measurement' });
+      } else if (activeStreamId) {
+        send({ action: 'abort_pwa_room_pcm_stream', params: { stream_id: activeStreamId } });
+      } else {
+        send({ action: 'stop_room_test_signal' });
+      }
     }
     const progWrap = document.getElementById('room-measure-progress-wrap');
     const stopBtn = document.getElementById('btn-stop-room-measure');
@@ -16883,33 +21049,164 @@
     updateRoomAcousticUI(state.roomAcoustic, { skipSignalRefresh: true });
   }
 
-  function triggerNativeIosMicCapture() {
+  function openRoomAudioFilePicker() {
     if (state.allowRoomMeasurement === false) {
       showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
       return;
     }
     const fileInput = document.getElementById('room-mic-file-input');
     if (!fileInput) return;
+    fileInput.value = '';
+    fileInput.click();
+  }
 
+  function startServerMacMicrophoneMeasurement(micUid = '') {
+    if (state.allowRoomMeasurement === false) {
+      showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
+      return;
+    }
+    const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
+    const profName = `${outLabel} (${dateLabel})`;
+
+    const prevProf = state.roomAcoustic && state.roomAcoustic.active_profile;
     state.isMeasuringRoom = true;
-    send({ action: 'start_room_test_signal' });
+    state.isServerMicMeasuring = true;
+    state.serverMicMeasureStartedAt = Date.now();
+    state.serverMicPrevUpdatedAt = prevProf ? Number(prevProf.updated_at || prevProf.updatedAt || 0) : 0;
 
     const progWrap = document.getElementById('room-measure-progress-wrap');
     const progFill = document.getElementById('room-measure-progress-fill');
     const statusTxt = document.getElementById('room-measure-status-text');
     const stopBtn = document.getElementById('btn-stop-room-measure');
     if (progWrap) progWrap.classList.remove('hidden');
-    if (progFill) progFill.style.width = '35%';
+    if (progFill) progFill.style.width = '5%';
     if (statusTxt) {
-      statusTxt.textContent = 'Розовый шум подан на АС — запишите 5–7 сек на микрофон iPhone/iPad и нажмите «Готово»';
+      statusTxt.textContent = IS_EN
+        ? 'Connecting microphone & warming up stream...'
+        : 'Подключение и инициализация микрофона...';
     }
     if (stopBtn) stopBtn.classList.remove('hidden');
     applyDeviceCapabilityPermissionsUI();
 
-    state.awaitingNativeRoomFilePicker = true;
-    state.nativePickerOpenedAt = Date.now();
-    fileInput.value = '';
-    fileInput.click();
+    const sent = send({
+      action: 'start_mac_room_measurement',
+      params: {
+        microphone_uid: micUid,
+        name: profName
+      }
+    });
+    if (sent !== true) {
+      stopRoomMeasurementSession(false);
+      showToast(IS_EN ? 'No connection to AMR Mac server' : 'Нет соединения с сервером AMR на Mac');
+    }
+  }
+
+  function handleServerRoomMeasurementProgress(data) {
+    if (!data || typeof data !== 'object') return;
+    const progWrap = document.getElementById('room-measure-progress-wrap');
+    const progFill = document.getElementById('room-measure-progress-fill');
+    const statusTxt = document.getElementById('room-measure-status-text');
+    const stopBtn = document.getElementById('btn-stop-room-measure');
+
+    if (data.error) {
+      stopRoomMeasurementSession(false);
+      showToast(String(data.error));
+      return;
+    }
+
+    if (data.completed) {
+      state.isMeasuringRoom = false;
+      state.isServerMicMeasuring = false;
+      state.serverMicMeasureStartedAt = 0;
+      if (progFill) progFill.style.width = '100%';
+      if (progWrap) progWrap.classList.add('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      applyDeviceCapabilityPermissionsUI();
+      showToast(IS_EN
+        ? 'Room measurement complete — Auto-PEQ profile saved & synced to iCloud'
+        : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+      return;
+    }
+
+    if (data.is_measuring) {
+      state.isMeasuringRoom = true;
+      state.isServerMicMeasuring = true;
+      if (!state.serverMicMeasureStartedAt) {
+        state.serverMicMeasureStartedAt = Date.now();
+      }
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+      if (progFill && Number.isFinite(Number(data.progress))) {
+        progFill.style.width = `${Math.max(4, Math.min(100, Number(data.progress)))}%`;
+      }
+      if (statusTxt && data.status_text) {
+        statusTxt.textContent = String(data.status_text);
+      }
+      if (Array.isArray(data.live_bands_db) && data.live_bands_db.length > 0) {
+        renderRoomEqChart(null, data.live_bands_db);
+      }
+    }
+  }
+
+  function computeLivePreviewBandsFromAnalyser(analyser, freqBins, sampleRate) {
+    analyser.getFloatFrequencyData(freqBins);
+    const nyquist = sampleRate / 2;
+    const binHz = nyquist / analyser.frequencyBinCount;
+    const instantDb = new Array(ROOM_ISO_BANDS_HZ.length).fill(0);
+    for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
+      const fc = ROOM_ISO_BANDS_HZ[b];
+      const fLow = fc / 1.122462;
+      const fHigh = fc * 1.122462;
+      const kStart = Math.max(1, Math.floor(fLow / binHz));
+      const kEnd = Math.min(freqBins.length - 1, Math.ceil(fHigh / binHz));
+      let powerSum = 0;
+      let count = 0;
+      for (let k = kStart; k <= kEnd; k++) {
+        const db = freqBins[k];
+        if (Number.isFinite(db) && db > -150) {
+          powerSum += Math.pow(10, db / 10);
+          count += 1;
+        }
+      }
+      const avgPower = count > 0 ? (powerSum / count) : 1e-12;
+      const pinkWeighted = avgPower * fc;
+      instantDb[b] = 10 * Math.log10(Math.max(pinkWeighted, 1e-15));
+    }
+    let midSum = 0;
+    let midCnt = 0;
+    for (let i = 11; i <= 20; i++) {
+      midSum += instantDb[i];
+      midCnt += 1;
+    }
+    const midRef = midCnt > 0 ? (midSum / midCnt) : 0;
+    return instantDb.map((v, idx) => {
+      const f = ROOM_ISO_BANDS_HZ[idx];
+      const memsComp = f < 45 ? Math.min(4.2, 2.8 * Math.log2(45 / Math.max(f, 18))) : 0;
+      return (v - midRef) + memsComp;
+    });
+  }
+
+  async function uploadFullRawPcmToServerHTTP(fullPcmBuffer, sampleRate, profName, deviceLabel, applyMems) {
+    const qs = new URLSearchParams({
+      sample_rate: String(Math.round(sampleRate)),
+      mems: applyMems ? '1' : '0',
+      name: profName,
+      device_name: deviceLabel,
+      device_id: state.deviceId
+    });
+    const resp = await fetch(`/api/room-measurement/pcm?${qs.toString()}`, {
+      method: 'POST',
+      headers: buildDeviceAuthHeaders({
+        'Content-Type': 'application/octet-stream'
+      }),
+      body: fullPcmBuffer.buffer
+    });
+    const json = await resp.json();
+    if (!resp.ok || json.status === 'error') {
+      throw new Error(json.error || json.message || (IS_EN ? 'Failed to analyze PCM room stream' : 'Не удалось обработать PCM-поток замера АЧХ'));
+    }
+    return json;
   }
 
   async function startLiveWebAudioRoomMeasurement() {
@@ -16917,165 +21214,422 @@
       showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
       return;
     }
-    const canLive = Boolean(
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getUserMedia === 'function'
-    );
-    if (!canLive) {
-      triggerNativeIosMicCapture();
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
+    const selectedSource = (micSourceSelectEl && micSourceSelectEl.value)
+      ? micSourceSelectEl.value
+      : (state.selectedRoomMicSource || '');
+
+    if (!canUseDirectBrowserGetUserMedia() || selectedSource.startsWith('mac:') || selectedSource === 'mac_default') {
+      const uid = selectedSource.startsWith('mac:') ? selectedSource.slice(4) : '';
+      startServerMacMicrophoneMeasurement(uid);
       return;
     }
+
+    const progWrap = document.getElementById('room-measure-progress-wrap');
+    const progFill = document.getElementById('room-measure-progress-fill');
+    const statusTxt = document.getElementById('room-measure-status-text');
+    const stopBtn = document.getElementById('btn-stop-room-measure');
+
+    let cancelled = false;
+    activeRoomMeasureAbortFn = () => {
+      cancelled = true;
+    };
+
+    state.isMeasuringRoom = true;
+    state.isServerMicMeasuring = false;
+    if (progWrap) progWrap.classList.remove('hidden');
+    if (progFill) progFill.style.width = '4%';
+    if (stopBtn) stopBtn.classList.remove('hidden');
+    if (statusTxt) {
+      statusTxt.textContent = IS_EN
+        ? 'Initializing browser microphone...'
+        : 'Инициализация микрофона браузера...';
+    }
+    applyDeviceCapabilityPermissionsUI();
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
-          autoGainControl: false
+          autoGainControl: false,
+          channelCount: 1
         }
       });
+      if (cancelled || !state.isMeasuringRoom) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
       activeRoomMeasureStream = stream;
+
+      const trackLabel = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label)
+        ? String(stream.getAudioTracks()[0].label)
+        : '';
+      const lowerTrackLabel = trackLabel.toLowerCase();
+      const isCalibrationMic = (
+        lowerTrackLabel.includes('umik') ||
+        lowerTrackLabel.includes('imm-6') ||
+        lowerTrackLabel.includes('measurement') ||
+        lowerTrackLabel.includes('earthworks') ||
+        lowerTrackLabel.includes('ecm8000')
+      );
+      const applyMems = !isCalibrationMic;
+
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
+      const ctx = new AudioCtx({ latencyHint: 'interactive' });
       activeRoomMeasureCtx = ctx;
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(false);
+        return;
+      }
 
+      const sampleRate = ctx.sampleRate || 48000;
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 8192;
-      analyser.smoothingTimeConstant = 0.22;
+      analyser.smoothingTimeConstant = 0.25;
       source.connect(analyser);
 
-      state.isMeasuringRoom = true;
-      send({ action: 'start_room_test_signal' });
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      silentGain.connect(ctx.destination);
+      activeRoomMeasureMuteGain = silentGain;
 
-      const progWrap = document.getElementById('room-measure-progress-wrap');
-      const progFill = document.getElementById('room-measure-progress-fill');
-      const statusTxt = document.getElementById('room-measure-status-text');
-      const stopBtn = document.getElementById('btn-stop-room-measure');
-      if (progWrap) progWrap.classList.remove('hidden');
-      if (progFill) progFill.style.width = '5%';
-      if (stopBtn) stopBtn.classList.remove('hidden');
-      applyDeviceCapabilityPermissionsUI();
-
-      const warmupMs = state.isDlnaActive ? 1900 : 650;
-      const captureMs = 5400;
-      const totalMs = warmupMs + captureMs;
-      const startedAt = performance.now();
-      const freqBins = new Float32Array(analyser.frequencyBinCount);
-      const nyquist = ctx.sampleRate / 2;
-      const binHz = nyquist / analyser.frequencyBinCount;
-      const bandLinearSums = new Float64Array(ROOM_ISO_BANDS_HZ.length);
-      let accumulatedFrames = 0;
-
-      if (statusTxt) {
-        statusTxt.textContent = 'Прогрев акустики калибровочным розовым шумом...';
+      let onPcmChunk = null;
+      let workletAttached = false;
+      if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof window.AudioWorkletNode === 'function') {
+        try {
+          await ctx.audioWorklet.addModule('/room-pcm-worklet.js');
+          if (!cancelled && state.isMeasuringRoom) {
+            const workletNode = new window.AudioWorkletNode(ctx, 'amr-room-pcm-capture');
+            workletNode.port.onmessage = (ev) => {
+              if (onPcmChunk && ev && ev.data) {
+                onPcmChunk(ev.data instanceof Float32Array ? ev.data : new Float32Array(ev.data));
+              }
+            };
+            source.connect(workletNode);
+            workletNode.connect(silentGain);
+            activeRoomMeasureNode = workletNode;
+            workletAttached = true;
+          }
+        } catch (_) {
+          workletAttached = false;
+        }
       }
 
-      activeRoomMeasureTimer = setInterval(() => {
-        if (!state.isMeasuringRoom) return;
-        const elapsed = performance.now() - startedAt;
-        const pct = Math.min(100, Math.round((elapsed / totalMs) * 100));
-        if (progFill) progFill.style.width = `${pct}%`;
+      if (!workletAttached && !cancelled && state.isMeasuringRoom) {
+        const scriptNode = ctx.createScriptProcessor(4096, 1, 1);
+        scriptNode.onaudioprocess = (ev) => {
+          if (!onPcmChunk) return;
+          const inputData = ev.inputBuffer.getChannelData(0);
+          if (inputData && inputData.length > 0) {
+            onPcmChunk(new Float32Array(inputData));
+          }
+        };
+        source.connect(scriptNode);
+        scriptNode.connect(silentGain);
+        activeRoomMeasureNode = scriptNode;
+      }
 
-        if (elapsed >= warmupMs) {
-          analyser.getFloatFrequencyData(freqBins);
-          const instantDb = new Array(ROOM_ISO_BANDS_HZ.length).fill(0);
+      const ambientRms = await new Promise((resolve) => {
+        let nonZeroBlocks = 0;
+        let rmsAccum = 0;
+        let rmsCount = 0;
+        const gateStart = performance.now();
 
-          for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
-            const fc = ROOM_ISO_BANDS_HZ[b];
-            const fLow = fc / 1.122462;
-            const fHigh = fc * 1.122462;
-            const kStart = Math.max(1, Math.floor(fLow / binHz));
-            const kEnd = Math.min(freqBins.length - 1, Math.ceil(fHigh / binHz));
-            let powerSum = 0;
-            let count = 0;
-            for (let k = kStart; k <= kEnd; k++) {
-              const db = freqBins[k];
-              if (Number.isFinite(db) && db > -150) {
-                powerSum += Math.pow(10, db / 10);
-                count++;
-              }
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            resolve(0.0001);
+            return;
+          }
+          let sumSq = 0;
+          let peak = 0;
+          for (let i = 0; i < chunk.length; i++) {
+            const v = chunk[i];
+            if (Number.isFinite(v)) {
+              const av = Math.abs(v);
+              if (av > peak) peak = av;
+              sumSq += v * v;
             }
-            const avgPower = count > 0 ? (powerSum / count) : 1e-12;
-            // Pink noise has 1/f power density -> multiply by fc for flat 1/3-octave acoustic response
-            const pinkWeighted = avgPower * fc;
-            bandLinearSums[b] += pinkWeighted;
-            instantDb[b] = 10 * Math.log10(Math.max(pinkWeighted, 1e-15));
           }
-          accumulatedFrames++;
-
-          // Normalize live curve around 250 Hz..2 kHz midrange for live visual feedback
-          let midSum = 0;
-          let midCnt = 0;
-          for (let i = 11; i <= 20; i++) {
-            midSum += instantDb[i];
-            midCnt++;
-          }
-          const midRef = midCnt > 0 ? (midSum / midCnt) : 0;
-          const relLive = instantDb.map((v, idx) => {
-            const f = ROOM_ISO_BANDS_HZ[idx];
-            const memsComp = f < 55 ? Math.min(5.5, 1.8 * Math.log2(55 / Math.max(f, 20))) : 0;
-            return (v - midRef) + memsComp;
-          });
-          renderRoomEqChart(null, relLive);
-
-          const remSec = Math.max(0, (totalMs - elapsed) / 1000).toFixed(1);
-          if (statusTxt) {
-            statusTxt.textContent = `Усреднение спектра в точке прослушивания (${remSec} с)...`;
-          }
-        }
-
-        if (elapsed >= totalMs) {
-          const framesCount = Math.max(1, accumulatedFrames);
-          const rawBandsDb = [];
-          for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
-            const f = ROOM_ISO_BANDS_HZ[b];
-            const meanPwr = bandLinearSums[b] / framesCount;
-            const memsComp = f < 55 ? Math.min(5.5, 1.8 * Math.log2(55 / Math.max(f, 20))) : 0;
-            rawBandsDb.push(10 * Math.log10(Math.max(meanPwr, 1e-15)) + memsComp);
-          }
-
-          stopRoomMeasurementSession(true);
-
-          const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
-          const profName = `${outLabel} (${dateLabel})`;
-          const sent = send({
-            action: 'submit_room_measurement',
-            params: {
-              name: profName,
-              device_name: state.deviceName || 'iPhone / iPad Mic',
-              bands_db: rawBandsDb
-            }
-          });
-          if (sent === true) {
-            showToast('Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+          const rms = chunk.length > 0 ? Math.sqrt(sumSq / chunk.length) : 0;
+          if (peak > 1e-6) {
+            nonZeroBlocks += 1;
+            rmsAccum += rms;
+            rmsCount += 1;
           } else {
-            showToast(IS_EN
-              ? 'Connection lost — room measurement could not be sent to Mac'
-              : 'Соединение потеряно — замер АЧХ не удалось отправить на Mac');
+            nonZeroBlocks = 0;
           }
+          if (nonZeroBlocks >= 3 || (performance.now() - gateStart) >= 3200) {
+            onPcmChunk = null;
+            resolve(rmsCount > 0 ? (rmsAccum / rmsCount) : 0.0001);
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve(rmsCount > 0 ? (rmsAccum / rmsCount) : 0.0001);
+          }
+        }, 3300);
+      });
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(false);
+        return;
+      }
+
+      const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
+      const profName = `${outLabel} (${dateLabel})`;
+      const deviceLabel = trackLabel
+        ? `${state.deviceName || 'Web PWA'} (${trackLabel.slice(0, 28)})`
+        : (state.deviceName || 'Web PWA Mic');
+      const streamId = generateUUIDv4();
+      activeRoomPcmStreamId = streamId;
+
+      if (progFill) progFill.style.width = '10%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Starting calibrated Pink Noise on Mac...'
+          : 'Запуск эталонного розового шума (-14 dBFS)...';
+      }
+
+      let isDlnaTransport = Boolean(state.isDlnaActive);
+      try {
+        const beginAck = await requestRoomWSAction('begin_pwa_room_pcm_stream', {
+          stream_id: streamId,
+          sample_rate: sampleRate,
+          name: profName,
+          device_name: deviceLabel,
+          mems_compensation: applyMems,
+          duration: 42
+        }, 5000);
+        if (beginAck && typeof beginAck.is_dlna_active === 'boolean') {
+          isDlnaTransport = beginAck.is_dlna_active;
         }
+      } catch (_) {
+        send({
+          action: 'start_room_test_signal',
+          params: { duration: 42, keep_alive_on_disconnect: true }
+        });
+      }
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const noiseAckAt = performance.now();
+      const minSettleMs = isDlnaTransport ? 1650 : 750;
+      const maxWaitMs = isDlnaTransport ? 4800 : 3000;
+      const rt60ExtraSettleMs = 350;
+      const arrivalThresholdRms = Math.max(ambientRms * 1.85, 0.00014);
+
+      if (progFill) progFill.style.width = '16%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Waiting for Pink Noise acoustic arrival & room field stabilization...'
+          : 'Стабилизация розового шума в комнате...';
+      }
+
+      await new Promise((resolve) => {
+        let energyBlocks = 0;
+        let arrivalLockedAt = 0;
+
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          let sumSq = 0;
+          for (let i = 0; i < chunk.length; i++) {
+            const v = chunk[i];
+            if (Number.isFinite(v)) sumSq += v * v;
+          }
+          const rms = chunk.length > 0 ? Math.sqrt(sumSq / chunk.length) : 0;
+          const nowMs = performance.now();
+          const sinceAck = nowMs - noiseAckAt;
+
+          if (rms >= arrivalThresholdRms) {
+            energyBlocks += 1;
+          } else if (energyBlocks > 0) {
+            energyBlocks -= 1;
+          }
+
+          if (!arrivalLockedAt && energyBlocks >= 3 && sinceAck >= minSettleMs) {
+            arrivalLockedAt = nowMs;
+          }
+
+          if ((arrivalLockedAt > 0 && (nowMs - arrivalLockedAt) >= rt60ExtraSettleMs) || sinceAck >= maxWaitMs) {
+            onPcmChunk = null;
+            resolve();
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve();
+          }
+        }, maxWaitMs + 250);
+      });
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const captureDurationSec = 6.0;
+      const targetSamples = Math.round(sampleRate * captureDurationSec);
+      const fullPcmBuffer = new Float32Array(targetSamples);
+      const streamBatchSize = 16384;
+      let capturedSamples = 0;
+      let streamedOffset = 0;
+      let streamAllChunksOk = true;
+      const freqBins = new Float32Array(analyser.frequencyBinCount);
+
+      activeRoomMeasureTimer = setInterval(() => {
+        if (cancelled || !state.isMeasuringRoom) return;
+        const frac = Math.min(1, capturedSamples / Math.max(1, targetSamples));
+        const pct = Math.round(20 + frac * 74);
+        if (progFill) progFill.style.width = `${pct}%`;
+        const remSec = Math.max(0, ((targetSamples - capturedSamples) / sampleRate)).toFixed(1);
+        if (statusTxt) {
+          statusTxt.textContent = IS_EN
+            ? `Streaming full raw PCM (${remSec}s)...`
+            : `Запись полного PCM-потока (${remSec} с)...`;
+        }
+        const liveCurve = computeLivePreviewBandsFromAnalyser(analyser, freqBins, sampleRate);
+        renderRoomEqChart(null, liveCurve);
       }, 85);
+
+      await new Promise((resolve) => {
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          const remaining = targetSamples - capturedSamples;
+          if (remaining <= 0) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          const toCopy = Math.min(remaining, chunk.length);
+          fullPcmBuffer.set(chunk.subarray(0, toCopy), capturedSamples);
+          capturedSamples += toCopy;
+
+          while (
+            streamAllChunksOk &&
+            (capturedSamples - streamedOffset >= streamBatchSize || capturedSamples >= targetSamples) &&
+            streamedOffset < capturedSamples
+          ) {
+            const endIdx = Math.min(capturedSamples, streamedOffset + streamBatchSize);
+            const sub = fullPcmBuffer.subarray(streamedOffset, endIdx);
+            const packet = packRoomPcmBinaryPacket(streamId, sub);
+            if (typeof sendBinary === 'function' && sendBinary(packet)) {
+              streamedOffset = endIdx;
+            } else {
+              streamAllChunksOk = false;
+              break;
+            }
+          }
+
+          if (capturedSamples >= targetSamples) {
+            onPcmChunk = null;
+            resolve();
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve();
+          }
+        }, Math.round(captureDurationSec * 1000) + 4000);
+      });
+
+      releaseLocalWebAudioRoomHardware();
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const validPcm = capturedSamples >= targetSamples
+        ? fullPcmBuffer
+        : fullPcmBuffer.subarray(0, capturedSamples);
+
+      if (validPcm.length < 24000) {
+        stopRoomMeasurementSession(true);
+        showToast(IS_EN
+          ? 'Microphone stream interrupted before enough samples were captured'
+          : 'Запись микрофона прервана — недостаточно аудиосэмплов для анализа АЧХ');
+        return;
+      }
+
+      if (progFill) progFill.style.width = '96%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Computing 4096-pt Welch vDSP FFT...'
+          : 'Расчёт 4096-pt Welch vDSP FFT...';
+      }
+
+      let finalizedPayload = null;
+      if (streamAllChunksOk && streamedOffset === validPcm.length && state.connected) {
+        try {
+          finalizedPayload = await requestRoomWSAction('finalize_pwa_room_pcm_stream', {
+            stream_id: streamId,
+            expected_samples: validPcm.length,
+            sample_rate: sampleRate,
+            name: profName,
+            device_name: deviceLabel,
+            mems_compensation: applyMems
+          }, 6000);
+        } catch (_) {
+          finalizedPayload = null;
+        }
+      }
+
+      if (!finalizedPayload) {
+        const uploadedJson = await uploadFullRawPcmToServerHTTP(
+          validPcm,
+          sampleRate,
+          profName,
+          deviceLabel,
+          applyMems
+        );
+        finalizedPayload = uploadedJson.room_acoustic || uploadedJson;
+      }
+
+      activeRoomPcmStreamId = '';
+      activeRoomMeasureAbortFn = null;
+      state.isMeasuringRoom = false;
+      if (progFill) progFill.style.width = '100%';
+      if (progWrap) progWrap.classList.add('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      updateRoomAcousticUI(finalizedPayload);
+      showToast(IS_EN
+        ? 'Room measurement complete — Auto-PEQ saved & synced to iCloud'
+        : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
     } catch (err) {
       stopRoomMeasurementSession(false);
       if (err && (
         err.name === 'NotAllowedError' ||
-        err.name === 'PermissionDeniedError' ||
-        err.name === 'NotFoundError' ||
-        err.name === 'AbortError' ||
-        err.name === 'NotReadableError'
+        err.name === 'PermissionDeniedError'
       )) {
         showToast(IS_EN
-          ? 'Microphone access denied or unavailable'
-          : 'Доступ к микрофону запрещён или микрофон недоступен');
+          ? 'Microphone access denied in browser'
+          : 'Доступ к микрофону в браузере запрещён');
         return;
       }
-      triggerNativeIosMicCapture();
+      startServerMacMicrophoneMeasurement('');
     }
   }
 
@@ -17132,13 +21686,22 @@
   function setupRoomAcousticControls() {
     const toggleBtn = document.getElementById('btn-room-eq-toggle');
     const selectEl = document.getElementById('room-profile-select');
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
     const delBtn = document.getElementById('btn-delete-room-profile');
     const startBtn = document.getElementById('btn-start-room-measure');
+    const pinkBtn = document.getElementById('btn-toggle-pink-noise');
     const uploadBtn = document.getElementById('btn-upload-room-audio');
     const stopBtn = document.getElementById('btn-stop-room-measure');
     const fileInput = document.getElementById('room-mic-file-input');
 
     renderRoomEqChart(null);
+
+    if (micSourceSelectEl) {
+      micSourceSelectEl.addEventListener('change', () => {
+        state.userManuallySelectedRoomMic = true;
+        state.selectedRoomMicSource = micSourceSelectEl.value;
+      });
+    }
 
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
@@ -17196,10 +21759,25 @@
       });
     }
 
+    if (pinkBtn) {
+      pinkBtn.addEventListener('click', () => {
+        if (state.allowRoomMeasurement === false) {
+          showToast('Измерение АЧХ отключено для этого устройства в настройках Mac');
+          return;
+        }
+        triggerHaptic('toggle');
+        if (state.roomIsPlayingTestSignal) {
+          send({ action: 'stop_room_test_signal' });
+        } else {
+          send({ action: 'start_room_test_signal', params: { duration: 45, keep_alive_on_disconnect: true } });
+        }
+      });
+    }
+
     if (uploadBtn) {
       uploadBtn.addEventListener('click', () => {
         triggerHaptic('light');
-        triggerNativeIosMicCapture();
+        openRoomAudioFilePicker();
       });
     }
 
@@ -17503,6 +22081,9 @@
     }
     send({ action: 'get_spectral_analysis' });
     syncSpectralPolling();
+    if (typeof onStandbyModeVisibilityChanged === 'function') {
+      onStandbyModeVisibilityChanged(true);
+    }
     const p = document.getElementById('top-settings-popover');
     if (p) {
       blurFocusedInContainer(p);
@@ -17515,6 +22096,9 @@
     closeStandbyLibraryModal();
     closeStandbyAiModal();
     if (typeof closeStandbyQueueModal === 'function') closeStandbyQueueModal();
+    if (typeof onStandbyModeVisibilityChanged === 'function') {
+      onStandbyModeVisibilityChanged(false);
+    }
     ScreenWakeLockManager.release();
     document.body.classList.remove('tv-mode-open');
     if (standbyRtaRafId) {
@@ -17584,6 +22168,9 @@
       if (isHidden || (triggerBtn && lastSettingsTriggerBtn !== triggerBtn)) {
         lastSettingsTriggerBtn = triggerBtn;
         send({ action: 'get_wled_settings' });
+        if (typeof syncTopSettingsPopoverModeUI === 'function') {
+          syncTopSettingsPopoverModeUI(triggerBtn);
+        }
         popover.classList.remove('hidden');
         popover.setAttribute('aria-hidden', 'false');
         if (triggerBtn) {
@@ -17596,7 +22183,7 @@
       }
     };
 
-    ['btn-top-settings', 'mobile-btn-settings', 'player-btn-settings', 'standby-btn-wled-toggle'].forEach(id => {
+    ['btn-top-settings', 'mobile-btn-settings', 'player-btn-settings', 'standby-btn-display-settings'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener('click', togglePopover);
     });
@@ -17615,7 +22202,7 @@
     document.addEventListener('click', (e) => {
       if (!popover || popover.classList.contains('hidden')) return;
       const insidePopover = popover.contains(e.target);
-      const isTrigger = Boolean(e.target.closest('#btn-top-settings, #mobile-btn-settings, #player-btn-settings, #standby-btn-wled-toggle'));
+      const isTrigger = Boolean(e.target.closest('#btn-top-settings, #mobile-btn-settings, #player-btn-settings, #standby-btn-display-settings'));
       if (!insidePopover && !isTrigger) {
         blurFocusedInContainer(popover);
         popover.classList.add('hidden');
@@ -17718,6 +22305,30 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const ctxMenu = document.getElementById('amr-context-menu');
+        if (ctxMenu && !ctxMenu.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeAmrContextMenu === 'function') closeAmrContextMenu();
+          return;
+        }
+        const qPopover = document.getElementById('queue-options-popover');
+        if (qPopover && !qPopover.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeQueueOptionsPopover === 'function') closeQueueOptionsPopover();
+          return;
+        }
+        const newPlModal = document.getElementById('new-playlist-modal');
+        if (newPlModal && !newPlModal.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeNewPlaylistModal === 'function') closeNewPlaylistModal();
+          return;
+        }
+        const sleepModal = document.getElementById('sleep-timer-modal');
+        if (sleepModal && !sleepModal.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeSleepTimerModal === 'function') closeSleepTimerModal();
+          return;
+        }
         if (dom.confirmDeleteModal && !dom.confirmDeleteModal.classList.contains('hidden')) {
           e.stopImmediatePropagation();
           closeConfirmDeleteModal();
@@ -17810,8 +22421,26 @@
     targetAlbum: '',
     targetArtist: '',
     targetAlbumId: '',
-    lastCheckedTrackKey: ''
+    lastCheckedTrackKey: '',
+    returnContext: null
   };
+
+  function syncSearchBookletReturnUI() {
+    const btn = dom.btnBackSearchBooklet || document.getElementById('btn-back-search-booklet');
+    if (!btn) return;
+    const show = Boolean(state.searchReturnToBooklet && bookletState.returnContext);
+    btn.classList.toggle('hidden', !show);
+    const span = btn.querySelector('span');
+    if (span) {
+      span.textContent = translateTextToEn('Буклет');
+    }
+  }
+
+  function clearBookletReturnContext() {
+    bookletState.returnContext = null;
+    state.searchReturnToBooklet = false;
+    syncSearchBookletReturnUI();
+  }
 
   const bookletAvailabilityCache = new Map();
 
@@ -17991,6 +22620,11 @@
     const modal = document.getElementById('booklet-viewer-modal');
     if (!modal) return;
 
+    const isReturningFromCredit = Boolean(customTarget && customTarget.isReturningFromCredit);
+    if (!isReturningFromCredit) {
+      clearBookletReturnContext();
+    }
+
     const album = (customTarget && customTarget.album)
       || (state.track && state.track.album)
       || '';
@@ -17999,6 +22633,12 @@
       || '';
     const albumId = (customTarget && customTarget.albumId) || '';
     const trackName = (state.track && state.track.name) || '';
+    const restoreScrollTop = (customTarget && Number(customTarget.restoreScrollTop) > 0)
+      ? Number(customTarget.restoreScrollTop)
+      : 0;
+    const preloadedInfo = (customTarget && customTarget.preloadedInfo && customTarget.preloadedInfo.available)
+      ? customTarget.preloadedInfo
+      : null;
 
     if (!album) {
       showToast('У текущего трека нет буклета Apple Music');
@@ -18018,7 +22658,7 @@
 
     const btnOpenNowPlaying = document.getElementById('btn-open-booklet');
     const btnOpenStandby = document.getElementById('standby-btn-booklet');
-    if (!customTarget) {
+    if (!customTarget || (!albumId && state.track && state.track.album === album)) {
       if (btnOpenNowPlaying) btnOpenNowPlaying.classList.add('active');
       if (btnOpenStandby) btnOpenStandby.classList.add('active');
     }
@@ -18031,11 +22671,29 @@
     const listEl = document.getElementById('booklet-pages-list');
     const viewport = document.getElementById('booklet-viewport');
 
+    if (preloadedInfo) {
+      if (loadingEl) loadingEl.classList.add('hidden');
+      applyBookletInfo(preloadedInfo);
+      if (viewport) {
+        viewport.scrollTop = restoreScrollTop;
+        requestAnimationFrame(() => {
+          viewport.scrollTop = restoreScrollTop;
+        });
+      }
+      return;
+    }
+
     if (loadingEl) loadingEl.classList.remove('hidden');
     if (listEl) listEl.innerHTML = '';
     if (viewport) viewport.scrollTop = 0;
 
     await fetchAndRenderBooklet({ album, artist, albumId, trackName, refresh: false });
+    if (viewport && restoreScrollTop > 0) {
+      viewport.scrollTop = restoreScrollTop;
+      requestAnimationFrame(() => {
+        viewport.scrollTop = restoreScrollTop;
+      });
+    }
   }
 
   function closeBookletViewer() {
@@ -18094,12 +22752,394 @@
     renderBookletSequentialPages();
   }
 
+  function parseBookletCreditEntry(rawEntry) {
+    const cleaned = String(rawEntry || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return null;
+    const parenMatch = cleaned.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+    if (parenMatch && parenMatch[1].trim()) {
+      return {
+        name: parenMatch[1].trim(),
+        role: parenMatch[2].trim()
+      };
+    }
+    const sepMatch = cleaned.match(/^([^—–:]+?)\s*(?:—|–|:)\s*(.+)$/);
+    if (sepMatch && sepMatch[1].trim() && sepMatch[2].trim()) {
+      return {
+        name: sepMatch[1].trim(),
+        role: sepMatch[2].trim()
+      };
+    }
+    return { name: cleaned, role: '' };
+  }
+
+  function splitBookletComposers(composerStr) {
+    const raw = String(composerStr || '').trim();
+    if (!raw) return [];
+    return raw
+      .split(/\s*(?:,|;|\/|&|\band\b|\bи\b)\s*/i)
+      .map(part => parseBookletCreditEntry(part))
+      .filter(Boolean);
+  }
+
+  function cleanLabelOrStudioQuery(rawStr) {
+    let s = String(rawStr || '')
+      .replace(/^[℗©\s0-9-]+/, '')
+      .replace(/\b(under exclusive license.*|all rights reserved.*|a division of.*|inc\.?|llc\.?|ltd\.?|corp\.?)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^[,.\-–—\s]+|[,.\-–—\s]+$/g, '')
+      .trim();
+    return s || String(rawStr || '').trim();
+  }
+
+  function renderBookletCreditChipHtml(name, role = '', kind = 'person') {
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName === '—') return '';
+    const cleanRole = String(role || '').trim();
+    const kindClass = (kind === 'studio' || kind === 'label' || kind === 'sample') ? ` is-${kind}` : '';
+    const tipText = translateTextToEn('Нажмите на участника, студию или лейбл для перехода к работам');
+    return `<button type="button" class="booklet-credit-chip${kindClass}" data-credit-query="${escapeHtml(cleanName)}" data-credit-kind="${escapeHtml(kind)}" title="${escapeHtml(`${cleanName} — ${tipText}`)}">` +
+      `<span class="booklet-credit-chip-name">${escapeHtml(cleanName)}</span>` +
+      (cleanRole ? `<span class="booklet-credit-chip-role">(${escapeHtml(cleanRole)})</span>` : '') +
+      `</button>`;
+  }
+
+  function resolveUnderlyingOriginBeforeBookletLeave() {
+    if (dom.playlistDetailPane && !dom.playlistDetailPane.classList.contains('hidden') && state.currentPlaylistDetail) {
+      return 'playlist-detail';
+    }
+    if (dom.libraryArtistDetailPane && !dom.libraryArtistDetailPane.classList.contains('hidden') && state.currentLibraryArtistDetail) {
+      return 'artist-detail';
+    }
+    return (typeof resolveCurrentBrowseOrigin === 'function') ? resolveCurrentBrowseOrigin() : 'library';
+  }
+
+  function restoreUnderlyingViewBeforeBookletReopen(origin, savedArtistSnapshot = null, savedPlaylistSnapshot = null) {
+    if (dom.libraryArtistDetailPane) dom.libraryArtistDetailPane.classList.add('hidden');
+    if (origin === 'playlist-detail' && dom.playlistDetailPane) {
+      if (savedPlaylistSnapshot && savedPlaylistSnapshot.detail) {
+        const curDet = state.currentPlaylistDetail;
+        const curKey = `${(curDet && curDet.id) || ''}|${(curDet && (curDet.name || curDet.title)) || ''}`;
+        const snapDet = savedPlaylistSnapshot.detail;
+        const snapKey = `${snapDet.id || ''}|${snapDet.name || snapDet.title || ''}`;
+        if (!curDet || curKey !== snapKey) {
+          if (snapDet.isAlbum) {
+            openAlbumDetail(snapDet, savedPlaylistSnapshot.returnOrigin || 'library', {
+              source: savedPlaylistSnapshot.albumSource || 'catalog'
+            });
+          } else {
+            openPlaylistDetail(snapDet, savedPlaylistSnapshot.returnOrigin || 'playlists');
+          }
+          return;
+        }
+        state.detailReturnOrigin = savedPlaylistSnapshot.returnOrigin || 'library';
+        syncDetailBackLabel(state.detailReturnOrigin);
+      }
+      if (state.currentPlaylistDetail) {
+        navigateToView('view-library', 'library', true);
+        if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
+        dom.playlistDetailPane.classList.remove('hidden');
+        syncNavHighlightForDetailOrigin(state.detailReturnOrigin || 'library');
+        return;
+      }
+    }
+    if (origin === 'artist-detail' && savedArtistSnapshot && dom.libraryArtistDetailPane) {
+      state.currentLibraryArtistDetail = savedArtistSnapshot.detail;
+      state.artistDetailReturnOrigin = savedArtistSnapshot.returnOrigin || 'library-artists';
+      state.currentArtistSource = savedArtistSnapshot.source || 'catalog';
+      updateLibraryArtistDetail(savedArtistSnapshot.detail);
+      navigateToView('view-library', 'library', true);
+      syncArtistDetailBackLabel(state.artistDetailReturnOrigin);
+      if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
+      if (dom.playlistDetailPane) dom.playlistDetailPane.classList.add('hidden');
+      dom.libraryArtistDetailPane.classList.remove('hidden');
+      return;
+    }
+    if (origin === 'playlists') {
+      showLibraryBrowsePane();
+      navigateToView('view-playlists', 'playlists', true);
+    } else if (origin === 'queue') {
+      showLibraryBrowsePane();
+      navigateToView('view-queue', 'queue', true);
+    } else if (origin === 'search') {
+      showLibraryBrowsePane();
+      navigateToView('view-search', 'search', true);
+    } else if (origin === 'player') {
+      showLibraryBrowsePane();
+      if (!isDesktopLayout()) {
+        switchMobileView('view-now-playing', true);
+      } else {
+        syncNavHighlightForDetailOrigin('library');
+      }
+    } else if (origin === 'home-grid') {
+      showLibraryBrowsePane();
+      navigateToView('view-home', 'home', true);
+      if (dom.viewHome) dom.viewHome.classList.remove('active');
+      if (dom.sectionGridView) {
+        dom.sectionGridView.classList.remove('hidden');
+        dom.sectionGridView.classList.add('active');
+      }
+    } else if (origin === 'home') {
+      showLibraryBrowsePane();
+      navigateToView('view-home', 'home', true);
+    } else if (origin === 'library-recent') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('recent', false);
+      syncNavHighlightForDetailOrigin('library-recent');
+    } else if (origin === 'library-albums') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('albums', false);
+      syncNavHighlightForDetailOrigin('library-albums');
+    } else if (origin === 'library-songs') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('songs', false);
+      syncNavHighlightForDetailOrigin('library-songs');
+    } else {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('artists', false);
+      syncNavHighlightForDetailOrigin('library-artists');
+    }
+  }
+
+  function returnToSavedBookletViewer() {
+    const ctx = bookletState.returnContext;
+    clearBookletReturnContext();
+    if (!ctx || !ctx.album) return;
+    triggerHaptic('light');
+    restoreUnderlyingViewBeforeBookletReopen(
+      ctx.underlyingOrigin || 'library',
+      ctx.savedArtistSnapshot || null,
+      ctx.savedPlaylistSnapshot || null
+    );
+    if (ctx.wasStandbyManual) {
+      document.body.classList.add('standby-manual-mode');
+      state.standbyManual = true;
+    }
+    openBookletViewer({
+      album: ctx.album,
+      artist: ctx.artist,
+      albumId: ctx.albumId,
+      preloadedInfo: ctx.info || null,
+      restoreScrollTop: ctx.scrollTop || 0,
+      isReturningFromCredit: true
+    });
+  }
+
+  if (dom.btnBackSearchBooklet) {
+    dom.btnBackSearchBooklet.addEventListener('click', () => {
+      returnToSavedBookletViewer();
+    });
+  }
+
+  function navigateFromBookletCredit(targetQuery, kind = 'person') {
+    const rawQ = String(targetQuery || '').trim();
+    if (!rawQ || rawQ === '—') return;
+    triggerHaptic('light');
+
+    const viewport = document.getElementById('booklet-viewport');
+    const underlyingOrigin = resolveUnderlyingOriginBeforeBookletLeave();
+    const savedArtistSnapshot = (underlyingOrigin === 'artist-detail' && state.currentLibraryArtistDetail)
+      ? {
+        detail: { ...state.currentLibraryArtistDetail },
+        returnOrigin: state.artistDetailReturnOrigin,
+        source: state.currentArtistSource
+      }
+      : null;
+    const savedPlaylistSnapshot = (underlyingOrigin === 'playlist-detail' && state.currentPlaylistDetail)
+      ? {
+        detail: { ...state.currentPlaylistDetail },
+        returnOrigin: state.detailReturnOrigin || 'library',
+        albumSource: state.currentAlbumSource || 'catalog'
+      }
+      : null;
+    bookletState.returnContext = {
+      album: bookletState.targetAlbum || (bookletState.info && bookletState.info.album) || (state.track && state.track.album) || '',
+      artist: bookletState.targetArtist || (bookletState.info && bookletState.info.artist) || (state.track && state.track.artist) || '',
+      albumId: bookletState.targetAlbumId || (bookletState.info && bookletState.info.album_id) || '',
+      info: bookletState.info || null,
+      scrollTop: viewport ? viewport.scrollTop : 0,
+      underlyingOrigin,
+      savedArtistSnapshot,
+      savedPlaylistSnapshot,
+      wasStandbyManual: Boolean(document.body.classList.contains('standby-manual-mode'))
+    };
+
+    closeBookletViewer();
+    if (document.body.classList.contains('standby-manual-mode') && typeof exitManualStandbyMode === 'function') {
+      exitManualStandbyMode();
+    } else if (document.body.classList.contains('standby-manual-mode')) {
+      document.body.classList.remove('standby-manual-mode');
+      state.standbyManual = false;
+    }
+
+    if (kind === 'studio' || kind === 'label' || kind === 'sample') {
+      const searchQ = (kind === 'label') ? cleanLabelOrStudioQuery(rawQ) : rawQ;
+      if (typeof navigateToCatalogSearchQuery === 'function') {
+        navigateToCatalogSearchQuery(searchQ, { fromBooklet: true });
+      }
+      return;
+    }
+
+    const lower = rawQ.toLowerCase();
+    if (lower === 'various artists' || lower === 'разные артисты' || lower === 'разные исполнители' || lower === 'apple music') {
+      if (typeof navigateToCatalogSearchQuery === 'function') {
+        navigateToCatalogSearchQuery(rawQ, { fromBooklet: true });
+      }
+      return;
+    }
+
+    openArtistDetail(
+      { name: rawQ, artist: rawQ },
+      'booklet',
+      { source: 'catalog', fallbackToSearchOnEmpty: true }
+    );
+  }
+
+  function buildBookletCreditsMatrixElement(info, ed) {
+    if (!ed || typeof ed !== 'object') return null;
+    const tracks = Array.isArray(ed.tracks) ? ed.tracks : [];
+    const recordLabel = String(ed.record_label || (info && info.record_label) || '').trim();
+
+    const addGroupedCredit = (map, entry, kind = 'person') => {
+      if (!entry || !entry.name) return;
+      const cleanName = entry.name.trim();
+      if (!cleanName || cleanName === '—') return;
+      const key = cleanName.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { name: cleanName, roles: new Set(), kind });
+      }
+      const bucket = map.get(key);
+      if (entry.role) {
+        entry.role.split(/\s*[,;/]\s*/).map(r => r.trim()).filter(Boolean).forEach((r) => {
+          if (bucket.roles.size < 3) bucket.roles.add(r);
+        });
+      }
+    };
+
+    const prodMap = new Map();
+    const writerMap = new Map();
+    const musicianMap = new Map();
+    const studioLabelMap = new Map();
+
+    tracks.forEach((t) => {
+      if (t.composer) {
+        splitBookletComposers(t.composer).forEach(c => addGroupedCredit(writerMap, c, 'person'));
+      }
+      if (Array.isArray(t.producers)) {
+        t.producers.forEach(p => addGroupedCredit(prodMap, parseBookletCreditEntry(p), 'person'));
+      }
+      if (Array.isArray(t.vocals)) {
+        t.vocals.forEach(v => addGroupedCredit(musicianMap, parseBookletCreditEntry(v), 'person'));
+      }
+      if (Array.isArray(t.instruments)) {
+        t.instruments.forEach(inst => addGroupedCredit(musicianMap, parseBookletCreditEntry(inst), 'person'));
+      }
+      if (Array.isArray(t.studios)) {
+        t.studios.forEach((st) => {
+          const parsed = parseBookletCreditEntry(st);
+          if (parsed) addGroupedCredit(studioLabelMap, parsed, 'studio');
+        });
+      }
+    });
+
+    if (recordLabel) {
+      const cleanLbl = cleanLabelOrStudioQuery(recordLabel);
+      if (cleanLbl) {
+        addGroupedCredit(studioLabelMap, { name: cleanLbl, role: IS_EN ? 'Label' : 'Лейбл' }, 'label');
+      }
+    }
+
+    const groups = [
+      { label: translateTextToEn('ПРОДЮСИРОВАНИЕ, ЗАПИСЬ И МАСТЕРИНГ'), map: prodMap },
+      { label: translateTextToEn('АВТОРЫ И КОМПОЗИТОРЫ'), map: writerMap },
+      { label: translateTextToEn('МУЗЫКАНТЫ И ВОКАЛ'), map: musicianMap },
+      { label: translateTextToEn('СТУДИИ И ЛЕЙБЛ'), map: studioLabelMap }
+    ].filter(g => g.map.size > 0);
+
+    if (groups.length === 0) return null;
+
+    const card = document.createElement('div');
+    card.className = 'booklet-credits-matrix-card';
+    const groupsHtml = groups.map((g) => {
+      const chips = Array.from(g.map.values())
+        .slice(0, 36)
+        .map(item => renderBookletCreditChipHtml(item.name, Array.from(item.roles).join(', '), item.kind))
+        .filter(Boolean)
+        .join('');
+      return `
+        <div class="booklet-credits-group">
+          <div class="booklet-credits-group-label">${escapeHtml(g.label)}</div>
+          <div class="booklet-credit-chips-wrap">${chips}</div>
+        </div>
+      `;
+    }).join('');
+
+    card.innerHTML = `
+      <div class="booklet-credits-matrix-header">
+        <span class="booklet-credits-matrix-kicker">${escapeHtml(translateTextToEn('УЧАСТНИКИ ЗАПИСИ И СТУДИЙНАЯ КОМАНДА'))}</span>
+        <span class="booklet-credits-matrix-hint">${escapeHtml(translateTextToEn('Нажмите на участника, студию или лейбл для перехода к работам'))}</span>
+      </div>
+      <div class="booklet-credits-matrix-grid">${groupsHtml}</div>
+    `;
+    return card;
+  }
+
+  function bindBookletInteractiveElements(container, info) {
+    if (!container || container.dataset.boundBookletCredits === '1') return;
+    container.dataset.boundBookletCredits = '1';
+    container.addEventListener('click', (e) => {
+      const chipBtn = e.target.closest('[data-credit-query]');
+      if (chipBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const q = chipBtn.getAttribute('data-credit-query') || '';
+        const kind = chipBtn.getAttribute('data-credit-kind') || 'person';
+        navigateFromBookletCredit(q, kind);
+        return;
+      }
+
+      const trackBtn = e.target.closest('[data-booklet-track-index]');
+      if (trackBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const curInfo = bookletState.info || info || {};
+        const trackIdx = Math.max(1, Number(trackBtn.getAttribute('data-booklet-track-index')) || 1);
+        const trackTitle = trackBtn.getAttribute('data-booklet-track-title') || '';
+        const albumName = curInfo.album || bookletState.targetAlbum || '';
+        const artistName = curInfo.artist || bookletState.targetArtist || '';
+        const albumId = curInfo.album_id || bookletState.targetAlbumId || '';
+        if (!albumName) return;
+        triggerHaptic('medium');
+        if (!isDesktopLayout() || isStandbyOrLandscapeVisible()) {
+          closeBookletViewer();
+        }
+        optimisticPlay();
+        markWaitingForPlayback({ targetName: trackTitle || albumName, expectedTrackName: trackTitle });
+        setUIBusy(true, 'Запуск трека...');
+        send({
+          action: 'play_album',
+          params: {
+            id: albumId,
+            name: albumName,
+            artist: artistName,
+            track_index: trackIdx,
+            shuffle: false
+          }
+        });
+      }
+    });
+  }
+
   function renderBookletSequentialPages() {
     const listEl = document.getElementById('booklet-pages-list');
     const info = bookletState.info;
     if (!listEl || !info || !info.pages) return;
 
     listEl.innerHTML = '';
+    bindBookletInteractiveElements(listEl, info);
 
     // When structured editorial data is present (non-scanned PDF), render native responsive HTML
     // using the system / PWA font stack & rem sizes so mobile text is crisp and comfortable to read.
@@ -18121,6 +23161,16 @@
       card.appendChild(img);
       listEl.appendChild(card);
     });
+
+    if (info.editorial) {
+      const matrixCard = buildBookletCreditsMatrixElement(info, info.editorial);
+      if (matrixCard) {
+        const creditsSec = document.createElement('section');
+        creditsSec.className = 'booklet-native-page';
+        creditsSec.appendChild(matrixCard);
+        listEl.appendChild(creditsSec);
+      }
+    }
   }
 
   function renderNativeEditorialBookletDOM(container, info, ed) {
@@ -18136,6 +23186,18 @@
     const paras = Array.isArray(ed.editorial_paragraphs) ? ed.editorial_paragraphs : [];
     const coverSrc = appendDeviceIdToUrl(ed.artwork_url || (state.track ? getArtworkSrc(state.track) : 'apple-touch-icon.svg'));
     const totalSections = 2 + (tracks.length > 0 ? 1 : 0);
+
+    const isClickableMainArtist = Boolean(
+      artistName &&
+      artistName !== '—' &&
+      artistName.toLowerCase() !== 'apple music' &&
+      artistName.toLowerCase() !== 'various artists' &&
+      artistName.toLowerCase() !== 'разные артисты' &&
+      artistName.toLowerCase() !== 'разные исполнители'
+    );
+    const coverArtistHtml = isClickableMainArtist
+      ? `<button type="button" class="booklet-native-album-artist booklet-clickable-artist" data-credit-query="${escapeHtml(artistName)}" data-credit-kind="person" title="${escapeHtml(translateTextToEn(`Перейти к исполнителю «${artistName}»`))}">${escapeHtml(artistName)}</button>`
+      : `<div class="booklet-native-album-artist">${escapeHtml(artistName)}</div>`;
 
     // 1. Cover Section
     const coverSec = document.createElement('section');
@@ -18158,7 +23220,7 @@
         <img class="booklet-native-cover-img" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(albumName)}" loading="eager">
         <div class="booklet-native-cover-meta">
           <h1 class="booklet-native-album-title">${escapeHtml(albumName)}</h1>
-          <div class="booklet-native-album-artist">${escapeHtml(artistName)}</div>
+          ${coverArtistHtml}
           ${metaParts.length ? `<div class="booklet-native-album-sub">${escapeHtml(metaParts.join('  •  '))}</div>` : ''}
           ${summaryQuote ? `<p class="booklet-native-quote">${escapeHtml(summaryQuote)}</p>` : ''}
         </div>
@@ -18170,7 +23232,7 @@
     `;
     container.appendChild(coverSec);
 
-    // 2. Editorial & Release Specs Section
+    // 2. Editorial & Release Specs + Aggregated Studio Credits Matrix Section
     const edSec = document.createElement('section');
     edSec.className = 'booklet-native-page';
     const totalSec = Math.round(tracks.reduce((acc, t) => acc + (Number(t.duration_seconds) || 0), 0));
@@ -18184,21 +23246,26 @@
       : (traits.length > 0 ? traits.join(', ') : 'Apple Music Lossless');
 
     const specs = [
-      { label: IS_EN ? 'ARTIST' : 'ИСПОЛНИТЕЛЬ', value: artistName || '—' },
-      { label: IS_EN ? 'RELEASE DATE' : 'ДАТА РЕЛИЗА', value: releaseDate || '—' },
-      { label: IS_EN ? 'GENRE' : 'ЖАНР', value: genre || '—' },
-      { label: IS_EN ? 'RECORD LABEL' : 'ЛЕЙБЛ / ИЗДАТЕЛЬ', value: recordLabel || '—' },
-      { label: IS_EN ? 'RUNTIME' : 'ХРОНОМЕТРАЖ', value: runtimeStr },
-      { label: IS_EN ? 'APPLE MASTERING' : 'МАСТЕРИНГ APPLE', value: masteringStr }
+      { label: IS_EN ? 'ARTIST' : 'ИСПОЛНИТЕЛЬ', value: artistName || '—', creditKind: isClickableMainArtist ? 'person' : '' },
+      { label: IS_EN ? 'RELEASE DATE' : 'ДАТА РЕЛИЗА', value: releaseDate || '—', creditKind: '' },
+      { label: IS_EN ? 'GENRE' : 'ЖАНР', value: genre || '—', creditKind: '' },
+      { label: IS_EN ? 'RECORD LABEL' : 'ЛЕЙБЛ / ИЗДАТЕЛЬ', value: recordLabel || '—', creditKind: recordLabel ? 'label' : '' },
+      { label: IS_EN ? 'RUNTIME' : 'ХРОНОМЕТРАЖ', value: runtimeStr, creditKind: '' },
+      { label: IS_EN ? 'APPLE MASTERING' : 'МАСТЕРИНГ APPLE', value: masteringStr, creditKind: '' }
     ];
 
     const parasHtml = paras.map(p => `<p class="booklet-native-para">${escapeHtml(p)}</p>`).join('');
-    const specsHtml = specs.map(s => `
-      <div class="booklet-native-spec-item">
-        <span class="booklet-native-spec-label">${escapeHtml(s.label)}</span>
-        <span class="booklet-native-spec-value">${escapeHtml(s.value)}</span>
-      </div>
-    `).join('');
+    const specsHtml = specs.map((s) => {
+      const valHtml = s.creditKind
+        ? `<button type="button" class="booklet-clickable-artist" data-credit-query="${escapeHtml(s.value)}" data-credit-kind="${escapeHtml(s.creditKind)}">${escapeHtml(s.value)}</button>`
+        : escapeHtml(s.value);
+      return `
+        <div class="booklet-native-spec-item">
+          <span class="booklet-native-spec-label">${escapeHtml(s.label)}</span>
+          <span class="booklet-native-spec-value">${valHtml}</span>
+        </div>
+      `;
+    }).join('');
 
     edSec.innerHTML = `
       <div class="booklet-native-sec-header">
@@ -18208,20 +23275,29 @@
       </div>
       ${parasHtml ? `<div class="booklet-native-body">${parasHtml}</div>` : ''}
       <div class="booklet-native-specs-card">${specsHtml}</div>
+      <div class="booklet-credits-matrix-slot"></div>
       <div class="booklet-native-footer">
         <span>${escapeHtml(copyright || recordLabel)}</span>
         <span>${IS_EN ? `PAGE 2 / ${totalSections}` : `СТР. 2 / ${totalSections}`}</span>
       </div>
     `;
+    const matrixSlot = edSec.querySelector('.booklet-credits-matrix-slot');
+    const matrixEl = buildBookletCreditsMatrixElement(info, ed);
+    if (matrixSlot && matrixEl) {
+      matrixSlot.appendChild(matrixEl);
+    } else if (matrixSlot) {
+      matrixSlot.remove();
+    }
     container.appendChild(edSec);
 
-    // 3. Track-by-Track & Credits Section
+    // 3. Track-by-Track & Interactive Credits Section
     if (tracks.length > 0) {
       const trkSec = document.createElement('section');
       trkSec.className = 'booklet-native-page';
 
-      const tracksHtml = tracks.map(t => {
-        const numStr = String(t.number || 1).padStart(2, '0');
+      const tracksHtml = tracks.map((t, idx) => {
+        const trackNumber = Number(t.number) > 0 ? Number(t.number) : (idx + 1);
+        const numStr = String(trackNumber).padStart(2, '0');
         const durSec = Math.round(Number(t.duration_seconds) || 0);
         const durStr = durSec > 0
           ? `${Math.floor(durSec / 60)}:${String(durSec % 60).padStart(2, '0')}`
@@ -18233,56 +23309,107 @@
 
         const creditRows = [];
         if (t.composer) {
-          creditRows.push({
-            label: IS_EN ? 'WRITERS & COMPOSERS' : 'АВТОРЫ И КОМПОЗИТОРЫ',
-            val: t.composer
-          });
+          const compChips = splitBookletComposers(t.composer)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (compChips) {
+            creditRows.push({
+              label: IS_EN ? 'WRITERS & COMPOSERS' : 'АВТОРЫ И КОМПОЗИТОРЫ',
+              chipsHtml: compChips
+            });
+          }
         }
         if (Array.isArray(t.producers) && t.producers.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'PRODUCTION & ARRANGEMENT' : 'ПРОДЮСИРОВАНИЕ И АРАНЖИРОВКА',
-            val: t.producers.join(' • ')
-          });
+          const prodChips = t.producers
+            .map(p => parseBookletCreditEntry(p))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (prodChips) {
+            creditRows.push({
+              label: IS_EN ? 'PRODUCTION & ARRANGEMENT' : 'ПРОДЮСИРОВАНИЕ И АРАНЖИРОВКА',
+              chipsHtml: prodChips
+            });
+          }
         }
         if (Array.isArray(t.vocals) && t.vocals.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'VOCALS' : 'ВОКАЛ',
-            val: t.vocals.join(' • ')
-          });
+          const vocChips = t.vocals
+            .map(v => parseBookletCreditEntry(v))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (vocChips) {
+            creditRows.push({
+              label: IS_EN ? 'VOCALS' : 'ВОКАЛ',
+              chipsHtml: vocChips
+            });
+          }
         }
         if (Array.isArray(t.instruments) && t.instruments.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'INSTRUMENTS & MUSICIANS' : 'ИНСТРУМЕНТЫ И МУЗЫКАНТЫ',
-            val: t.instruments.join(' • ')
-          });
+          const instChips = t.instruments
+            .map(inst => parseBookletCreditEntry(inst))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (instChips) {
+            creditRows.push({
+              label: IS_EN ? 'INSTRUMENTS & MUSICIANS' : 'ИНСТРУМЕНТЫ И МУЗЫКАНТЫ',
+              chipsHtml: instChips
+            });
+          }
         }
         if (Array.isArray(t.samples) && t.samples.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'SAMPLES & INTERPOLATIONS' : 'СЭМПЛЫ И ЦИТАТЫ',
-            val: t.samples.join(' • ')
-          });
+          const sampChips = t.samples
+            .map(s => parseBookletCreditEntry(s))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'sample'))
+            .filter(Boolean)
+            .join('');
+          if (sampChips) {
+            creditRows.push({
+              label: IS_EN ? 'SAMPLES & INTERPOLATIONS' : 'СЭМПЛЫ И ЦИТАТЫ',
+              chipsHtml: sampChips
+            });
+          }
         }
         if (Array.isArray(t.studios) && t.studios.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'RECORDING STUDIOS' : 'СТУДИИ ЗАПИСИ',
-            val: t.studios.join(' • ')
-          });
+          const studioChips = t.studios
+            .map(st => parseBookletCreditEntry(st))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'studio'))
+            .filter(Boolean)
+            .join('');
+          if (studioChips) {
+            creditRows.push({
+              label: IS_EN ? 'RECORDING STUDIOS' : 'СТУДИИ ЗАПИСИ',
+              chipsHtml: studioChips
+            });
+          }
         }
 
         const creditsHtml = creditRows.length > 0
           ? `<div class="booklet-native-track-credits">${creditRows.map(r => `
               <div class="booklet-native-credit-row">
-                <span class="booklet-native-credit-label">${escapeHtml(r.label)}:</span> ${escapeHtml(r.val)}
+                <span class="booklet-native-credit-label">${escapeHtml(r.label)}:</span>
+                <span class="booklet-credit-chips-wrap">${r.chipsHtml}</span>
               </div>
             `).join('')}</div>`
           : '';
 
+        const playTip = translateTextToEn('Воспроизвести трек из этого альбома');
         return `
           <article class="booklet-native-track-card">
             <div class="booklet-native-track-top">
               <div class="booklet-native-track-title-wrap">
                 <span class="booklet-native-track-num">${escapeHtml(numStr)}</span>
-                <h3 class="booklet-native-track-title">${escapeHtml(t.title || '')}</h3>
+                <button type="button" class="booklet-clickable-track-btn" data-booklet-track-index="${trackNumber}" data-booklet-track-title="${escapeHtml(t.title || '')}" title="${escapeHtml(playTip)}">
+                  <span class="booklet-track-play-glyph">▶</span>
+                  <span class="booklet-native-track-title">${escapeHtml(t.title || '')}</span>
+                </button>
               </div>
               <span class="booklet-native-track-dur">${escapeHtml(durStr)}</span>
             </div>
@@ -18307,6 +23434,2373 @@
       `;
       container.appendChild(trkSec);
     }
+  }
+
+// === MODULE: 28b-ios-ui-enhancements.js ===
+  // ==========================================================================
+  // v3.1.0 iOS Client UI/UX Parity Layer for Web PWA
+  // 1. 3-Tab Signal Path Inspector + Overview Pills + Stereo Master Toggle +
+  //    Progressive Disclosure + Instant A/B & Blind DSP Compare + Room PEQ A/B
+  // 2. Sleep Timer Engine (15/30/45/60m, End of Track, End of Album, 30s Fade-Out,
+  //    External TCP Amp Auto-Standby)
+  // 3. Queue Options Popover & Pure-Black OLED New Playlist Modal
+  // 4. Track Actions Quick Tiles & Compact 2-Tier Detail Header Chips
+  // 5. StandBy Display Modes (32-Band RTA / Minimal OLED) &
+  //    Tandem OLED Burn-In Shield (60s Pixel-Shift Orbit, 6s Chrome Idle, 5m Dim)
+  // 6. Scroll-Safe Horizontal Touch Swipe Actions & Floating OLED Context Menu
+  // 7. Global Hardware Keyboard Shortcuts
+  // ==========================================================================
+
+  // --- 1. Signal Path 3-Tab Inspector, A/B Blind Test & Room PEQ A/B ---
+  const dspAbState = {
+    slotAPresetId: '',
+    slotBPresetId: '',
+    blindActive: false,
+    blindSwapped: false,
+    blindRevealed: false,
+    seededOnce: false
+  };
+
+  function shortenDspPresetLabel(rawName, presetId = '') {
+    const pid = String(presetId || '');
+    if (pid === 'builtin_passthrough') return 'Bit-Perfect';
+    if (pid === 'builtin_hq_nos_r2r') return 'HQ NOS';
+    if (pid === 'builtin_dsd256_sacd') return 'DSD256 7EC';
+    if (pid === 'builtin_dsd256_super_metal') return 'DSD256 Super';
+    if (pid === 'builtin_dsd128_transient') return 'DSD128 Trans';
+    if (pid === 'builtin_dsd64_spdif') return 'DSD64 DoP';
+    const clean = translateTextToEn(String(rawName || pid || 'DSP')).replace(/^★\s*/, '').trim();
+    const parenIdx = clean.indexOf('(');
+    if (parenIdx > 3) {
+      return clean.slice(0, parenIdx).trim();
+    }
+    return clean.length > 18 ? `${clean.slice(0, 17)}…` : clean;
+  }
+
+  function switchSignalPathTab(tabName) {
+    const validTab = (tabName === 'dsp' || tabName === 'analysis') ? tabName : 'path';
+    state.signalActiveTab = validTab;
+    ['path', 'dsp', 'analysis'].forEach((key) => {
+      const btn = document.getElementById(`signal-tab-btn-${key}`);
+      const pane = document.getElementById(`signal-tab-pane-${key}`);
+      const isSelected = key === validTab;
+      if (btn) {
+        btn.classList.toggle('active', isSelected);
+        btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      }
+      if (pane) {
+        pane.classList.toggle('hidden', !isSelected);
+      }
+    });
+    if (validTab === 'analysis' && typeof ensureStandbyRtaAnimLoop === 'function') {
+      ensureStandbyRtaAnimLoop();
+    }
+  }
+
+  function getEligibleAbPresetsList() {
+    const mainSelect = document.getElementById('dsp-preset-select');
+    const out = [];
+    if (mainSelect && mainSelect.options && mainSelect.options.length > 0) {
+      Array.from(mainSelect.options).forEach((opt) => {
+        if (!opt || !opt.value || opt.value === 'unsaved_custom' || opt.disabled) return;
+        out.push({
+          id: String(opt.value),
+          label: String(opt.textContent || opt.value),
+          isPassthrough: opt.value === 'builtin_passthrough',
+          isNos: opt.value.includes('nos'),
+          isDsd: opt.value.includes('dsd')
+        });
+      });
+    }
+    if (out.length === 0 && Array.isArray(state.dspPresets)) {
+      state.dspPresets.forEach((p) => {
+        if (!p || !p.id) return;
+        const pid = String(p.id);
+        const pMode = String(p.mode || (p.configuration && p.configuration.mode) || '');
+        const isBuiltIn = Boolean(p.is_builtin !== undefined ? p.is_builtin : p.isBuiltIn);
+        const rawName = String(p.name || pid);
+        out.push({
+          id: pid,
+          label: isBuiltIn ? translateTextToEn(rawName) : `★ ${rawName}`,
+          isPassthrough: pid === 'builtin_passthrough' || pMode === 'passthrough',
+          isNos: pMode === 'hq_nos_pcm' || pid.includes('nos'),
+          isDsd: pMode === 'sdm_dop' || pid.includes('dsd')
+        });
+      });
+    }
+    return out;
+  }
+
+  function selectDspPresetByIdFromAb(presetId) {
+    const pid = String(presetId || '');
+    if (!pid) return;
+    if (state.allowDspPresetSelection === false) {
+      showToast(IS_EN
+        ? 'DSP preset selection is disabled for this device on Mac'
+        : 'Выбор пресета DSP отключён для этого устройства в настройках Mac');
+      return;
+    }
+    const mainSelect = document.getElementById('dsp-preset-select');
+    if (mainSelect && Array.from(mainSelect.options).some((o) => o.value === pid && !o.disabled)) {
+      mainSelect.value = pid;
+      if (typeof pushDSPSettingsToServer === 'function') {
+        pushDSPSettingsToServer();
+        return;
+      }
+    }
+    triggerHaptic('light');
+    state.dspActivePresetId = pid;
+    send({
+      action: 'select_dsp_preset',
+      params: { preset_id: pid }
+    });
+    syncDspAbCompareUI();
+  }
+
+  function syncDspAbCompareUI() {
+    const card = document.getElementById('dsp-ab-compare-card');
+    if (!card) return;
+    const selectA = document.getElementById('dsp-ab-select-a');
+    const selectB = document.getElementById('dsp-ab-select-b');
+    const btnSlotA = document.getElementById('btn-dsp-ab-slot-a');
+    const btnSlotB = document.getElementById('btn-dsp-ab-slot-b');
+    const btnBypass = document.getElementById('btn-dsp-ab-bypass');
+    const tileABadge = document.getElementById('dsp-ab-tile-a-badge');
+    const tileALabel = document.getElementById('dsp-ab-tile-a-label');
+    const tileBBadge = document.getElementById('dsp-ab-tile-b-badge');
+    const tileBLabel = document.getElementById('dsp-ab-tile-b-label');
+    const pickersWrap = document.getElementById('dsp-ab-pickers-wrap');
+    const blindWrap = document.getElementById('dsp-ab-blind-wrap');
+    const blindPill = document.getElementById('dsp-ab-blind-pill');
+    const btnBlindToggle = document.getElementById('btn-dsp-blind-toggle');
+    const revealResult = document.getElementById('dsp-ab-reveal-result');
+
+    const eligible = getEligibleAbPresetsList();
+    const nonBypass = eligible.filter((p) => !p.isPassthrough);
+    const pool = nonBypass.length >= 2 ? nonBypass : eligible;
+    const canCompare = pool.length >= 2 && state.allowDspPresetSelection !== false && !(state.isDlnaActive && !state.isUpnpNativeDsd);
+
+    if (pool.length > 0) {
+      const hasA = pool.some((p) => p.id === dspAbState.slotAPresetId);
+      const hasB = pool.some((p) => p.id === dspAbState.slotBPresetId);
+      if (!hasA) {
+        const nosCand = pool.find((p) => p.isNos) || pool[0];
+        dspAbState.slotAPresetId = nosCand ? nosCand.id : pool[0].id;
+      }
+      if (!hasB || (pool.length >= 2 && dspAbState.slotBPresetId === dspAbState.slotAPresetId)) {
+        const dsdCand = pool.find((p) => p.isDsd && p.id !== dspAbState.slotAPresetId)
+          || pool.find((p) => p.id !== dspAbState.slotAPresetId)
+          || pool[0];
+        dspAbState.slotBPresetId = dsdCand ? dsdCand.id : pool[0].id;
+      }
+    }
+
+    [
+      [selectA, dspAbState.slotAPresetId],
+      [selectB, dspAbState.slotBPresetId]
+    ].forEach(([selEl, currentId]) => {
+      if (!selEl) return;
+      selEl.innerHTML = '';
+      pool.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.label;
+        selEl.appendChild(opt);
+      });
+      if (currentId && Array.from(selEl.options).some((o) => o.value === currentId)) {
+        selEl.value = currentId;
+      }
+      selEl.disabled = !canCompare;
+    });
+
+    const effectiveSlotAPreset = dspAbState.blindActive && dspAbState.blindSwapped
+      ? dspAbState.slotBPresetId
+      : dspAbState.slotAPresetId;
+    const effectiveSlotBPreset = dspAbState.blindActive && dspAbState.blindSwapped
+      ? dspAbState.slotAPresetId
+      : dspAbState.slotBPresetId;
+
+    const itemA = eligible.find((p) => p.id === effectiveSlotAPreset);
+    const itemB = eligible.find((p) => p.id === effectiveSlotBPreset);
+    const shortA = itemA ? shortenDspPresetLabel(itemA.label, itemA.id) : 'Slot A';
+    const shortB = itemB ? shortenDspPresetLabel(itemB.label, itemB.id) : 'Slot B';
+
+    const maskLabels = dspAbState.blindActive && !dspAbState.blindRevealed;
+    if (tileABadge) tileABadge.textContent = maskLabels ? '? A' : 'A';
+    if (tileBBadge) tileBBadge.textContent = maskLabels ? '? B' : 'B';
+    if (tileALabel) tileALabel.textContent = maskLabels ? translateTextToEn('Скрыто') : shortA;
+    if (tileBLabel) tileBLabel.textContent = maskLabels ? translateTextToEn('Скрыто') : shortB;
+
+    const activeId = String(state.dspActivePresetId || 'builtin_passthrough');
+    const isBypassActive = activeId === 'builtin_passthrough' || state.dspMode === 'passthrough';
+    if (btnSlotA) {
+      btnSlotA.disabled = !canCompare || !effectiveSlotAPreset;
+      btnSlotA.classList.toggle('active', !isBypassActive && activeId === effectiveSlotAPreset);
+    }
+    if (btnSlotB) {
+      btnSlotB.disabled = !canCompare || !effectiveSlotBPreset;
+      btnSlotB.classList.toggle('active', !isBypassActive && activeId === effectiveSlotBPreset);
+    }
+    if (btnBypass) {
+      btnBypass.disabled = state.allowDspPresetSelection === false;
+      btnBypass.classList.toggle('active', isBypassActive);
+    }
+    if (btnBlindToggle) {
+      btnBlindToggle.disabled = !canCompare;
+      btnBlindToggle.classList.toggle('active', dspAbState.blindActive);
+      btnBlindToggle.setAttribute('aria-pressed', dspAbState.blindActive ? 'true' : 'false');
+    }
+    if (blindPill) {
+      blindPill.classList.toggle('hidden', !dspAbState.blindActive);
+      blindPill.textContent = translateTextToEn('Слепой ВКЛ');
+    }
+    if (pickersWrap) {
+      pickersWrap.classList.toggle('hidden', dspAbState.blindActive && !dspAbState.blindRevealed);
+    }
+    if (blindWrap) {
+      blindWrap.classList.toggle('hidden', !dspAbState.blindActive);
+    }
+    if (revealResult) {
+      if (dspAbState.blindActive && dspAbState.blindRevealed) {
+        revealResult.textContent = `A = ${shortA} • B = ${shortB}`;
+        revealResult.classList.remove('hidden');
+      } else {
+        revealResult.textContent = '';
+        revealResult.classList.add('hidden');
+      }
+    }
+  }
+
+  function syncRoomPeqAbUI() {
+    const section = document.getElementById('room-peq-ab-section');
+    if (!section) return;
+    const profiles = (state.roomAcoustic && Array.isArray(state.roomAcoustic.profiles))
+      ? state.roomAcoustic.profiles
+      : [];
+    section.classList.toggle('hidden', profiles.length === 0);
+    if (profiles.length === 0) return;
+
+    const btnA = document.getElementById('btn-room-ab-slot-a');
+    const lblA = document.getElementById('room-ab-label-a');
+    const btnB = document.getElementById('btn-room-ab-slot-b');
+    const lblB = document.getElementById('room-ab-label-b');
+    const btnFlat = document.getElementById('btn-room-ab-flat');
+    const canControl = (state.allowRoomMeasurement !== false) || (state.allowDspPresetSelection !== false);
+
+    const profA = profiles[0];
+    const profB = profiles.length >= 2 ? profiles[1] : null;
+    const activeId = String((state.roomAcoustic && state.roomAcoustic.active_profile_id) || '');
+    const isEnabled = Boolean(state.roomAcoustic && state.roomAcoustic.enabled);
+
+    if (lblA && profA) lblA.textContent = String(profA.name || translateTextToEn('Профиль 1'));
+    if (btnA && profA) {
+      btnA.disabled = !canControl;
+      btnA.classList.toggle('active', isEnabled && activeId === String(profA.id));
+    }
+    if (btnB) {
+      btnB.classList.toggle('hidden', !profB);
+      if (profB) {
+        btnB.disabled = !canControl;
+        if (lblB) lblB.textContent = String(profB.name || translateTextToEn('Профиль 2'));
+        btnB.classList.toggle('active', isEnabled && activeId === String(profB.id));
+      }
+    }
+    if (btnFlat) {
+      btnFlat.disabled = !canControl;
+      btnFlat.classList.toggle('active', !isEnabled);
+    }
+  }
+
+  function syncSignalPathTabsAndOverviewUI(info = {}) {
+    switchSignalPathTab(state.signalActiveTab || 'path');
+
+    const isLocalDsp = Boolean(info.isLocalDspActive);
+    const isDsd = isLocalDsp && state.dspMode === 'sdm_dop';
+    const isNos = isLocalDsp && state.dspMode === 'hq_nos_pcm';
+    const isLossy = Boolean(info.isLossy);
+
+    let formatPillText = 'BIT-PERFECT';
+    let formatPillTone = 'is-emerald';
+    let dspCardBadgeText = 'BIT-PERFECT';
+    let dspCardBadgeClass = 'authentic';
+    let shortcutPresetText = 'Bit-Perfect';
+
+    if (isDsd) {
+      const mult = info.dsdMult || state.dspRate || 256;
+      const modeTag = info.isUpnpNativeDsd ? 'NATIVE' : 'DOP';
+      formatPillText = `DSD${mult} ${modeTag}`;
+      formatPillTone = 'is-violet';
+      dspCardBadgeText = `DSD${mult} • 64-BIT`;
+      dspCardBadgeClass = 'authentic';
+      shortcutPresetText = `DSD${mult}`;
+    } else if (isNos) {
+      const khz = info.rateKhz || '705.6';
+      const unit = IS_EN ? 'kHz' : 'кГц';
+      formatPillText = `HQ NOS ${khz} ${unit}`;
+      formatPillTone = 'is-violet';
+      dspCardBadgeText = `HQ NOS • ${khz}`;
+      dspCardBadgeClass = 'authentic';
+      shortcutPresetText = `HQ NOS ${khz}`;
+    } else if (isLossy) {
+      formatPillText = 'AAC 256';
+      formatPillTone = 'is-amber';
+      dspCardBadgeText = 'LOSSY PCM';
+      dspCardBadgeClass = 'warning';
+      shortcutPresetText = 'Bit-Perfect';
+    } else {
+      const bits = info.outBitDepth || 24;
+      const khz = info.rateKhz || '44.1';
+      formatPillText = `${bits}/${khz} BIT-PERFECT`;
+      formatPillTone = 'is-emerald';
+    }
+
+    if (state.dspActivePresetName && state.dspActivePresetId && state.dspActivePresetId !== 'builtin_passthrough' && isLocalDsp) {
+      shortcutPresetText = shortenDspPresetLabel(state.dspActivePresetName, state.dspActivePresetId);
+    }
+
+    const pillFormat = document.getElementById('signal-pill-format');
+    if (pillFormat) {
+      pillFormat.textContent = formatPillText;
+      pillFormat.classList.remove('is-emerald', 'is-violet', 'is-amber', 'is-cyan');
+      pillFormat.classList.add(formatPillTone);
+    }
+    const dspCardBadge = document.getElementById('signal-dsp-card-mode-badge');
+    if (dspCardBadge) {
+      dspCardBadge.textContent = dspCardBadgeText;
+      dspCardBadge.classList.remove('authentic', 'neutral', 'warning');
+      dspCardBadge.classList.add(dspCardBadgeClass);
+    }
+    const openDspPresetLabel = document.getElementById('signal-open-dsp-preset-label');
+    if (openDspPresetLabel) {
+      openDspPresetLabel.textContent = shortcutPresetText;
+    }
+
+    const hasPeq = Boolean(info.hasRoomEq || state.roomCorrectionActive);
+    const hasDrc = Boolean(info.isDrcActive || state.lateNightDrcEnabled);
+    const hasDeclip = Boolean(info.isDeClipActive || (state.masteringDeclipMode && state.masteringDeclipMode !== 'off'));
+    const hasDeesser = Boolean(info.isDeEsserActive || (state.masteringDeesserMode && state.masteringDeesserMode !== 'off'));
+    const hasAmp = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+
+    const pillPeq = document.getElementById('signal-pill-peq');
+    if (pillPeq) pillPeq.classList.toggle('hidden', !hasPeq);
+    const pillDrc = document.getElementById('signal-pill-drc');
+    if (pillDrc) pillDrc.classList.toggle('hidden', !hasDrc);
+    const pillDeclip = document.getElementById('signal-pill-declip');
+    if (pillDeclip) pillDeclip.classList.toggle('hidden', !hasDeclip);
+    const pillDeesser = document.getElementById('signal-pill-deesser');
+    if (pillDeesser) pillDeesser.classList.toggle('hidden', !hasDeesser);
+    const pillAmp = document.getElementById('signal-pill-amp');
+    if (pillAmp) {
+      pillAmp.classList.toggle('hidden', !hasAmp);
+      if (hasAmp) {
+        const ampOn = state.ampPoweredOn !== false;
+        pillAmp.classList.toggle('is-emerald', ampOn);
+        pillAmp.classList.toggle('is-amber', !ampOn);
+        pillAmp.textContent = ampOn
+          ? (IS_EN ? `AMP ${Math.round(Number(state.volume) || 0)}%` : `УСИЛ. ${Math.round(Number(state.volume) || 0)}%`)
+          : 'STANDBY';
+      }
+    }
+
+    const masteringSummaryEl = document.getElementById('signal-mastering-summary-pill');
+    if (masteringSummaryEl) {
+      const tags = [];
+      if (hasDeclip) tags.push('⚡️ De-Clip');
+      if (hasDeesser) tags.push('💎 De-Ess');
+      if (hasDrc) tags.push('🌙 DRC');
+      if (tags.length === 0) {
+        masteringSummaryEl.textContent = '100% Bit-Perfect';
+        masteringSummaryEl.classList.remove('active');
+      } else {
+        masteringSummaryEl.textContent = tags.join(' · ');
+        masteringSummaryEl.classList.add('active');
+      }
+    }
+
+    syncDspAbCompareUI();
+    syncRoomPeqAbUI();
+  }
+
+  // --- 2. Sleep Timer Engine (Countdown, End of Track, End of Album, 30s Fade-Out, Amp Standby) ---
+  const sleepTimerState = {
+    mode: 'off', // 'off' | 'countdown' | 'endOfTrack' | 'endOfAlbum'
+    presetMinutes: 0,
+    targetEndMs: 0,
+    tickerId: null,
+    fadeOutEnabled: (() => {
+      try {
+        return localStorage.getItem('amr_sleep_fade_out') !== 'false';
+      } catch (_) {
+        return true;
+      }
+    })(),
+    ampStandbyEnabled: (() => {
+      try {
+        return localStorage.getItem('amr_sleep_amp_standby') === 'true';
+      } catch (_) {
+        return false;
+      }
+    })(),
+    isFading: false,
+    preFadeVolume: null,
+    lastFadeSentVol: null,
+    armedAlbumKey: '',
+    armedAlbumName: ''
+  };
+
+  function isSleepTimerEndOfTrackActive() {
+    return sleepTimerState.mode === 'endOfTrack';
+  }
+
+  function isSleepVolumeControllable() {
+    return !state.lockVolume100 || Boolean(state.ampVolumeControlEnabled);
+  }
+
+  function formatSleepCountdownSeconds(totalSec) {
+    const sec = Math.max(0, Math.ceil(Number(totalSec) || 0));
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const rem = sec % 60;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function clearSleepTimerTicker() {
+    if (sleepTimerState.tickerId) {
+      clearInterval(sleepTimerState.tickerId);
+      sleepTimerState.tickerId = null;
+    }
+  }
+
+  function restorePreFadeVolumeIfNeeded(delayMs = 0) {
+    if (!sleepTimerState.isFading || sleepTimerState.preFadeVolume === null) {
+      sleepTimerState.isFading = false;
+      sleepTimerState.preFadeVolume = null;
+      sleepTimerState.lastFadeSentVol = null;
+      return;
+    }
+    const targetVol = sleepTimerState.preFadeVolume;
+    sleepTimerState.isFading = false;
+    sleepTimerState.preFadeVolume = null;
+    sleepTimerState.lastFadeSentVol = null;
+    const applyRestore = () => {
+      if (!isSleepVolumeControllable()) return;
+      state.volume = targetVol;
+      if (typeof renderVolumeUI === 'function') renderVolumeUI();
+      send({ action: 'set_volume', params: { volume: targetVol } });
+    };
+    if (delayMs > 0) {
+      setTimeout(applyRestore, delayMs);
+    } else {
+      applyRestore();
+    }
+  }
+
+  function triggerSleepAmpStandbyIfConfigured() {
+    if (
+      sleepTimerState.ampStandbyEnabled &&
+      state.lockVolume100 &&
+      state.ampVolumeControlEnabled &&
+      state.ampPoweredOn !== false
+    ) {
+      setTimeout(() => {
+        send({ action: 'set_amp_power', params: { power: false } });
+      }, 260);
+    }
+  }
+
+  function completeSleepTimerExecution(triggerPauseCommand) {
+    clearSleepTimerTicker();
+    if (triggerPauseCommand && state.playerState === 'playing') {
+      send({ action: 'pause' });
+    }
+    restorePreFadeVolumeIfNeeded(380);
+    triggerSleepAmpStandbyIfConfigured();
+    sleepTimerState.mode = 'off';
+    sleepTimerState.presetMinutes = 0;
+    sleepTimerState.targetEndMs = 0;
+    sleepTimerState.armedAlbumKey = '';
+    sleepTimerState.armedAlbumName = '';
+    syncSleepTimerUI();
+    if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+    showToast(translateTextToEn('🌙 Таймер сна завершён'), 3200);
+  }
+
+  function cancelSleepTimer(opts = {}) {
+    const restoreStopAfter = opts.restoreStopAfter !== false;
+    const showFeedback = opts.showFeedback !== false;
+    const wasEndOfTrack = sleepTimerState.mode === 'endOfTrack';
+    const wasActive = sleepTimerState.mode !== 'off';
+    clearSleepTimerTicker();
+    restorePreFadeVolumeIfNeeded(0);
+    sleepTimerState.mode = 'off';
+    sleepTimerState.presetMinutes = 0;
+    sleepTimerState.targetEndMs = 0;
+    sleepTimerState.armedAlbumKey = '';
+    sleepTimerState.armedAlbumName = '';
+    if (wasEndOfTrack && restoreStopAfter && state.stopAfterCurrent) {
+      state.stopAfterCurrent = false;
+      state.pendingStopAfterUntil = Date.now() + 1800;
+      send({ action: 'set_stop_after_current', params: { enabled: false } });
+    }
+    syncSleepTimerUI();
+    if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+    if (wasActive && showFeedback) {
+      showToast(translateTextToEn('Таймер сна отменён'));
+    }
+  }
+
+  function tickSleepTimerCountdown() {
+    if (sleepTimerState.mode !== 'countdown') {
+      clearSleepTimerTicker();
+      return;
+    }
+    const remainingMs = Math.max(0, sleepTimerState.targetEndMs - Date.now());
+    if (remainingMs <= 0) {
+      completeSleepTimerExecution(true);
+      return;
+    }
+    if (
+      sleepTimerState.fadeOutEnabled &&
+      remainingMs <= 30000 &&
+      state.playerState === 'playing' &&
+      isSleepVolumeControllable() &&
+      !state.ampMuted
+    ) {
+      if (!sleepTimerState.isFading) {
+        const curVol = Number(state.volume);
+        sleepTimerState.preFadeVolume = Math.max(1, Math.round(Number.isFinite(curVol) ? curVol : 50));
+        sleepTimerState.isFading = true;
+      }
+      const ratio = Math.max(0.04, remainingMs / 30000);
+      const nextVol = Math.max(1, Math.round((sleepTimerState.preFadeVolume || 50) * ratio));
+      if (nextVol !== sleepTimerState.lastFadeSentVol) {
+        sleepTimerState.lastFadeSentVol = nextVol;
+        state.volume = nextVol;
+        if (typeof renderVolumeUI === 'function') renderVolumeUI();
+        send({ action: 'set_volume', params: { volume: nextVol } });
+      }
+    }
+    syncSleepTimerUI();
+  }
+
+  function startSleepTimerCountdown(minutes) {
+    const mins = Math.max(1, Number(minutes) || 15);
+    triggerHaptic('medium');
+    if (sleepTimerState.mode === 'endOfTrack' && state.stopAfterCurrent) {
+      state.stopAfterCurrent = false;
+      send({ action: 'set_stop_after_current', params: { enabled: false } });
+    }
+    restorePreFadeVolumeIfNeeded(0);
+    clearSleepTimerTicker();
+    sleepTimerState.mode = 'countdown';
+    sleepTimerState.presetMinutes = mins;
+    sleepTimerState.targetEndMs = Date.now() + mins * 60 * 1000;
+    sleepTimerState.armedAlbumKey = '';
+    sleepTimerState.armedAlbumName = '';
+    sleepTimerState.tickerId = setInterval(tickSleepTimerCountdown, 1000);
+    syncSleepTimerUI();
+    if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+    showToast(IS_EN ? `🌙 Sleep timer set for ${mins} min` : `🌙 Таймер сна: ${mins} мин`);
+  }
+
+  function startSleepTimerEndOfTrack() {
+    if (!state.track || !state.track.name) {
+      showToast(translateTextToEn('Не играет'));
+      return;
+    }
+    triggerHaptic('medium');
+    restorePreFadeVolumeIfNeeded(0);
+    clearSleepTimerTicker();
+    sleepTimerState.mode = 'endOfTrack';
+    sleepTimerState.presetMinutes = 0;
+    sleepTimerState.targetEndMs = 0;
+    sleepTimerState.armedAlbumKey = '';
+    sleepTimerState.armedAlbumName = '';
+    state.stopAfterCurrent = true;
+    state.pendingStopAfterUntil = Date.now() + 1800;
+    send({ action: 'set_stop_after_current', params: { enabled: true } });
+    syncSleepTimerUI();
+    if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+    showToast(translateTextToEn('⏸ Остановится по окончании трека'));
+  }
+
+  function startSleepTimerEndOfAlbum() {
+    const curAlbum = String((state.track && state.track.album) || '').trim();
+    if (!curAlbum) {
+      showToast(IS_EN ? 'Current track has no album metadata' : 'У текущего трека не указан альбом');
+      return;
+    }
+    triggerHaptic('medium');
+    if (sleepTimerState.mode === 'endOfTrack' && state.stopAfterCurrent) {
+      state.stopAfterCurrent = false;
+      send({ action: 'set_stop_after_current', params: { enabled: false } });
+    }
+    restorePreFadeVolumeIfNeeded(0);
+    clearSleepTimerTicker();
+    sleepTimerState.mode = 'endOfAlbum';
+    sleepTimerState.presetMinutes = 0;
+    sleepTimerState.targetEndMs = 0;
+    sleepTimerState.armedAlbumName = curAlbum;
+    sleepTimerState.armedAlbumKey = normalizeAlbumMatchText(curAlbum);
+    syncSleepTimerUI();
+    if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+    showToast(IS_EN ? `🌙 Will stop after «${curAlbum}»` : `🌙 Остановится после альбома «${curAlbum}»`);
+  }
+
+  function evaluateSleepTimerOnPlayerStateUpdate(oldTrack, newTrack, nextPlayerState) {
+    if (sleepTimerState.mode === 'endOfTrack') {
+      const armedGraceExpired = !state.pendingStopAfterUntil || Date.now() >= state.pendingStopAfterUntil;
+      if (!state.stopAfterCurrent && armedGraceExpired) {
+        if (nextPlayerState !== 'playing') {
+          completeSleepTimerExecution(false);
+        } else {
+          cancelSleepTimer({ restoreStopAfter: false, showFeedback: false });
+        }
+      }
+      return;
+    }
+
+    if (sleepTimerState.mode === 'endOfAlbum' && sleepTimerState.armedAlbumKey) {
+      const nextName = String((newTrack && newTrack.name) || '').trim();
+      const nextAlb = String((newTrack && newTrack.album) || '').trim();
+      const nextAlbKey = normalizeAlbumMatchText(nextAlb);
+      if (nextName && nextAlbKey !== sleepTimerState.armedAlbumKey) {
+        completeSleepTimerExecution(true);
+        return;
+      }
+      const hadPrevTrack = Boolean(oldTrack && oldTrack.name);
+      const upcomingEmpty = !state.queue || !Array.isArray(state.queue.upcoming) || state.queue.upcoming.length === 0;
+      if (hadPrevTrack && nextPlayerState === 'stopped' && upcomingEmpty) {
+        completeSleepTimerExecution(false);
+      }
+    }
+  }
+
+  function syncSleepTimerUI() {
+    const isActive = sleepTimerState.mode !== 'off';
+    let pillLabel = '';
+    let bannerReadout = '00:00';
+
+    if (sleepTimerState.mode === 'countdown') {
+      const remSec = Math.max(0, Math.ceil((sleepTimerState.targetEndMs - Date.now()) / 1000));
+      const formatted = formatSleepCountdownSeconds(remSec);
+      pillLabel = formatted;
+      bannerReadout = formatted;
+    } else if (sleepTimerState.mode === 'endOfTrack') {
+      pillLabel = translateTextToEn('После трека');
+      bannerReadout = translateTextToEn('После текущего трека');
+    } else if (sleepTimerState.mode === 'endOfAlbum') {
+      pillLabel = translateTextToEn('Конец альбома');
+      bannerReadout = sleepTimerState.armedAlbumName
+        ? `${translateTextToEn('Конец альбома')} • ${sleepTimerState.armedAlbumName}`
+        : translateTextToEn('После текущего альбома');
+    }
+
+    const playerPill = document.getElementById('player-sleep-timer-pill');
+    const playerPillText = document.getElementById('player-sleep-timer-text');
+    if (playerPill) {
+      playerPill.classList.toggle('hidden', !isActive);
+    }
+    if (playerPillText && isActive) {
+      playerPillText.textContent = pillLabel;
+    }
+
+    const queueBtn = document.getElementById('btn-queue-sleep-timer');
+    const queueBtnText = document.getElementById('btn-queue-sleep-timer-text');
+    if (queueBtn) {
+      queueBtn.classList.toggle('is-active', isActive);
+    }
+    if (queueBtnText) {
+      queueBtnText.classList.toggle('hidden', !isActive);
+      if (isActive) queueBtnText.textContent = pillLabel;
+    }
+
+    const activeBanner = document.getElementById('sleep-timer-active-banner');
+    const activeReadout = document.getElementById('sleep-timer-active-readout');
+    if (activeBanner) activeBanner.classList.toggle('hidden', !isActive);
+    if (activeReadout) activeReadout.textContent = bannerReadout;
+
+    document.querySelectorAll('.sleep-timer-preset-tile').forEach((tile) => {
+      const mins = Number(tile.getAttribute('data-sleep-minutes') || 0);
+      const tileActive = sleepTimerState.mode === 'countdown' && sleepTimerState.presetMinutes === mins;
+      tile.classList.toggle('active', tileActive);
+    });
+
+    const hasTrack = Boolean(state.track && state.track.name);
+    const curAlbum = String((state.track && state.track.album) || '').trim();
+    const btnEndTrack = document.getElementById('btn-sleep-end-of-track');
+    const endTrackCheck = document.getElementById('sleep-end-of-track-check');
+    const endTrackSub = document.getElementById('sleep-end-of-track-sub');
+    if (btnEndTrack) {
+      btnEndTrack.disabled = !hasTrack;
+      btnEndTrack.classList.toggle('active', sleepTimerState.mode === 'endOfTrack');
+    }
+    if (endTrackCheck) {
+      endTrackCheck.classList.toggle('hidden', sleepTimerState.mode !== 'endOfTrack');
+    }
+    if (endTrackSub) {
+      endTrackSub.textContent = hasTrack && state.track.name
+        ? `${state.track.name}`
+        : translateTextToEn('Мягкая остановка строго по окончании песни');
+    }
+
+    const btnEndAlbum = document.getElementById('btn-sleep-end-of-album');
+    const endAlbumCheck = document.getElementById('sleep-end-of-album-check');
+    const endAlbumSub = document.getElementById('sleep-end-of-album-sub');
+    if (btnEndAlbum) {
+      btnEndAlbum.disabled = !curAlbum;
+      btnEndAlbum.classList.toggle('active', sleepTimerState.mode === 'endOfAlbum');
+    }
+    if (endAlbumCheck) {
+      endAlbumCheck.classList.toggle('hidden', sleepTimerState.mode !== 'endOfAlbum');
+    }
+    if (endAlbumSub) {
+      endAlbumSub.textContent = curAlbum
+        ? `${curAlbum}`
+        : translateTextToEn('Остановить при переходе к другому альбому');
+    }
+
+    const fadeCb = document.getElementById('sleep-fade-out-checkbox');
+    if (fadeCb) fadeCb.checked = Boolean(sleepTimerState.fadeOutEnabled);
+
+    const ampRow = document.getElementById('sleep-amp-standby-row');
+    const ampCb = document.getElementById('sleep-amp-standby-checkbox');
+    const ampSub = document.getElementById('sleep-amp-standby-sub');
+    const hasTcpAmp = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (ampRow) ampRow.classList.toggle('hidden', !hasTcpAmp);
+    if (ampCb) ampCb.checked = Boolean(sleepTimerState.ampStandbyEnabled);
+    if (ampSub && state.ampModelName) {
+      ampSub.textContent = IS_EN
+        ? `Power off ${state.ampModelName} over TCP when playback stops`
+        : `Перевести ${state.ampModelName} в Standby по TCP после остановки`;
+    }
+  }
+
+  function openSleepTimerModal() {
+    triggerHaptic('light');
+    closeQueueOptionsPopover();
+    syncSleepTimerUI();
+    const modal = document.getElementById('sleep-timer-modal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+  }
+
+  function closeSleepTimerModal() {
+    const modal = document.getElementById('sleep-timer-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    blurFocusedInContainer(modal);
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  // --- 3. Queue Options Popover & Pure-Black OLED New Playlist Modal ---
+  let pendingNewPlaylistConfig = null;
+
+  function closeQueueOptionsPopover() {
+    const pop = document.getElementById('queue-options-popover');
+    const btn = document.getElementById('btn-queue-options-menu');
+    if (pop && !pop.classList.contains('hidden')) {
+      pop.classList.add('hidden');
+    }
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function toggleQueueOptionsPopover(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const pop = document.getElementById('queue-options-popover');
+    const btn = document.getElementById('btn-queue-options-menu');
+    if (!pop) return;
+    triggerHaptic('light');
+    const nextOpen = pop.classList.contains('hidden');
+    pop.classList.toggle('hidden', !nextOpen);
+    if (btn) {
+      btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    }
+  }
+
+  function openNewPlaylistModal(config = {}) {
+    triggerHaptic('light');
+    pendingNewPlaylistConfig = {
+      tracks: Array.isArray(config.tracks) ? config.tracks : [],
+      isQueueSave: Boolean(config.isQueueSave)
+    };
+    const modal = document.getElementById('new-playlist-modal');
+    const titleEl = document.getElementById('new-playlist-modal-title');
+    const descEl = document.getElementById('new-playlist-modal-desc');
+    const inputEl = document.getElementById('new-playlist-name-input');
+    const saveBtn = document.getElementById('btn-new-playlist-save');
+    if (!modal || !inputEl) return;
+
+    if (titleEl) {
+      titleEl.textContent = translateTextToEn(
+        pendingNewPlaylistConfig.isQueueSave ? 'Сохранить очередь в плейлист' : 'Новый плейлист'
+      );
+    }
+    if (descEl) {
+      const cnt = pendingNewPlaylistConfig.tracks.length;
+      descEl.textContent = cnt > 0
+        ? `${translateTextToEn('Введите название плейлиста для сохранения в медиатеке Apple Music.')} (${formatTracksCount(cnt)})`
+        : translateTextToEn('Введите название плейлиста для сохранения в медиатеке Apple Music.');
+    }
+    if (saveBtn) {
+      saveBtn.textContent = translateTextToEn('Создать');
+    }
+    const fallbackDefault = IS_EN
+      ? `AMR Mix ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+      : `Подборка AMR ${new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}`;
+    inputEl.value = String(config.defaultName || '').trim() || fallbackDefault;
+
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => {
+      try {
+        inputEl.focus();
+        inputEl.select();
+      } catch (_) {}
+    }, 40);
+  }
+
+  function closeNewPlaylistModal() {
+    const modal = document.getElementById('new-playlist-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    pendingNewPlaylistConfig = null;
+    blurFocusedInContainer(modal);
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    syncKeyboardFocusClass();
+  }
+
+  function submitNewPlaylistModal() {
+    if (!pendingNewPlaylistConfig) {
+      closeNewPlaylistModal();
+      return;
+    }
+    const inputEl = document.getElementById('new-playlist-name-input');
+    const cleanName = String((inputEl && inputEl.value) || '').trim();
+    if (!cleanName) {
+      if (inputEl) inputEl.focus();
+      return;
+    }
+    const cfg = pendingNewPlaylistConfig;
+    closeNewPlaylistModal();
+    triggerHaptic('medium');
+
+    if (cfg.isQueueSave) {
+      if (dom.btnSaveQueuePlaylist) dom.btnSaveQueuePlaylist.disabled = true;
+      if (dom.btnSaveQueueText) dom.btnSaveQueueText.textContent = translateTextToEn('Добавление...');
+      send({
+        action: 'save_queue_to_playlist',
+        params: {
+          name: cleanName,
+          tracks: cfg.tracks
+        }
+      });
+    } else {
+      state.lastLibraryAddTarget = 'new_playlist';
+      send({
+        action: 'add_playlist_to_library',
+        params: {
+          name: cleanName,
+          tracks: cfg.tracks
+        }
+      });
+      showToast(translateTextToEn('Добавление...'));
+    }
+  }
+
+  // --- 4. Track Actions Quick Tiles & Compact 2-Tier Detail Header Chips ---
+  function addTrackDirectlyToLibraryOptimistic(t) {
+    if (!t || !(t.name || t.trackName)) return;
+    if (state.allowLibraryModification === false) return;
+    triggerHaptic('medium');
+    const tName = String(t.name || t.trackName || '').trim();
+    const tArtist = String(t.artist || t.artistName || '').trim();
+    const tAlbum = String(t.album || t.collectionName || '').trim();
+    const tCatId = String(t.catalog_id || t.catalogId || t.id || t.trackId || '').trim();
+    const tNumId = Number(t.numeric_id || t.numericId || 0);
+    const addedPayload = {
+      ...t,
+      id: tCatId,
+      catalog_id: tCatId,
+      numeric_id: tNumId > 0 ? tNumId : undefined,
+      name: tName,
+      artist: tArtist,
+      album: tAlbum,
+      url: t.url || ''
+    };
+    state.lastLibraryAddTarget = 'track';
+    state.lastLibraryAddTrack = addedPayload;
+    t.is_local = true;
+    t.in_library = true;
+    recordOptimisticAddedTrackClient(addedPayload);
+    send({
+      action: 'add_to_library',
+      params: {
+        id: tCatId,
+        track_id: tNumId > 0 ? tNumId : undefined,
+        name: tName,
+        artist: tArtist,
+        album: tAlbum,
+        url: t.url || ''
+      }
+    });
+    showToast(IS_EN ? `Added «${tName}» to Library` : `«${tName}» добавлен в медиатеку`);
+  }
+
+  function renderStationQuickActionTilesUI(t, opts = {}) {
+    const row = document.getElementById('station-quick-tiles-row');
+    const createPlWrap = document.getElementById('station-create-playlist-wrap');
+    const trackText = (t && (t.name || t.trackName)) ? String(t.name || t.trackName).trim() : '';
+    if (!row) return;
+    if (!trackText) {
+      row.innerHTML = '';
+      row.classList.add('hidden');
+      if (createPlWrap) createPlWrap.classList.add('hidden');
+      return;
+    }
+
+    const tiles = [];
+    if (opts.isCurrentTrackContext) {
+      tiles.push({
+        label: translateTextToEn('После трека'),
+        tone: state.stopAfterCurrent ? 'is-amber' : '',
+        svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="4.5" height="14" rx="1"/><line x1="15" y1="5" x2="15" y2="19"/><polyline points="18.5 9 15 12 18.5 15"/></svg>`,
+        onClick: () => {
+          toggleStopAfterCurrent();
+          syncStationPickerModalUI();
+        }
+      });
+      const sleepOn = sleepTimerState.mode !== 'off';
+      tiles.push({
+        label: sleepOn && sleepTimerState.mode === 'countdown'
+          ? formatSleepCountdownSeconds(Math.max(0, Math.ceil((sleepTimerState.targetEndMs - Date.now()) / 1000)))
+          : translateTextToEn('Таймер'),
+        tone: sleepOn ? 'is-amber' : '',
+        svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+        onClick: () => {
+          closeStationPickerModal();
+          openSleepTimerModal();
+        }
+      });
+    } else {
+      if (!opts.isAlreadyFirstNext) {
+        tiles.push({
+          label: translateTextToEn('Далее'),
+          tone: 'is-cyan',
+          svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 5 13 11 4 17 4 5" fill="currentColor" stroke="none"/><line x1="15" y1="6" x2="21" y2="6"/><line x1="15" y1="11" x2="21" y2="11"/><line x1="15" y1="16" x2="21" y2="16"/></svg>`,
+          onClick: () => {
+            closeStationPickerModal();
+            enqueueSingleTrackOptimistic(t, true);
+          }
+        });
+      }
+      if (!opts.isTrackAlreadyInQueue) {
+        tiles.push({
+          label: translateTextToEn('В очередь'),
+          tone: '',
+          svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="11" y2="18"/><line x1="18" y1="13" x2="18" y2="21"/><line x1="14" y1="17" x2="22" y2="17"/></svg>`,
+          onClick: () => {
+            closeStationPickerModal();
+            enqueueSingleTrackOptimistic(t, false);
+          }
+        });
+      }
+      if (Number.isInteger(opts.queueUpcomingIndex) && opts.queueUpcomingIndex >= 0) {
+        const upIdx = opts.queueUpcomingIndex;
+        tiles.push({
+          label: translateTextToEn('Убрать'),
+          tone: 'is-danger',
+          svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+          onClick: () => {
+            closeStationPickerModal();
+            if (typeof removeQueueTrackOptimistic === 'function') {
+              removeQueueTrackOptimistic(upIdx);
+            }
+          }
+        });
+      }
+    }
+
+    if (opts.canModifyLib) {
+      if (!opts.inLib) {
+        tiles.push({
+          label: translateTextToEn('В медиатеку'),
+          tone: 'is-emerald',
+          svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+          onClick: () => {
+            closeStationPickerModal();
+            addTrackDirectlyToLibraryOptimistic(t);
+          }
+        });
+      } else {
+        tiles.push({
+          label: translateTextToEn('Удалить'),
+          tone: 'is-danger',
+          svg: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`,
+          onClick: () => {
+            closeStationPickerModal();
+            promptRemoveTrackFromLibrary(t);
+          }
+        });
+      }
+    }
+
+    const bookletBtn = document.getElementById('btn-open-booklet');
+    if (opts.isCurrentTrackContext && bookletBtn && !bookletBtn.classList.contains('hidden')) {
+      tiles.push({
+        label: translateTextToEn('Буклет'),
+        tone: 'is-amber',
+        svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+        onClick: () => {
+          closeStationPickerModal();
+          openBookletViewer();
+        }
+      });
+    }
+
+    row.innerHTML = '';
+    if (tiles.length === 0) {
+      row.classList.add('hidden');
+    } else {
+      row.classList.remove('hidden');
+      tiles.forEach((tile) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `station-quick-tile ${tile.tone || ''}`.trim();
+        btn.innerHTML = `${tile.svg}<span class="station-quick-tile-label">${escapeHtml(tile.label)}</span>`;
+        btn.addEventListener('click', tile.onClick);
+        row.appendChild(btn);
+      });
+    }
+
+    if (createPlWrap) {
+      createPlWrap.classList.toggle('hidden', !opts.canModifyLib);
+    }
+  }
+
+  function isMeaningfulAlbumArtistName(rawName) {
+    const clean = String(rawName || '').trim();
+    if (!clean || clean === '—') return false;
+    const lower = clean.toLowerCase();
+    return (
+      lower !== 'apple music' &&
+      lower !== 'various artists' &&
+      lower !== 'разные артисты' &&
+      lower !== 'разные исполнители'
+    );
+  }
+
+  function syncArtistDetailHeaderChipsUI() {
+    const toggleBtn = document.getElementById('btn-artist-toggle-source');
+    const toggleText = document.getElementById('btn-artist-toggle-source-text');
+    if (!toggleBtn) return;
+    const det = state.currentLibraryArtistDetail;
+    if (!det || !det.artist) {
+      toggleBtn.classList.add('hidden');
+      return;
+    }
+    const isLibView = Boolean(det.is_library_view);
+    const hasInLib = Boolean(det.in_library || (typeof findMatchingLibraryArtist === 'function' && findMatchingLibraryArtist(det.artist)));
+    if (isLibView) {
+      if (toggleText) toggleText.textContent = translateTextToEn('Полная дискография');
+      toggleBtn.classList.remove('hidden');
+    } else if (hasInLib) {
+      if (toggleText) toggleText.textContent = translateTextToEn('В моей медиатеке');
+      toggleBtn.classList.remove('hidden');
+    } else {
+      toggleBtn.classList.add('hidden');
+    }
+  }
+
+  function syncCollectionDetailHeaderChipsUI() {
+    const btnArtist = document.getElementById('btn-detail-open-artist');
+    const btnRadio = document.getElementById('btn-detail-artist-radio');
+    const det = state.currentPlaylistDetail;
+    const isAlbum = Boolean(det && det.isAlbum);
+    const albObj = state.currentAlbumDetail || det;
+    const artistName = isAlbum && albObj
+      ? String(albObj.artist || albObj.sub || albObj.subtitle || '').trim()
+      : '';
+    const showArtistChips = isAlbum && isMeaningfulAlbumArtistName(artistName);
+    if (btnArtist) btnArtist.classList.toggle('hidden', !showArtistChips);
+    if (btnRadio) btnRadio.classList.toggle('hidden', !showArtistChips);
+  }
+
+  // --- 5. StandBy Display Modes (RTA / Minimal OLED) & Tandem OLED Burn-In Shield ---
+  const standbyOledShieldState = {
+    oledOrbitTimerId: null,
+    lastInteractionTs: Date.now(),
+    boundWakeListeners: false
+  };
+
+  function syncStandbyVisualModeUI() {
+    const mode = state.standbyVisualMode === 'minimal' ? 'minimal' : 'rta';
+    state.standbyVisualMode = mode;
+
+    const sel = document.getElementById('standby-visual-mode-select');
+    if (sel && sel.value !== mode) {
+      sel.value = mode;
+    }
+    const overlay = document.getElementById('standby-tv-overlay');
+    if (overlay) {
+      overlay.classList.toggle('is-minimal-mode', mode === 'minimal');
+    }
+    const rtaBackdrop = document.getElementById('standby-rta-backdrop');
+    if (rtaBackdrop && mode !== 'rta') {
+      rtaBackdrop.classList.add('hidden');
+    }
+  }
+
+  function applyStandbyVisualMode(nextMode, showFeedback = false) {
+    const valid = nextMode === 'minimal' ? 'minimal' : 'rta';
+    state.standbyVisualMode = valid;
+    try {
+      localStorage.setItem('amr_standby_visual_mode', valid);
+    } catch (_) {}
+    syncStandbyVisualModeUI();
+    renderSpectralAnalysisUI();
+    if (showFeedback) {
+      const labelRu = valid === 'minimal' ? 'Минимализм OLED' : '32-полосный RTA спектр';
+      showToast(`${translateTextToEn('Фон StandBy / TV')}: ${translateTextToEn(labelRu)}`);
+    }
+  }
+
+  function cycleStandbyVisualMode() {
+    triggerHaptic('light');
+    const next = (state.standbyVisualMode || 'rta') === 'rta' ? 'minimal' : 'rta';
+    applyStandbyVisualMode(next, true);
+  }
+
+  function syncTopSettingsPopoverModeUI(triggerBtn = null) {
+    const standbyGroup = document.getElementById('standby-display-settings-group');
+    const wledGroup = document.getElementById('wled-settings-fields-group');
+    const badgeEl = document.getElementById('top-settings-badge');
+    const titleEl = document.getElementById('top-settings-title');
+    const inStandby = isStandbyOrLandscapeVisible() || Boolean(triggerBtn && triggerBtn.id === 'standby-btn-display-settings');
+    const hasWled = Boolean(state.wledEnabled);
+
+    if (standbyGroup) {
+      standbyGroup.classList.toggle('hidden', !inStandby);
+    }
+    if (wledGroup) {
+      wledGroup.classList.toggle('hidden', !hasWled);
+    }
+    if (badgeEl) {
+      badgeEl.textContent = inStandby
+        ? (hasWled ? 'STANDBY · WLED' : 'STANDBY · OLED')
+        : 'WLED · AUDIO REACTIVE';
+    }
+    if (titleEl) {
+      titleEl.textContent = translateTextToEn(
+        inStandby
+          ? (hasWled ? 'Экран и Подсветка' : 'Экран StandBy')
+          : 'Синхронная подсветка'
+      );
+    }
+    syncStandbyVisualModeUI();
+    const oledCb = document.getElementById('standby-oled-shield-checkbox');
+    if (oledCb) {
+      oledCb.checked = Boolean(state.standbyOledProtection !== false);
+    }
+  }
+
+  function hasOpenStandbyChildModalOrPopover() {
+    const ids = [
+      'top-settings-popover',
+      'standby-queue-modal',
+      'standby-library-modal',
+      'standby-ai-modal',
+      'quality-modal',
+      'booklet-viewer-modal'
+    ];
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && !el.classList.contains('hidden'));
+    });
+  }
+
+  function resetStandbyOledTransforms() {
+    const overlay = document.getElementById('standby-tv-overlay');
+    if (!overlay) return;
+    overlay.classList.remove('is-chrome-idle', 'is-oled-dimmed');
+    const content = overlay.querySelector('.standby-content');
+    if (content) {
+      content.style.transform = '';
+    }
+  }
+
+  function tickStandbyOledBurnInShield() {
+    const overlay = document.getElementById('standby-tv-overlay');
+    if (!overlay || !isStandbyOrLandscapeVisible()) {
+      resetStandbyOledTransforms();
+      return;
+    }
+    if (state.standbyOledProtection === false) {
+      resetStandbyOledTransforms();
+      return;
+    }
+
+    // 60-second smooth elliptical pixel-shift orbit (±4px x ±3px)
+    const now = Date.now();
+    const phase = ((now % 60000) / 60000) * Math.PI * 2;
+    const dx = (Math.sin(phase) * 4.0).toFixed(2);
+    const dy = (Math.cos(phase) * 3.0).toFixed(2);
+    const content = overlay.querySelector('.standby-content');
+    if (content) {
+      content.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+
+    const idleMs = now - standbyOledShieldState.lastInteractionTs;
+    const subModalOpen = hasOpenStandbyChildModalOrPopover();
+    overlay.classList.toggle('is-chrome-idle', !subModalOpen && idleMs >= 6000);
+    overlay.classList.toggle('is-oled-dimmed', !subModalOpen && idleMs >= 300000);
+  }
+
+  function noteStandbyUserInteraction() {
+    standbyOledShieldState.lastInteractionTs = Date.now();
+    const overlay = document.getElementById('standby-tv-overlay');
+    if (overlay) {
+      overlay.classList.remove('is-chrome-idle', 'is-oled-dimmed');
+    }
+  }
+
+  function onStandbyModeVisibilityChanged(isOpen) {
+    if (standbyOledShieldState.oledOrbitTimerId) {
+      clearInterval(standbyOledShieldState.oledOrbitTimerId);
+      standbyOledShieldState.oledOrbitTimerId = null;
+    }
+    if (!isOpen) {
+      resetStandbyOledTransforms();
+      return;
+    }
+    noteStandbyUserInteraction();
+    syncStandbyVisualModeUI();
+    standbyOledShieldState.oledOrbitTimerId = setInterval(tickStandbyOledBurnInShield, 3000);
+    if (!standbyOledShieldState.boundWakeListeners && typeof window !== 'undefined') {
+      standbyOledShieldState.boundWakeListeners = true;
+      ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'wheel'].forEach((evt) => {
+        window.addEventListener(evt, () => {
+          if (isStandbyOrLandscapeVisible()) {
+            noteStandbyUserInteraction();
+          }
+        }, { passive: true });
+      });
+    }
+  }
+
+  // --- 6. Floating Pure-Black OLED Context Menu ---
+  let contextCollectionRpcSeq = 0;
+  const pendingContextCollectionRpcs = new Map();
+
+  function interceptContextCollectionRpc(msg) {
+    const reqId = msg && msg.id ? String(msg.id) : '';
+    if (!reqId || !reqId.startsWith('ctx_col_') || !pendingContextCollectionRpcs.has(reqId)) {
+      return false;
+    }
+    const entry = pendingContextCollectionRpcs.get(reqId);
+    pendingContextCollectionRpcs.delete(reqId);
+    if (entry.timeoutId) clearTimeout(entry.timeoutId);
+    if (msg.status === 'error') {
+      const errText = translateTextToEn(msg.error || (msg.data && msg.data.message) || 'Не удалось загрузить треки');
+      showToast(errText);
+      return true;
+    }
+    const payload = msg.data !== undefined ? msg.data : msg;
+    if (typeof entry.onSuccess === 'function') {
+      entry.onSuccess(payload);
+    }
+    return true;
+  }
+
+  function fetchCollectionTracksInBackground(action, params, onTracksResolved) {
+    contextCollectionRpcSeq += 1;
+    const reqId = `ctx_col_${Date.now()}_${contextCollectionRpcSeq}`;
+    const timeoutId = setTimeout(() => {
+      pendingContextCollectionRpcs.delete(reqId);
+    }, 12000);
+
+    pendingContextCollectionRpcs.set(reqId, {
+      timeoutId,
+      onSuccess: (data) => {
+        let tracks = [];
+        if (action === 'get_album') {
+          const alb = (data && data.album) ? data.album : data;
+          const rawTracks = (alb && Array.isArray(alb.tracks)) ? alb.tracks : [];
+          const fallbackArt = (alb && (alb.artwork || alb.artwork_url)) || params.artwork || '';
+          tracks = rawTracks.map((t) => ({
+            ...t,
+            artist: t.artist || (alb && alb.artist) || params.artist || '',
+            album: t.album || (alb && alb.name) || params.name || '',
+            artwork: t.artwork || t.artwork_url || fallbackArt
+          }));
+        } else {
+          const rawTracks = (data && Array.isArray(data.tracks)) ? data.tracks : [];
+          const fallbackArt = params.artwork || '';
+          tracks = rawTracks.map((t) => ({
+            ...t,
+            artwork: t.artwork || t.artwork_url || fallbackArt
+          }));
+        }
+        if (tracks.length === 0) {
+          showToast(translateTextToEn('Нет треков'));
+          return;
+        }
+        onTracksResolved(tracks);
+      }
+    });
+
+    const sent = send({
+      action,
+      id: reqId,
+      params
+    });
+    if (!sent) {
+      clearTimeout(timeoutId);
+      pendingContextCollectionRpcs.delete(reqId);
+      showToast(IS_EN ? 'No connection to Mac server' : 'Нет соединения с сервером Mac');
+    }
+  }
+
+  function closeAmrContextMenu() {
+    const menu = document.getElementById('amr-context-menu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    menu.classList.add('hidden');
+    menu.setAttribute('aria-hidden', 'true');
+    menu.innerHTML = '';
+  }
+
+  function openAmrContextMenu(config = {}) {
+    const menu = document.getElementById('amr-context-menu');
+    if (!menu) return;
+    const items = Array.isArray(config.items) ? config.items.filter(Boolean) : [];
+    if (items.length === 0) return;
+
+    closeQueueOptionsPopover();
+    triggerHaptic('medium');
+
+    menu.innerHTML = '';
+    if (config.title) {
+      const hdr = document.createElement('div');
+      hdr.className = 'amr-ctx-header';
+      hdr.innerHTML = `
+        <span class="amr-ctx-title">${escapeHtml(config.title)}</span>
+        ${config.subtitle ? `<span class="amr-ctx-sub">${escapeHtml(config.subtitle)}</span>` : ''}
+      `;
+      menu.appendChild(hdr);
+    }
+
+    items.forEach((item) => {
+      if (item.divider) {
+        const div = document.createElement('div');
+        div.className = 'amr-ctx-divider';
+        menu.appendChild(div);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'menuitem');
+      btn.className = `amr-ctx-item ${item.destructive ? 'is-destructive' : ''}`.trim();
+      btn.innerHTML = `${item.svg || ''}<span>${escapeHtml(item.label || '')}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAmrContextMenu();
+        if (typeof item.onSelect === 'function') {
+          item.onSelect();
+        }
+      });
+      menu.appendChild(btn);
+    });
+
+    menu.style.left = '12px';
+    menu.style.top = '12px';
+    menu.classList.remove('hidden');
+    menu.setAttribute('aria-hidden', 'false');
+
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 1024;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 768;
+    const rect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { width: 240, height: 260 };
+    const mw = rect.width || 240;
+    const mh = rect.height || 260;
+    const clampedX = Math.max(10, Math.min(vw - mw - 10, Number(config.clientX) || 40));
+    const clampedY = Math.max(10, Math.min(vh - mh - 10, Number(config.clientY) || 40));
+    menu.style.left = `${Math.round(clampedX)}px`;
+    menu.style.top = `${Math.round(clampedY)}px`;
+  }
+
+  function bindContextMenuTrigger(el, buildMenuConfigFn, opts = {}) {
+    if (!el || el.dataset.amrCtxBound === '1') return;
+    el.dataset.amrCtxBound = '1';
+
+    el.addEventListener('contextmenu', (e) => {
+      if (e.target && e.target.closest && e.target.closest('input, textarea, select')) return;
+      if (state.isDraggingQueueTrack) return;
+      const cfg = buildMenuConfigFn();
+      if (!cfg || !Array.isArray(cfg.items) || cfg.items.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openAmrContextMenu({
+        ...cfg,
+        clientX: e.clientX,
+        clientY: e.clientY
+      });
+    });
+
+    if (opts.enableTouchLongPress) {
+      let lpTimer = null;
+      let startX = 0;
+      let startY = 0;
+      const clearLp = () => {
+        if (lpTimer) {
+          clearTimeout(lpTimer);
+          lpTimer = null;
+        }
+      };
+      el.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        if (e.target && e.target.closest && e.target.closest('button, a')) return;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        clearLp();
+        lpTimer = setTimeout(() => {
+          lpTimer = null;
+          const cfg = buildMenuConfigFn();
+          if (!cfg || !Array.isArray(cfg.items) || cfg.items.length === 0) return;
+          ignoreSyntheticClickUntil = Date.now() + 500;
+          openAmrContextMenu({
+            ...cfg,
+            clientX: startX,
+            clientY: startY
+          });
+        }, 500);
+      }, { passive: true });
+      el.addEventListener('touchmove', (e) => {
+        if (!lpTimer || !e.touches || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+          clearLp();
+        }
+      }, { passive: true });
+      el.addEventListener('touchend', clearLp);
+      el.addEventListener('touchcancel', clearLp);
+    }
+  }
+
+  const CTX_ICONS = {
+    play: `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    shuffle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+    next: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="4 5 13 11 4 17 4 5" fill="currentColor" stroke="none"/><line x1="15" y1="6" x2="21" y2="6"/><line x1="15" y1="11" x2="21" y2="11"/><line x1="15" y1="16" x2="21" y2="16"/></svg>`,
+    queue: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="11" y2="18"/><line x1="18" y1="13" x2="18" y2="21"/><line x1="14" y1="17" x2="22" y2="17"/></svg>`,
+    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`,
+    radio: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/><path d="M7.76 16.24a6 6 0 0 1 0-8.48"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M16.24 7.76a6 6 0 0 1 0 8.48"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+    artist: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+    album: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>`,
+    more: `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`
+  };
+
+  function buildTrackContextMenuItems(trackObj, opts = {}) {
+    const tName = String((trackObj && (trackObj.name || trackObj.trackName)) || '').trim();
+    const tArtist = String((trackObj && (trackObj.artist || trackObj.artistName)) || '').trim();
+    const tAlbum = String((trackObj && (trackObj.album || trackObj.collectionName)) || '').trim();
+    if (!tName) return null;
+
+    const items = [];
+    if (typeof opts.onPlay === 'function') {
+      items.push({
+        label: translateTextToEn('Слушать'),
+        svg: CTX_ICONS.play,
+        onSelect: () => opts.onPlay()
+      });
+    }
+    if (!opts.isNowPlayingRow) {
+      items.push({
+        label: translateTextToEn('Сыграть следующим'),
+        svg: CTX_ICONS.next,
+        onSelect: () => enqueueSingleTrackOptimistic(trackObj, true)
+      });
+      items.push({
+        label: translateTextToEn('Добавить в очередь'),
+        svg: CTX_ICONS.queue,
+        onSelect: () => enqueueSingleTrackOptimistic(trackObj, false)
+      });
+    }
+    items.push({ divider: true });
+    if (tAlbum) {
+      items.push({
+        label: translateTextToEn('Перейти к альбому'),
+        svg: CTX_ICONS.album,
+        onSelect: () => openTrackAlbumForTarget(trackObj)
+      });
+    }
+    if (isMeaningfulAlbumArtistName(tArtist)) {
+      items.push({
+        label: translateTextToEn('Перейти к исполнителю'),
+        svg: CTX_ICONS.artist,
+        onSelect: () => openArtistForTarget(trackObj, '', { source: 'catalog' })
+      });
+    }
+    items.push({
+      label: translateTextToEn('По текущей песне'),
+      svg: CTX_ICONS.radio,
+      onSelect: () => {
+        optimisticPlay();
+        markWaitingForPlayback({ isStation: true, targetName: tName });
+        setUIBusy(true, `Запуск радио по треку «${tName}»...`);
+        send({
+          action: 'play_station',
+          params: {
+            type: 'track',
+            query: `${tArtist} ${tName}`.trim(),
+            name: tName,
+            title: tName,
+            artist: tArtist,
+            id: String(trackObj.id || trackObj.trackId || '')
+          }
+        });
+      }
+    });
+    if (state.allowLibraryModification !== false) {
+      items.push({ divider: true });
+      items.push({
+        label: translateTextToEn('Добавить в новый плейлист…'),
+        svg: CTX_ICONS.plus,
+        onSelect: () => openNewPlaylistModal({
+          defaultName: tName,
+          tracks: [trackObj],
+          isQueueSave: false
+        })
+      });
+      const inLib = isTrackInLibraryClient(trackObj);
+      if (!inLib) {
+        items.push({
+          label: translateTextToEn('Добавить в медиатеку'),
+          svg: CTX_ICONS.plus,
+          onSelect: () => addTrackDirectlyToLibraryOptimistic(trackObj)
+        });
+      } else {
+        items.push({
+          label: translateTextToEn('Удалить трек из медиатеки'),
+          svg: CTX_ICONS.trash,
+          destructive: true,
+          onSelect: () => promptRemoveTrackFromLibrary(trackObj)
+        });
+      }
+    }
+    items.push({ divider: true });
+    items.push({
+      label: translateTextToEn('Действия с треком'),
+      svg: CTX_ICONS.more,
+      onSelect: () => openTrackActionsModal(opts.isNowPlayingRow ? null : trackObj)
+    });
+
+    return {
+      title: tName,
+      subtitle: [tArtist, tAlbum].filter(Boolean).join(' • '),
+      items
+    };
+  }
+
+  function attachTrackRowEnhancements(row, trackObj, opts = {}) {
+    if (!row || !trackObj) return;
+    bindContextMenuTrigger(row, () => buildTrackContextMenuItems(trackObj, opts), {
+      enableTouchLongPress: false
+    });
+  }
+
+  function attachQueueUpcomingRowEnhancements(row, trackObj, initialIdx) {
+    if (!row || !trackObj) return;
+    const resolveLiveIdx = () => {
+      const parsed = Number(row.dataset.upcomingIndex);
+      return Number.isInteger(parsed) && parsed >= 0 ? parsed : initialIdx;
+    };
+
+    bindContextMenuTrigger(row, () => {
+      const liveIdx = resolveLiveIdx();
+      const base = buildTrackContextMenuItems({ ...trackObj, _queueUpcomingIndex: liveIdx }, {
+        onPlay: () => {
+          optimisticPlay();
+          markWaitingForPlayback({ targetName: trackObj.name || '', expectedTrackName: trackObj.name || '' });
+          send({ action: 'queue_play_index', params: { index: liveIdx } });
+        }
+      });
+      if (!base) return null;
+      base.items.splice(2, 0, {
+        label: translateTextToEn('Удалить из очереди'),
+        svg: CTX_ICONS.trash,
+        destructive: true,
+        onSelect: () => removeQueueTrackOptimistic(liveIdx)
+      });
+      return base;
+    }, { enableTouchLongPress: false });
+  }
+
+  function attachAlbumCardContextMenu(card, alb, originKey = 'library-albums', albumSource = 'catalog') {
+    if (!card || !alb) return;
+    bindContextMenuTrigger(card, () => {
+      const albName = String(alb.name || alb.title || '').trim();
+      const albArtist = String(alb.artist || alb.sub || alb.subtitle || '').trim();
+      const albId = String(alb.id || alb.collectionId || '').trim();
+      const albArt = alb.artwork || alb.artwork_url || '';
+      if (!albName) return null;
+
+      const matchedLib = typeof findMatchingLibraryAlbum === 'function' ? findMatchingLibraryAlbum(alb) : null;
+      const inLib = Boolean(alb.in_library || alb.is_local || matchedLib);
+      const items = [
+        {
+          label: translateTextToEn('Слушать'),
+          svg: CTX_ICONS.play,
+          onSelect: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ targetName: albName });
+            setUIBusy(true, 'Запуск альбома...');
+            send({
+              action: 'play_album',
+              params: { id: albId, name: albName, artist: albArtist, shuffle: false }
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Перемешать'),
+          svg: CTX_ICONS.shuffle,
+          onSelect: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ targetName: albName });
+            setUIBusy(true, 'Перемешивание альбома...');
+            send({
+              action: 'play_album',
+              params: { id: albId, name: albName, artist: albArtist, shuffle: true }
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Включить далее'),
+          svg: CTX_ICONS.next,
+          onSelect: () => {
+            fetchCollectionTracksInBackground('get_album', {
+              id: albId,
+              name: albName,
+              artist: albArtist,
+              artwork: albArt,
+              country: getActiveStorefront(),
+              source: albumSource
+            }, (tracks) => enqueueTrackListOptimistic(tracks, true, albName));
+          }
+        },
+        {
+          label: translateTextToEn('Добавить в очередь'),
+          svg: CTX_ICONS.queue,
+          onSelect: () => {
+            fetchCollectionTracksInBackground('get_album', {
+              id: albId,
+              name: albName,
+              artist: albArtist,
+              artwork: albArt,
+              country: getActiveStorefront(),
+              source: albumSource
+            }, (tracks) => enqueueTrackListOptimistic(tracks, false, albName));
+          }
+        }
+      ];
+
+      if (isMeaningfulAlbumArtistName(albArtist)) {
+        items.push({ divider: true });
+        items.push({
+          label: translateTextToEn('Перейти к исполнителю'),
+          svg: CTX_ICONS.artist,
+          onSelect: () => openArtistDetail({ name: albArtist, artist: albArtist }, originKey, { source: 'catalog' })
+        });
+      }
+
+      if (state.allowLibraryModification !== false) {
+        items.push({ divider: true });
+        if (!inLib) {
+          items.push({
+            label: translateTextToEn('Добавить в медиатеку'),
+            svg: CTX_ICONS.plus,
+            onSelect: () => {
+              state.lastLibraryAddTarget = 'card';
+              send({
+                action: 'add_playlist_to_library',
+                params: {
+                  id: albId,
+                  name: albName,
+                  artist: albArtist,
+                  artwork: albArt,
+                  is_album: true,
+                  tracks: []
+                }
+              });
+              showToast(translateTextToEn('Добавление...'));
+            }
+          });
+        } else {
+          items.push({
+            label: translateTextToEn('Удалить из медиатеки'),
+            svg: CTX_ICONS.trash,
+            destructive: true,
+            onSelect: () => promptRemoveAlbumFromLibrary(matchedLib || alb)
+          });
+        }
+      }
+
+      return {
+        title: albName,
+        subtitle: albArtist,
+        items
+      };
+    }, { enableTouchLongPress: true });
+  }
+
+  function attachPlaylistCardContextMenu(card, pl, _originKey = 'playlists') {
+    if (!card || !pl) return;
+    bindContextMenuTrigger(card, () => {
+      const plName = String(pl.name || pl.title || '').trim();
+      const plId = String(pl.id || '').trim();
+      const plUrl = String(pl.url || '').trim();
+      const plArt = pl.artwork_url || pl.artworkUrl || pl.artwork || '';
+      if (!plName) return null;
+
+      const matchedLocal = typeof findMatchingLocalPlaylist === 'function'
+        ? findMatchingLocalPlaylist(plName, plId, 0, pl.catalog_id || '')
+        : null;
+      const isLocal = Boolean(pl.is_local || pl.in_library || matchedLocal);
+      const localName = (matchedLocal && matchedLocal.name) || pl.local_name || plName;
+
+      const buildFetchParams = () => ({
+        playlist: isLocal ? localName : plName,
+        id: plId,
+        url: plUrl,
+        is_local: isLocal,
+        artwork: plArt,
+        country: getActiveStorefront()
+      });
+
+      const items = [
+        {
+          label: translateTextToEn('Слушать'),
+          svg: CTX_ICONS.play,
+          onSelect: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ targetName: plName });
+            setUIBusy(true, 'Запуск плейлиста...');
+            send({
+              action: 'play_playlist',
+              params: isLocal
+                ? { playlist: localName, shuffle: false, is_local: true }
+                : { playlist: plName, id: plId, url: plUrl, shuffle: false }
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Перемешать'),
+          svg: CTX_ICONS.shuffle,
+          onSelect: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ targetName: plName });
+            setUIBusy(true, 'Перемешивание...');
+            send({
+              action: 'play_playlist',
+              params: isLocal
+                ? { playlist: localName, shuffle: true, is_local: true }
+                : { playlist: plName, id: plId, url: plUrl, shuffle: true }
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Включить далее'),
+          svg: CTX_ICONS.next,
+          onSelect: () => {
+            fetchCollectionTracksInBackground('get_playlist_tracks', buildFetchParams(), (tracks) => {
+              enqueueTrackListOptimistic(tracks, true, plName);
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Добавить в очередь'),
+          svg: CTX_ICONS.queue,
+          onSelect: () => {
+            fetchCollectionTracksInBackground('get_playlist_tracks', buildFetchParams(), (tracks) => {
+              enqueueTrackListOptimistic(tracks, false, plName);
+            });
+          }
+        }
+      ];
+
+      if (state.allowLibraryModification !== false) {
+        if (!isLocal) {
+          items.push({ divider: true });
+          items.push({
+            label: translateTextToEn('В плейлисты'),
+            svg: CTX_ICONS.plus,
+            onSelect: () => {
+              fetchCollectionTracksInBackground('get_playlist_tracks', buildFetchParams(), (tracks) => {
+                state.lastLibraryAddTarget = 'card';
+                send({
+                  action: 'add_playlist_to_library',
+                  params: {
+                    id: plId,
+                    name: plName,
+                    artwork: plArt,
+                    is_album: false,
+                    tracks
+                  }
+                });
+                showToast(translateTextToEn('Добавление...'));
+              });
+            }
+          });
+        } else if (typeof isProtectedSystemPlaylistClient === 'function' && !isProtectedSystemPlaylistClient(localName)) {
+          items.push({ divider: true });
+          items.push({
+            label: translateTextToEn('Удалить плейлист'),
+            svg: CTX_ICONS.trash,
+            destructive: true,
+            onSelect: () => promptRemovePlaylistFromLibrary(matchedLocal || pl)
+          });
+        }
+      }
+
+      return {
+        title: plName,
+        subtitle: pl.curator_name || translateTextToEn('Плейлист'),
+        items
+      };
+    }, { enableTouchLongPress: true });
+  }
+
+  function attachArtistRowContextMenu(row, art, sourceMode = 'library') {
+    if (!row || !art) return;
+    bindContextMenuTrigger(row, () => {
+      const artistName = String(art.name || art.artist || art.artistName || '').trim();
+      if (!artistName) return null;
+      const matchedLib = typeof findMatchingLibraryArtist === 'function' ? findMatchingLibraryArtist(artistName) : null;
+      const inLib = Boolean(sourceMode === 'library' || art.in_library || matchedLib);
+
+      const items = [
+        {
+          label: translateTextToEn('Радио'),
+          svg: CTX_ICONS.radio,
+          onSelect: () => {
+            optimisticPlay();
+            markWaitingForPlayback({ isStation: true, targetName: artistName });
+            setUIBusy(true, `Запуск радио по артисту «${artistName}»...`);
+            send({
+              action: 'play_station',
+              params: { type: 'artist', query: artistName, name: artistName, id: art.id || '' }
+            });
+          }
+        },
+        {
+          label: translateTextToEn('Полная дискография'),
+          svg: CTX_ICONS.artist,
+          onSelect: () => openArtistDetail(art, sourceMode === 'library' ? 'library-artists' : 'search', { source: 'catalog' })
+        }
+      ];
+
+      if (inLib && state.allowLibraryModification !== false && typeof promptRemoveArtistFromLibrary === 'function') {
+        items.push({ divider: true });
+        items.push({
+          label: translateTextToEn('Удалить из медиатеки'),
+          svg: CTX_ICONS.trash,
+          destructive: true,
+          onSelect: () => promptRemoveArtistFromLibrary(matchedLib || art)
+        });
+      }
+
+      return {
+        title: artistName,
+        subtitle: translateTextToEn('Исполнитель'),
+        items
+      };
+    }, { enableTouchLongPress: true });
+  }
+
+  // --- 7. Global Hardware Keyboard Shortcuts & Setup ---
+  function handleGlobalHardwareShortcuts(e) {
+    if (!e || !e.metaKey || e.ctrlKey || e.altKey) return;
+    const activeEl = document.activeElement;
+    if (activeEl) {
+      const tag = String(activeEl.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || activeEl.isContentEditable) {
+        return;
+      }
+    }
+    const authOverlay = document.getElementById('device-auth-overlay');
+    if (authOverlay && !authOverlay.classList.contains('hidden')) return;
+    if (dom.modalAppleAuth && !dom.modalAppleAuth.classList.contains('hidden')) return;
+
+    const keyLower = String(e.key || '').toLowerCase();
+    const code = String(e.code || '');
+    const standalone = typeof isStandalonePwaMode === 'function' && isStandalonePwaMode();
+
+    // ⌘ + ArrowRight / ArrowLeft -> Next / Previous track
+    if (!e.shiftKey && e.key === 'ArrowRight') {
+      e.preventDefault();
+      sendThrottledTransport('next');
+      return;
+    }
+    if (!e.shiftKey && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      sendThrottledTransport('previous');
+      return;
+    }
+
+    // ⌘ + ArrowUp / ArrowDown -> Volume ±2%
+    if (!e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (!isSleepVolumeControllable()) return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowUp' ? 2 : -2;
+      const maxVol = (state.lockVolume100 && state.ampVolumeControlEnabled) ? (state.ampMaxVolume || 80) : 100;
+      const nextVol = Math.max(0, Math.min(maxVol, Math.round((Number(state.volume) || 0) + delta)));
+      state.volume = nextVol;
+      if (typeof renderVolumeUI === 'function') renderVolumeUI();
+      send({ action: 'set_volume', params: { volume: nextVol } });
+      return;
+    }
+
+    // ⌘ + K (or ⌘ + F in standalone PWA) -> Open Search & focus input
+    if (!e.shiftKey && (code === 'KeyK' || keyLower === 'k' || (standalone && (code === 'KeyF' || keyLower === 'f')))) {
+      e.preventDefault();
+      if (isStandbyOrLandscapeVisible()) {
+        closeStandbyMode();
+      }
+      if (isDesktopLayout()) {
+        switchDesktopTab('search');
+      } else {
+        switchMobileView('view-search');
+      }
+      setTimeout(() => {
+        if (dom.searchInput) dom.searchInput.focus();
+      }, 40);
+      return;
+    }
+
+    // Shift + ⌘ + T (or ⌘ + T in standalone PWA) -> Toggle StandBy / TV Mode
+    if ((e.shiftKey || standalone) && (code === 'KeyT' || keyLower === 't')) {
+      if (window.innerWidth >= 768) {
+        e.preventDefault();
+        if (isStandbyOrLandscapeVisible()) {
+          closeStandbyMode();
+        } else {
+          openStandbyMode();
+        }
+      }
+      return;
+    }
+
+    // ⌘ + S -> Toggle Signal Path Inspector
+    if (!e.shiftKey && (code === 'KeyS' || keyLower === 's')) {
+      e.preventDefault();
+      if (dom.qualityModal && !dom.qualityModal.classList.contains('hidden')) {
+        closeQualityModal();
+      } else {
+        openQualityModal();
+      }
+      return;
+    }
+
+    // ⌘ + B -> Toggle Digital Booklet
+    if (!e.shiftKey && (code === 'KeyB' || keyLower === 'b')) {
+      e.preventDefault();
+      const bookletModal = document.getElementById('booklet-viewer-modal');
+      if (bookletModal && !bookletModal.classList.contains('hidden')) {
+        closeBookletViewer();
+      } else {
+        const bookletBtn = document.getElementById('btn-open-booklet');
+        if (bookletBtn && !bookletBtn.classList.contains('hidden')) {
+          openBookletViewer();
+        }
+      }
+      return;
+    }
+
+    // ⌘ + L -> Quick-toggle Late-Night DRC
+    if (!e.shiftKey && (code === 'KeyL' || keyLower === 'l')) {
+      if (state.allowDspPresetSelection === false) return;
+      e.preventDefault();
+      const isCurrentlyOn = Boolean(state.lateNightDrcMode && state.lateNightDrcMode !== 'off');
+      const nextMode = isCurrentlyOn ? 'off' : (state.lateNightDrcProfile === 'concert' ? 'concert' : 'gentle');
+      state.lateNightDrcMode = nextMode;
+      state.lateNightDrcEnabled = nextMode !== 'off';
+      if (typeof syncLateNightBadgeOnly === 'function') syncLateNightBadgeOnly();
+      updateSignalPathDetails();
+      send({ action: 'set_late_night_drc', params: { mode: nextMode, enabled: nextMode !== 'off' } });
+      showToast(nextMode !== 'off'
+        ? (IS_EN ? '🌙 Late-Night DRC Enabled' : '🌙 Ночной режим (DRC) включён')
+        : (IS_EN ? '🌙 Late-Night DRC Off (Bit-Perfect)' : '🌙 Ночной режим выключен (Bit-Perfect)'));
+      return;
+    }
+
+    // ⌘ + D -> Quick-toggle Voice Ducking (-80%)
+    if (!e.shiftKey && (code === 'KeyD' || keyLower === 'd')) {
+      e.preventDefault();
+      const nextDucked = !state.isDucked;
+      state.isDucked = nextDucked;
+      send({ action: 'set_ducking', params: { enabled: nextDucked, reduction: 80.0 } });
+      showToast(nextDucked
+        ? (IS_EN ? '🔉 Voice Ducking Active (−80%)' : '🔉 Приглушение для разговора (−80%)')
+        : (IS_EN ? '🔊 Volume Restored' : '🔊 Громкость восстановлена'));
+    }
+  }
+
+  function bindDisclosureToggle(btnId, bodyId) {
+    const btn = document.getElementById(btnId);
+    const body = document.getElementById(bodyId);
+    if (!btn || !body) return;
+    btn.addEventListener('click', () => {
+      triggerHaptic('light');
+      const willExpand = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !willExpand);
+      btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+    });
+  }
+
+  function setupIOSParityEnhancements() {
+    // 1. Signal Path Tabs, Stereo Master, Disclosures & A/B Compare
+    ['path', 'dsp', 'analysis'].forEach((tabKey) => {
+      const btn = document.getElementById(`signal-tab-btn-${tabKey}`);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          triggerHaptic('light');
+          switchSignalPathTab(tabKey);
+        });
+      }
+    });
+
+    const btnOpenDspTab = document.getElementById('btn-signal-open-dsp-tab');
+    if (btnOpenDspTab) {
+      btnOpenDspTab.addEventListener('click', () => {
+        triggerHaptic('light');
+        switchSignalPathTab('dsp');
+      });
+    }
+
+    bindDisclosureToggle('btn-toggle-mastering-drc', 'signal-mastering-disclosure-body');
+    bindDisclosureToggle('btn-toggle-dsp-ab', 'dsp-ab-compare-body');
+    bindDisclosureToggle('btn-toggle-room-ab', 'room-peq-ab-body');
+
+    const abSelectA = document.getElementById('dsp-ab-select-a');
+    const abSelectB = document.getElementById('dsp-ab-select-b');
+    if (abSelectA) {
+      abSelectA.addEventListener('change', (e) => {
+        dspAbState.slotAPresetId = String(e.target.value || '');
+        syncDspAbCompareUI();
+      });
+    }
+    if (abSelectB) {
+      abSelectB.addEventListener('change', (e) => {
+        dspAbState.slotBPresetId = String(e.target.value || '');
+        syncDspAbCompareUI();
+      });
+    }
+
+    const btnAbSlotA = document.getElementById('btn-dsp-ab-slot-a');
+    const btnAbSlotB = document.getElementById('btn-dsp-ab-slot-b');
+    const btnAbBypass = document.getElementById('btn-dsp-ab-bypass');
+    const btnBlindToggle = document.getElementById('btn-dsp-blind-toggle');
+    const btnBlindReveal = document.getElementById('btn-dsp-blind-reveal');
+
+    if (btnAbSlotA) {
+      btnAbSlotA.addEventListener('click', () => {
+        const targetId = (dspAbState.blindActive && dspAbState.blindSwapped)
+          ? dspAbState.slotBPresetId
+          : dspAbState.slotAPresetId;
+        selectDspPresetByIdFromAb(targetId);
+      });
+    }
+    if (btnAbSlotB) {
+      btnAbSlotB.addEventListener('click', () => {
+        const targetId = (dspAbState.blindActive && dspAbState.blindSwapped)
+          ? dspAbState.slotAPresetId
+          : dspAbState.slotBPresetId;
+        selectDspPresetByIdFromAb(targetId);
+      });
+    }
+    if (btnAbBypass) {
+      btnAbBypass.addEventListener('click', () => {
+        selectDspPresetByIdFromAb('builtin_passthrough');
+      });
+    }
+    if (btnBlindToggle) {
+      btnBlindToggle.addEventListener('click', () => {
+        triggerHaptic('toggle');
+        dspAbState.blindActive = !dspAbState.blindActive;
+        dspAbState.blindSwapped = dspAbState.blindActive ? (Math.random() < 0.5) : false;
+        dspAbState.blindRevealed = false;
+        syncDspAbCompareUI();
+      });
+    }
+    if (btnBlindReveal) {
+      btnBlindReveal.addEventListener('click', () => {
+        triggerHaptic('medium');
+        dspAbState.blindRevealed = true;
+        syncDspAbCompareUI();
+      });
+    }
+
+    const btnRoomAbA = document.getElementById('btn-room-ab-slot-a');
+    const btnRoomAbB = document.getElementById('btn-room-ab-slot-b');
+    const btnRoomAbFlat = document.getElementById('btn-room-ab-flat');
+    const selectRoomProfileForAb = (idx) => {
+      const profiles = (state.roomAcoustic && Array.isArray(state.roomAcoustic.profiles))
+        ? state.roomAcoustic.profiles
+        : [];
+      const prof = profiles[idx];
+      if (!prof || !prof.id) return;
+      triggerHaptic('light');
+      state.roomAcoustic.active_profile_id = String(prof.id);
+      state.roomAcoustic.active_profile = prof;
+      state.roomAcoustic.enabled = true;
+      updateRoomAcousticUI(state.roomAcoustic);
+      send({ action: 'select_room_profile', params: { profile_id: String(prof.id) } });
+      send({ action: 'set_room_correction_enabled', params: { enabled: true } });
+    };
+    if (btnRoomAbA) btnRoomAbA.addEventListener('click', () => selectRoomProfileForAb(0));
+    if (btnRoomAbB) btnRoomAbB.addEventListener('click', () => selectRoomProfileForAb(1));
+    if (btnRoomAbFlat) {
+      btnRoomAbFlat.addEventListener('click', () => {
+        triggerHaptic('light');
+        state.roomAcoustic.enabled = false;
+        updateRoomAcousticUI(state.roomAcoustic);
+        send({ action: 'set_room_correction_enabled', params: { enabled: false } });
+      });
+    }
+
+    // 2. Sleep Timer Modal & Triggers
+    const btnPlayerSleepPill = document.getElementById('player-sleep-timer-pill');
+    const btnQueueSleep = document.getElementById('btn-queue-sleep-timer');
+    const sleepModal = document.getElementById('sleep-timer-modal');
+    const btnCloseSleep = document.getElementById('btn-close-sleep-timer');
+    const btnCancelSleep = document.getElementById('btn-sleep-timer-cancel');
+    const btnSleepEndTrack = document.getElementById('btn-sleep-end-of-track');
+    const btnSleepEndAlbum = document.getElementById('btn-sleep-end-of-album');
+    const sleepFadeCb = document.getElementById('sleep-fade-out-checkbox');
+    const sleepAmpCb = document.getElementById('sleep-amp-standby-checkbox');
+
+    if (btnPlayerSleepPill) btnPlayerSleepPill.addEventListener('click', openSleepTimerModal);
+    if (btnQueueSleep) btnQueueSleep.addEventListener('click', openSleepTimerModal);
+    if (btnCloseSleep) btnCloseSleep.addEventListener('click', closeSleepTimerModal);
+    if (sleepModal) {
+      sleepModal.addEventListener('click', (e) => {
+        if (e.target === sleepModal) closeSleepTimerModal();
+      });
+    }
+    if (btnCancelSleep) {
+      btnCancelSleep.addEventListener('click', () => {
+        cancelSleepTimer({ restoreStopAfter: true, showFeedback: true });
+      });
+    }
+    document.querySelectorAll('.sleep-timer-preset-tile').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const mins = Number(tile.getAttribute('data-sleep-minutes') || 15);
+        startSleepTimerCountdown(mins);
+        closeSleepTimerModal();
+      });
+    });
+    if (btnSleepEndTrack) {
+      btnSleepEndTrack.addEventListener('click', () => {
+        if (sleepTimerState.mode === 'endOfTrack') {
+          cancelSleepTimer();
+        } else {
+          startSleepTimerEndOfTrack();
+          closeSleepTimerModal();
+        }
+      });
+    }
+    if (btnSleepEndAlbum) {
+      btnSleepEndAlbum.addEventListener('click', () => {
+        if (sleepTimerState.mode === 'endOfAlbum') {
+          cancelSleepTimer();
+        } else {
+          startSleepTimerEndOfAlbum();
+          closeSleepTimerModal();
+        }
+      });
+    }
+    if (sleepFadeCb) {
+      sleepFadeCb.addEventListener('change', (e) => {
+        sleepTimerState.fadeOutEnabled = Boolean(e.target.checked);
+        try {
+          localStorage.setItem('amr_sleep_fade_out', sleepTimerState.fadeOutEnabled ? 'true' : 'false');
+        } catch (_) {}
+      });
+    }
+    if (sleepAmpCb) {
+      sleepAmpCb.addEventListener('change', (e) => {
+        sleepTimerState.ampStandbyEnabled = Boolean(e.target.checked);
+        try {
+          localStorage.setItem('amr_sleep_amp_standby', sleepTimerState.ampStandbyEnabled ? 'true' : 'false');
+        } catch (_) {}
+      });
+    }
+    syncSleepTimerUI();
+
+    // 3. Queue Options Menu & New Playlist Modal
+    const btnQueueOpts = document.getElementById('btn-queue-options-menu');
+    if (btnQueueOpts) {
+      btnQueueOpts.addEventListener('click', toggleQueueOptionsPopover);
+    }
+    ['btn-stop-after-current', 'btn-clear-queue'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', () => closeQueueOptionsPopover());
+      }
+    });
+
+    const newPlModal = document.getElementById('new-playlist-modal');
+    const btnNewPlCancel = document.getElementById('btn-new-playlist-cancel');
+    const btnNewPlSave = document.getElementById('btn-new-playlist-save');
+    const newPlInput = document.getElementById('new-playlist-name-input');
+    const btnStationCreatePl = document.getElementById('btn-station-create-playlist');
+
+    if (btnNewPlCancel) btnNewPlCancel.addEventListener('click', closeNewPlaylistModal);
+    if (btnNewPlSave) btnNewPlSave.addEventListener('click', submitNewPlaylistModal);
+    if (newPlModal) {
+      newPlModal.addEventListener('click', (e) => {
+        if (e.target === newPlModal) closeNewPlaylistModal();
+      });
+    }
+    if (newPlInput) {
+      newPlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitNewPlaylistModal();
+        }
+      });
+    }
+    if (btnStationCreatePl) {
+      btnStationCreatePl.addEventListener('click', () => {
+        const t = getActiveActionTrack();
+        if (!t || !(t.name || t.trackName)) return;
+        const trackTitle = String(t.name || t.trackName).trim();
+        closeStationPickerModal();
+        openNewPlaylistModal({
+          defaultName: trackTitle,
+          tracks: [t],
+          isQueueSave: false
+        });
+      });
+    }
+
+    // 4. Compact Detail Header Chips (Artist Source Switch & Album Artist / Radio)
+    const btnArtistToggleSource = document.getElementById('btn-artist-toggle-source');
+    if (btnArtistToggleSource) {
+      btnArtistToggleSource.addEventListener('click', () => {
+        const det = state.currentLibraryArtistDetail;
+        if (!det || !det.artist) return;
+        const nextSource = det.is_library_view ? 'catalog' : 'library';
+        openArtistDetail({
+          id: det.id || '',
+          name: det.artist,
+          artist: det.artist,
+          artwork: det.artwork || '',
+          in_library: true
+        }, state.artistDetailReturnOrigin || 'library-artists', { source: nextSource });
+      });
+    }
+
+    const btnDetailOpenArtist = document.getElementById('btn-detail-open-artist');
+    if (btnDetailOpenArtist) {
+      btnDetailOpenArtist.addEventListener('click', () => {
+        const albObj = state.currentAlbumDetail || state.currentPlaylistDetail;
+        const artistName = albObj ? String(albObj.artist || albObj.sub || albObj.subtitle || '').trim() : '';
+        if (!isMeaningfulAlbumArtistName(artistName)) return;
+        openArtistDetail({ name: artistName, artist: artistName }, 'playlist-detail', { source: 'catalog' });
+      });
+    }
+
+    const btnDetailArtistRadio = document.getElementById('btn-detail-artist-radio');
+    if (btnDetailArtistRadio) {
+      btnDetailArtistRadio.addEventListener('click', () => {
+        const albObj = state.currentAlbumDetail || state.currentPlaylistDetail;
+        const artistName = albObj ? String(albObj.artist || albObj.sub || albObj.subtitle || '').trim() : '';
+        if (!isMeaningfulAlbumArtistName(artistName)) return;
+        triggerHaptic('medium');
+        optimisticPlay();
+        markWaitingForPlayback({ isStation: true, targetName: artistName });
+        setUIBusy(true, `Запуск радио по артисту «${artistName}»...`, btnDetailArtistRadio);
+        send({
+          action: 'play_station',
+          params: { type: 'artist', query: artistName, name: artistName }
+        });
+      });
+    }
+
+    // 5. StandBy Visual Modes & OLED Burn-In Shield Controls
+    const standbyVisSelect = document.getElementById('standby-visual-mode-select');
+    if (standbyVisSelect) {
+      standbyVisSelect.value = state.standbyVisualMode || 'rta';
+      standbyVisSelect.addEventListener('change', (e) => {
+        applyStandbyVisualMode(e.target.value, true);
+      });
+    }
+    const standbyOledCb = document.getElementById('standby-oled-shield-checkbox');
+    if (standbyOledCb) {
+      standbyOledCb.checked = Boolean(state.standbyOledProtection !== false);
+      standbyOledCb.addEventListener('change', (e) => {
+        const enabled = Boolean(e.target.checked);
+        state.standbyOledProtection = enabled;
+        try {
+          localStorage.setItem('amr_standby_oled_protection', enabled ? 'true' : 'false');
+        } catch (_) {}
+        triggerHaptic('toggle');
+        if (!enabled) {
+          resetStandbyOledTransforms();
+        } else {
+          noteStandbyUserInteraction();
+          tickStandbyOledBurnInShield();
+        }
+      });
+    }
+    const rtaBackdropEl = document.getElementById('standby-rta-backdrop');
+    if (rtaBackdropEl) {
+      rtaBackdropEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cycleStandbyVisualMode();
+      });
+    }
+    syncStandbyVisualModeUI();
+    if (isStandbyOrLandscapeVisible()) {
+      onStandbyModeVisibilityChanged(true);
+    }
+
+    // 6. Global Outside Click / Scroll Dismissal for Context Menu & Queue Popover
+    document.addEventListener('click', (e) => {
+      const qPop = document.getElementById('queue-options-popover');
+      if (qPop && !qPop.classList.contains('hidden')) {
+        const inWrap = e.target && e.target.closest && e.target.closest('.queue-options-menu-wrap');
+        if (!inWrap) closeQueueOptionsPopover();
+      }
+      const ctxMenu = document.getElementById('amr-context-menu');
+      if (ctxMenu && !ctxMenu.classList.contains('hidden')) {
+        if (!ctxMenu.contains(e.target)) closeAmrContextMenu();
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('scroll', () => {
+        closeAmrContextMenu();
+      }, { capture: true, passive: true });
+      window.addEventListener('resize', () => {
+        closeAmrContextMenu();
+        closeQueueOptionsPopover();
+      }, { passive: true });
+    }
+
+    // 7. Global Hardware Keyboard Shortcuts
+    document.addEventListener('keydown', handleGlobalHardwareShortcuts);
   }
 
 // === MODULE: 29-device-auth-qr-and-init.js ===
@@ -18449,6 +25943,20 @@
       lockStateBadge.textContent = translateTextToEn(isLockOn ? 'АКТИВНО' : 'ОТКЛЮЧЕНО');
       lockStateBadge.classList.toggle('highlight-green', isLockOn);
     }
+    const volStepCheckbox = document.getElementById('amr-vol-step-buttons-checkbox');
+    const volStepNodeDot = document.getElementById('amr-vol-step-node-dot');
+    const volStepStateBadge = document.getElementById('amr-vol-step-state-badge');
+    const isVolStepOn = Boolean(state.showVolumeStepButtons);
+    if (volStepCheckbox) {
+      volStepCheckbox.checked = isVolStepOn;
+    }
+    if (volStepNodeDot) {
+      volStepNodeDot.classList.toggle('active', isVolStepOn);
+    }
+    if (volStepStateBadge) {
+      volStepStateBadge.textContent = translateTextToEn(isVolStepOn ? 'ВКЛ' : 'СКРЫТО');
+      volStepStateBadge.classList.toggle('highlight-green', isVolStepOn);
+    }
     if (authShortIdEl) {
       authShortIdEl.textContent = shortId;
     }
@@ -18476,6 +25984,182 @@
         authOverlay.classList.add('hidden');
         authOverlay.setAttribute('aria-hidden', 'true');
         syncKeyboardFocusClass();
+      }
+    }
+    syncSoftwareUpdateUI();
+  }
+
+  function handleSoftwareUpdateStatus(data, actionType) {
+    if (!data || typeof data !== 'object') return;
+    const prevAvail = Boolean(state.softwareUpdate.update_available);
+    state.softwareUpdateLoaded = true;
+    if (data.current_version) {
+      state.softwareUpdate.current_version = String(data.current_version);
+    }
+    if (data.latest_version) {
+      state.softwareUpdate.latest_version = String(data.latest_version);
+    }
+    if (data.phase) {
+      state.softwareUpdate.phase = String(data.phase);
+    }
+    if (typeof data.update_available === 'boolean') {
+      state.softwareUpdate.update_available = data.update_available;
+    }
+    if (typeof data.is_busy === 'boolean') {
+      state.softwareUpdate.is_busy = data.is_busy;
+    }
+    if (typeof data.progress === 'number' && Number.isFinite(data.progress)) {
+      state.softwareUpdate.progress = Math.max(0, Math.min(1, data.progress));
+    }
+    if (typeof data.can_install_remotely === 'boolean') {
+      state.softwareUpdate.can_install_remotely = data.can_install_remotely;
+    }
+    state.softwareUpdate.cannot_install_reason = data.cannot_install_reason ? String(data.cannot_install_reason) : '';
+    state.softwareUpdate.error = data.error ? String(data.error) : '';
+    if (data.release && typeof data.release === 'object') {
+      state.softwareUpdate.release = data.release;
+    }
+
+    syncSoftwareUpdateUI();
+
+    const isManualCheckAck = (actionType === 'check_for_updates' || actionType === 'check_software_update');
+    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date') {
+      showToast(translateTextToEn('Установлена актуальная версия AMR'));
+    } else if (!prevAvail && state.softwareUpdate.update_available && isManualCheckAck) {
+      showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
+    }
+  }
+
+  function syncSoftwareUpdateUI() {
+    const sw = state.softwareUpdate || {};
+    const curVer = sw.current_version || '3.1.0';
+    const latestVer = sw.latest_version || curVer;
+    const phase = sw.phase || 'idle';
+    const hasUpdate = Boolean(sw.update_available);
+    const isBusy = Boolean(sw.is_busy) || ['checking', 'downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+    const pct = Math.max(0, Math.min(100, Math.round((Number(sw.progress) || 0) * 100)));
+    const canModifyDevice = (state.allowLibraryModification !== false && state.allowDacSelection !== false);
+    const canInstallServer = (sw.can_install_remotely !== false);
+    const canRemoteInstall = hasUpdate && canModifyDevice && canInstallServer;
+    const rel = (sw.release && typeof sw.release === 'object') ? sw.release : null;
+    const relTitleSuffix = (rel && rel.title && rel.title !== `v${latestVer}`) ? ` — ${rel.title}` : '';
+
+    document.querySelectorAll('.brand-ver').forEach(el => {
+      el.textContent = `v${curVer}`;
+    });
+    const modalTag = document.getElementById('amr-info-modal-tag');
+    if (modalTag) modalTag.textContent = `AMR v${curVer}`;
+    const verifiedTitle = document.getElementById('amr-info-verified-title');
+    if (verifiedTitle) verifiedTitle.textContent = `AMR — Audio & Music Remote v${curVer}`;
+
+    const brandDot = document.getElementById('brand-update-dot');
+    const mobileBrandDot = document.getElementById('mobile-brand-update-dot');
+    if (brandDot) brandDot.classList.toggle('hidden', !hasUpdate);
+    if (mobileBrandDot) mobileBrandDot.classList.toggle('hidden', !hasUpdate);
+
+    const defaultMeta = translateTextToEn('Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS');
+    let badgeText = translateTextToEn('АКТУАЛЬНО');
+    let badgeGreen = true;
+    let titleText = translateTextToEn(`Установлена актуальная версия v${curVer}`);
+    let metaText = defaultMeta;
+    let showProgress = false;
+    let progressWidth = 0;
+
+    if (phase === 'checking') {
+      badgeText = translateTextToEn('ПРОВЕРКА…');
+      badgeGreen = false;
+      titleText = translateTextToEn('Проверка обновлений на GitHub Releases…');
+    } else if (phase === 'downloading') {
+      badgeText = `${translateTextToEn('ЗАГРУЗКА')} ${pct}%`;
+      badgeGreen = true;
+      titleText = translateTextToEn(`Загрузка AMR v${latestVer} (${pct}%)…`);
+      showProgress = true;
+      progressWidth = Math.max(3, pct);
+    } else if (phase === 'verifying') {
+      badgeText = translateTextToEn('ПРОВЕРКА ПОДПИСИ');
+      badgeGreen = true;
+      titleText = translateTextToEn('Проверка SHA-256, цифровой подписи Apple и Gatekeeper…');
+      showProgress = true;
+      progressWidth = 100;
+    } else if (phase === 'installing' || phase === 'restarting') {
+      badgeText = translateTextToEn('ПЕРЕЗАПУСК');
+      badgeGreen = true;
+      titleText = translateTextToEn(`Установка AMR v${latestVer} и перезапуск сервера…`);
+      metaText = translateTextToEn('Сервер перезапускается — связь восстановится автоматически через несколько секунд…');
+      showProgress = true;
+      progressWidth = 100;
+    } else if (phase === 'error' && sw.error) {
+      badgeText = translateTextToEn('ОШИБКА');
+      badgeGreen = false;
+      titleText = translateTextToEn(sw.error);
+    } else if (hasUpdate) {
+      badgeText = `v${latestVer}`;
+      badgeGreen = true;
+      titleText = translateTextToEn(`Доступна новая версия: AMR v${latestVer}${relTitleSuffix}`);
+      if (!canModifyDevice) {
+        metaText = translateTextToEn('Удалённое обновление недоступно для этого устройства (режим чтения)');
+      } else if (!canInstallServer && sw.cannot_install_reason) {
+        metaText = translateTextToEn(sw.cannot_install_reason);
+      } else if (rel && rel.notes_summary) {
+        const firstNoteLine = String(rel.notes_summary).split('\n')[0];
+        metaText = firstNoteLine || defaultMeta;
+      }
+    }
+
+    // 1. Update #amr-info-popover node
+    const infoDot = document.getElementById('amr-sw-update-node-dot');
+    const infoBadge = document.getElementById('amr-sw-update-badge');
+    const infoTitle = document.getElementById('amr-sw-update-title');
+    const infoMeta = document.getElementById('amr-sw-update-meta');
+    const infoProgTrack = document.getElementById('amr-sw-update-progress-track');
+    const infoProgFill = document.getElementById('amr-sw-update-progress-fill');
+    const btnCheck = document.getElementById('btn-amr-check-updates');
+    const btnInstall = document.getElementById('btn-amr-install-update');
+
+    if (infoDot) infoDot.classList.toggle('active', phase !== 'error');
+    if (infoBadge) {
+      infoBadge.textContent = badgeText;
+      infoBadge.classList.toggle('highlight-green', badgeGreen);
+    }
+    if (infoTitle) infoTitle.textContent = titleText;
+    if (infoMeta) infoMeta.textContent = metaText;
+    if (infoProgTrack) infoProgTrack.classList.toggle('hidden', !showProgress);
+    if (infoProgFill) infoProgFill.style.width = `${progressWidth}%`;
+    if (btnCheck) btnCheck.disabled = isBusy;
+    if (btnInstall) {
+      const showInstallInModal = canRemoteInstall || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+      btnInstall.classList.toggle('hidden', !showInstallInModal);
+      btnInstall.disabled = isBusy;
+      btnInstall.textContent = translateTextToEn(`Обновить до v${latestVer}`);
+    }
+
+    // 2. Update Home Screen Software Update Banner (#home-software-update-banner)
+    const homeBanner = document.getElementById('home-software-update-banner');
+    const homeTitle = document.getElementById('home-sw-update-title');
+    const homeBadge = document.getElementById('home-sw-update-badge');
+    const homeSubtext = document.getElementById('home-sw-update-subtext');
+    const homeProgTrack = document.getElementById('home-sw-update-progress-track');
+    const homeProgFill = document.getElementById('home-sw-update-progress-fill');
+    const homeInstallBtn = document.getElementById('btn-home-sw-update-install');
+    const homeInstallLabel = document.getElementById('btn-home-sw-update-install-label');
+
+    const showHomeBanner = hasUpdate || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+    if (homeBanner) {
+      homeBanner.classList.toggle('hidden', !showHomeBanner);
+    }
+    if (showHomeBanner) {
+      if (homeTitle) homeTitle.textContent = titleText;
+      if (homeBadge) homeBadge.textContent = badgeText;
+      if (homeSubtext) homeSubtext.textContent = metaText;
+      if (homeProgTrack) homeProgTrack.classList.toggle('hidden', !showProgress);
+      if (homeProgFill) homeProgFill.style.width = `${progressWidth}%`;
+      if (homeInstallBtn) {
+        const showHomeInstall = canRemoteInstall || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+        homeInstallBtn.classList.toggle('hidden', !showHomeInstall);
+        homeInstallBtn.disabled = isBusy;
+      }
+      if (homeInstallLabel) {
+        homeInstallLabel.textContent = translateTextToEn(`Обновить до v${latestVer}`);
       }
     }
   }
@@ -18612,6 +26296,9 @@
         if (!state.tvLibraryConfigLoaded) {
           send({ action: 'get_tv_library_config' });
         }
+        if (!state.softwareUpdateLoaded) {
+          send({ action: 'get_software_update_status' });
+        }
       }, 900);
     }
   }
@@ -18654,8 +26341,45 @@
     const qrPanel = document.getElementById('amr-share-qr-panel');
     const btnCopyShareLink = document.getElementById('btn-copy-share-link');
     const btnNativeShareLink = document.getElementById('btn-native-share-link');
+    const btnAmrCheckUpdates = document.getElementById('btn-amr-check-updates');
+    const btnAmrInstallUpdate = document.getElementById('btn-amr-install-update');
+    const btnHomeSwUpdateInstall = document.getElementById('btn-home-sw-update-install');
+    const btnHomeSwUpdateDetails = document.getElementById('btn-home-sw-update-details');
 
     syncDeviceInfoUI();
+
+    const triggerRemoteInstall = (e) => {
+      if (e) e.stopPropagation();
+      if (!state.connected) return;
+      showToast(translateTextToEn('Запуск обновления сервера AMR…'));
+      send({ action: 'install_software_update' });
+    };
+
+    if (btnAmrCheckUpdates) {
+      btnAmrCheckUpdates.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!state.connected) return;
+        state.softwareUpdate.phase = 'checking';
+        state.softwareUpdate.is_busy = true;
+        syncSoftwareUpdateUI();
+        send({ action: 'check_for_updates' });
+      });
+    }
+    if (btnAmrInstallUpdate) {
+      btnAmrInstallUpdate.addEventListener('click', triggerRemoteInstall);
+    }
+    if (btnHomeSwUpdateInstall) {
+      btnHomeSwUpdateInstall.addEventListener('click', triggerRemoteInstall);
+    }
+    if (btnHomeSwUpdateDetails && popover) {
+      btnHomeSwUpdateDetails.addEventListener('click', (e) => {
+        e.stopPropagation();
+        syncDeviceInfoUI();
+        popover.classList.remove('hidden');
+        popover.setAttribute('aria-hidden', 'false');
+        syncKeyboardFocusClass();
+      });
+    }
 
     const togglePopover = (e) => {
       if (e) e.stopPropagation();
@@ -18775,6 +26499,25 @@
       });
     }
 
+    const volStepCheckbox = document.getElementById('amr-vol-step-buttons-checkbox');
+    if (volStepCheckbox) {
+      volStepCheckbox.addEventListener('change', (e) => {
+        const nextVal = Boolean(e.target.checked);
+        state.showVolumeStepButtons = nextVal;
+        try {
+          localStorage.setItem('amr_show_vol_step_buttons', nextVal ? 'true' : 'false');
+        } catch (_) {}
+        triggerHaptic('toggle');
+        syncDeviceInfoUI();
+        renderVolumeUI();
+        showToast(translateTextToEn(
+          nextVal
+            ? 'Кнопки громкости − / + включены'
+            : 'Кнопки громкости − / + скрыты'
+        ));
+      });
+    }
+
     const commitDeviceName = (rawVal) => {
       const trimmed = String(rawVal || '').trim();
       if (!trimmed || trimmed === state.deviceName) return;
@@ -18858,6 +26601,9 @@
   setupDSPControls();
   setupRoomAcousticControls();
   setupBookletViewerControls();
+  if (typeof setupIOSParityEnhancements === 'function') {
+    setupIOSParityEnhancements();
+  }
   renderHeroCarousel({});
   renderHomeStations(DEFAULT_STATIONS);
   renderHomeGenres(DEFAULT_GENRES);

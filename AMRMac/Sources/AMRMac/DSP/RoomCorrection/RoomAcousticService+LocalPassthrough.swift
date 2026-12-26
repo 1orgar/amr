@@ -109,7 +109,7 @@ extension RoomAcousticService {
         let hasMasteringRestoration = MasteringRestorationService.shared.isAnyEnabled
         return (hasRoomEQ || hasLateNightDRC || hasMasteringRestoration)
             && !DLNADiscoveryManager.shared.hasActiveRenderer
-            && !AudioEngineController.shared.isActivePipelineHook
+            && !AudioEngineController.shared.isActiveOrStartingDSPPipelineHook
     }
 
     internal func resolveActiveLocalOutputFormat(preferredSampleRateHz: Double? = nil) -> (deviceID: AudioDeviceID, sampleRate: Double) {
@@ -406,6 +406,7 @@ extension RoomAcousticService {
                 LateNightDRCService.shared.resetLocalPassthroughState()
 
                 if let au = instantiateAndStartLocalPassthroughUnit(targetRate: targetRate) {
+                    AMRHiResBridgeManager.shared.isolateSystemAlertChimesFromExternalDAC(dacDeviceID: targetDevID)
                     lock.withLock {
                         localEQAudioUnit = au
                         localEQConfiguredSampleRate = targetRate

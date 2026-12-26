@@ -183,6 +183,13 @@ extension PlaybackStateStore {
         let cleanCatalogId = catalogId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedHex = dbId.flatMap { ITLibraryReader.shared.persistentIDHex(forTrackId: $0) }
+        LibraryDeletionTombstoneStore.shared.clearForAddedTrack(
+            persistentIDHex: resolvedHex,
+            catalogId: cleanCatalogId.isEmpty ? nil : cleanCatalogId,
+            name: cleanName.isEmpty ? nil : cleanName,
+            artist: cleanArtist.isEmpty ? nil : cleanArtist
+        )
         let normName = cleanName.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
         let normArtist = cleanArtist.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
 
@@ -274,6 +281,12 @@ extension PlaybackStateStore {
     }
 
     public func promoteStagedTracksForSavedAlbum(name: String, artist: String, tracks: [TrackInfo] = []) {
+        LibraryDeletionTombstoneStore.shared.clearForAddedAlbum(
+            albumId: nil,
+            name: name,
+            artist: artist,
+            tracks: tracks
+        )
         let normAlbum = name
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .trimmingCharacters(in: .whitespacesAndNewlines)

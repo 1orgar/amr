@@ -45,8 +45,21 @@ jobs:
         run: |
           xcrun swift test --package-path AMRMac --parallel
 
-      - name: Verify Universal Binary Compilation
+      - name: Verify Universal Binary Compilation & HAL Bridge
         run: |
+          echo "Verifying Web UI bundle synchronization..."
+          python3 AMRMac/Tools/sync_web_ui.py
+          git diff --exit-code AMRMac/Web AMRMac/Sources/AMRMac/Server/WebUIContent.swift
+          echo "Verifying Universal2 CoreAudio HAL Hi-Res Bridge (AMRHiResBridge.c)..."
+          SDK_PATH="$(xcrun --show-sdk-path)"
+          xcrun clang -O3 -Wall -Wextra -Werror \
+            -isysroot "$SDK_PATH" \
+            -bundle -arch arm64 -arch x86_64 \
+            -mmacosx-version-min=14.0 \
+            -framework CoreAudio -framework CoreFoundation \
+            AMRMac/Sources/AMRHiResBridgeDriver/AMRHiResBridge.c \
+            -o /tmp/AMRHiResBridge.ci
+          rm -f /tmp/AMRHiResBridge.ci
           echo "Verifying arm64 build..."
           xcrun swift build --package-path AMRMac --triple arm64-apple-macosx14.0
           echo "Verifying x86_64 build..."

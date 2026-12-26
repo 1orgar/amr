@@ -101,6 +101,105 @@ extension QueueManager {
         }
     }
 
+    /// Cleanly stops playback at the natural end of the active track when `stopAfterCurrentTrack` is armed,
+    /// preserving the remaining custom queue (primed at the next track `0:00` for subsequent Play) and restoring Repeat/Shuffle invariants.
+    public func completeStopAfterCurrentTrack(reason: String) {
+        PlaybackStateStore.shared.clearSeekTarget()
+        let (wasArmed, isCustom, repMode, isRadio) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, String, Bool) in
+            let store = PlaybackStateStore.shared
+            guard store.stopAfterCurrentTrack else {
+                return (false, store.isCustomQueuePlayback, store.repeatMode, store.isRadioPlayback)
+            }
+            store.stopAfterCurrentTrack = false
+            store.stopAfterCurrentPinnedTrack = nil
+            store.isUserPaused = true
+            store.isStagingCloudTrack = false
+            store.isActivelyStagingInBuffer = false
+            store.activeLoadingStage = nil
+            store.activeLoadingStartedAt = nil
+            store.lastKnownPosition = 0.0
+            store.scheduledSmartTransitionStart = nil
+            store.activeOverlapTransition = nil
+            store.hasTriggeredAdvanceForCurrentTrack = false
+            store.currentTrackPlaybackConfirmed = false
+            store.lastWasPlayingCloud = false
+            store.lastSkipTime = .distantPast
+            store.nativeQueuedUpcomingCatalogIds.removeAll()
+
+            if store.isCustomQueuePlayback && !store.activeCustomQueue.isEmpty {
+                let qCount = store.activeCustomQueue.count
+                let curIdx = store.activeCustomQueueIndex
+                var nextPrimedIdx = curIdx
+                if curIdx + 1 < qCount {
+                    nextPrimedIdx = curIdx + 1
+                } else if store.repeatMode == "all" && qCount > 0 {
+                    if store.isShuffleQueueActive && qCount > 1 {
+                        let lastId = (curIdx >= 0 && curIdx < qCount) ? store.activeCustomQueue[curIdx].id : ""
+                        var reshuffled = store.activeCustomQueue
+                        reshuffled.shuffle()
+                        if reshuffled.first?.id == lastId && reshuffled.count > 1 {
+                            let swapIdx = Int.random(in: 1..<reshuffled.count)
+                            reshuffled.swapAt(0, swapIdx)
+                        }
+                        store.activeCustomQueue = reshuffled
+                    }
+                    nextPrimedIdx = 0
+                }
+                store.activeCustomQueueIndex = nextPrimedIdx
+                for i in 0..<store.activeCustomQueue.count {
+                    store.activeCustomQueue[i].index = i + 1
+                    store.activeCustomQueue[i].isCurrent = (i == nextPrimedIdx)
+                }
+                if nextPrimedIdx + 1 < store.activeCustomQueue.count {
+                    store.latestUpcomingTracks = Array(store.activeCustomQueue[(nextPrimedIdx + 1)...])
+                } else {
+                    store.latestUpcomingTracks = []
+                }
+                if nextPrimedIdx > 0 && nextPrimedIdx <= store.activeCustomQueue.count {
+                    store.latestHistoryTracks = Array(store.activeCustomQueue[0..<nextPrimedIdx].reversed())
+                } else {
+                    store.latestHistoryTracks = []
+                }
+            }
+            store.bumpQueueRevisionLocked()
+            return (true, store.isCustomQueuePlayback && !store.activeCustomQueue.isEmpty, store.repeatMode, store.isRadioPlayback)
+        }
+        guard wasArmed else { return }
+
+        NSLog("[QueueManager] ⏸ Stop After Current Track triggered (%@) — stopping cleanly with queue intact", reason)
+        PlaybackStateStore.shared.invalidateStatusCache(optimisticState: "stopped")
+        PlaybackStateStore.shared.invalidateQueueCache()
+        ExternalAmpTCPController.shared.notifyPlaybackState(isPlaying: false)
+
+        if !PlaybackRouter.shared.isTestingEnvironment {
+            stopMusicAppImmediatelyForQueueCutoff()
+            if DLNADiscoveryManager.shared.hasActiveRenderer {
+                DLNADiscoveryManager.shared.pause()
+            }
+            let restoredMusicAppRepeat = (isRadio || (isCustom && repMode == "all")) ? "off" : repMode
+            if !isRadio {
+                _ = SystemMusicPlayerBridge.shared.setRepeatMode(restoredMusicAppRepeat)
+            }
+            if let app = MusicAppProvider.shared.getMusicApp() {
+                var rMode: MusicERpt = .off
+                if restoredMusicAppRepeat == "all" { rMode = .all }
+                else if restoredMusicAppRepeat == "one" { rMode = .one }
+                app.songRepeat = rMode
+            }
+            if !isCustom && repMode != "one" {
+                stopQueueMonitoring()
+            }
+            WebSocketServer.shared.broadcastStatus(includeQueue: true)
+            WebSocketServer.shared.broadcastEvent(
+                name: "toast",
+                data: [
+                    "message_ru": "⏸ Воспроизведение остановлено по окончании трека",
+                    "message_en": "⏸ Playback stopped after current track"
+                ]
+            )
+        }
+    }
+
     public func handleSmartTransitionScheduleDetected(startSeconds: Double) {
         // Intentionally do NOT pre-cut custom/cloud queue tracks at MediaPlaybackCore's fade-out timestamp
         // (which occurs 3-25s before EOF and would chop off the song's ending).
@@ -111,6 +210,15 @@ extension QueueManager {
         incomingTitle: String? = nil,
         incomingStartPos: Double? = nil
     ) {
+        let shouldStopAfterCurrent: Bool = PlaybackStateStore.shared.withLock {
+            let store = PlaybackStateStore.shared
+            return store.stopAfterCurrentTrack && !store.isUserPaused
+        }
+        if shouldStopAfterCurrent {
+            completeStopAfterCurrentTrack(reason: "smart-transition-stop-after")
+            return
+        }
+
         // Radio Repeat-One: immediately seek to 0:00 when Music.app begins an early station crossfade / Smart Transition,
         // preserving the active Apple Music Radio session without ever resetting or leaving radio!
         let isRadioRepeatOneCandidate: Bool = PlaybackStateStore.shared.withLock {
@@ -198,21 +306,24 @@ extension QueueManager {
         }
 
         // Path B: Native Music.app playlist playing sequentially (`isCustomQueuePlayback == false`)
-        let nativePlName: String? = PlaybackStateStore.shared.withLock {
+        // Strictly honor global lock hierarchy (`statusLock -> PlaybackStateStore.lock`): never acquire `statusLock` inside `PlaybackStateStore.withLock`.
+        let nativeOverlapGate: (eligible: Bool, originalPl: String?) = PlaybackStateStore.shared.withLock {
             let store = PlaybackStateStore.shared
             guard !store.isCustomQueuePlayback,
                   !store.isRadioPlayback,
                   !store.isUserPaused,
                   store.repeatMode != "one" else {
-                return nil
+                return (false, nil)
             }
             if let existing = store.activeOverlapTransition,
                existing.incomingTrack.name.localizedCaseInsensitiveCompare(inName) == .orderedSame,
                Date().timeIntervalSince(existing.startedAt) < 12.0 {
-                return nil
+                return (false, nil)
             }
-            return store.currentOriginalPlaylistName ?? PlayerStatusEngine.shared.cachedCurrentPlaylistName
+            return (true, store.currentOriginalPlaylistName)
         }
+        guard nativeOverlapGate.eligible else { return }
+        let nativePlName: String? = nativeOverlapGate.originalPl ?? PlayerStatusEngine.shared.cachedCurrentPlaylistName
         guard let plName = nativePlName?.trimmingCharacters(in: .whitespacesAndNewlines), !plName.isEmpty else {
             return
         }
@@ -249,6 +360,7 @@ extension QueueManager {
 
     private enum QueueAdvanceAction {
         case none
+        case stopAfterCurrent
         case playIndex(Int)
         case stopSingleTrack
         case transitionToArtistRadio(TrackInfo)
@@ -267,6 +379,10 @@ extension QueueManager {
             let activeIdx = PlaybackStateStore.shared.activeCustomQueueIndex
             let queueTracks = PlaybackStateStore.shared.activeCustomQueue
             guard !queueTracks.isEmpty else { return .none }
+
+            if PlaybackStateStore.shared.stopAfterCurrentTrack && reason != "manual-next" {
+                return .stopAfterCurrent
+            }
 
             let repeatMode = PlaybackStateStore.shared.repeatMode
             let isShuf = PlaybackStateStore.shared.isShuffleQueueActive
@@ -357,19 +473,47 @@ extension QueueManager {
         switch action {
         case .none:
             return
+        case .stopAfterCurrent:
+            completeStopAfterCurrentTrack(reason: reason)
+            return
         case .playIndex(let idx):
             let runPlayBlock = { [weak self] in
                 guard let self = self else { return }
-                _ = self.playQueueIndexUnlocked(idx)
-                PlaybackStateStore.shared.invalidateQueueCache()
-                PlaybackStateStore.shared.invalidateStatusCache()
-                WebSocketServer.shared.broadcastStatus(includeQueue: true)
+                let started = self.playQueueIndexUnlocked(idx)
+                if PlaybackRouter.shared.isTestingEnvironment || !started {
+                    PlaybackStateStore.shared.invalidateQueueCache()
+                    PlaybackStateStore.shared.invalidateStatusCache()
+                    WebSocketServer.shared.broadcastStatus(includeQueue: true)
+                }
                 if !PlaybackRouter.shared.isTestingEnvironment {
-                    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.6) {
-                        PlaybackStateStore.shared.invalidateQueueCache()
-                        PlaybackStateStore.shared.invalidateStatusCache()
-                        WebSocketServer.shared.broadcastStatus(includeQueue: true)
+                    let capturedGen = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.playbackGeneration }
+                    let schedulePostSwitchRefresh: (TimeInterval) -> Void = { delaySec in
+                        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delaySec) {
+                            let stillSameGen = PlaybackStateStore.shared.withLock {
+                                PlaybackStateStore.shared.playbackGeneration == capturedGen
+                            }
+                            guard stillSameGen else { return }
+                            let isClockSwitchStillBusy = AudioEngineController.shared.isHoldingTransportForHardwareClockLock
+                                || CoreAudioDeviceManager.shared.isMutingGuardActive
+                                || AudioEngineController.shared.isHardwareReconfigurationInFlight
+                            if isClockSwitchStillBusy && delaySec < 1.0 {
+                                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.65) {
+                                    let stillValid = PlaybackStateStore.shared.withLock {
+                                        PlaybackStateStore.shared.playbackGeneration == capturedGen
+                                    }
+                                    guard stillValid else { return }
+                                    PlaybackStateStore.shared.invalidateQueueCache()
+                                    PlaybackStateStore.shared.invalidateStatusCache()
+                                    WebSocketServer.shared.broadcastStatus(includeQueue: true)
+                                }
+                                return
+                            }
+                            PlaybackStateStore.shared.invalidateQueueCache()
+                            PlaybackStateStore.shared.invalidateStatusCache()
+                            WebSocketServer.shared.broadcastStatus(includeQueue: true)
+                        }
                     }
+                    schedulePostSwitchRefresh(0.65)
                 }
             }
             if PlaybackRouter.shared.isTestingEnvironment {
@@ -380,16 +524,12 @@ extension QueueManager {
         case .stopSingleTrack:
             _ = AppleScriptExecutor.shared.execute("tell application \"Music\" to stop")
             stopQueueMonitoring()
-            PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 300.0)
-            MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
             PlaybackStateStore.shared.invalidateQueueCache()
             PlaybackStateStore.shared.invalidateStatusCache()
             WebSocketServer.shared.broadcastStatus(includeQueue: true)
         case .transitionToArtistRadio(let lastTrack):
             _ = AppleScriptExecutor.shared.execute("tell application \"Music\" to stop")
             stopQueueMonitoring()
-            PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 300.0)
-            MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
             PlaybackStateStore.shared.invalidateQueueCache()
             PlaybackStateStore.shared.invalidateStatusCache()
             WebSocketServer.shared.broadcastStatus(includeQueue: true)
@@ -682,6 +822,85 @@ extension QueueManager {
             WebSocketServer.shared.broadcastStatus(includeQueue: false)
         } else if !PlaybackRouter.shared.isTestingEnvironment && remaining > 0.0 && remaining <= 0.85 {
             let wakeDelay = max(0.02, min(remaining + 0.01, remaining * 0.6))
+            self.schedulePrecisionCutoffWakeup(delay: wakeDelay)
+        }
+    }
+
+    /// Enforces `stopAfterCurrentTrack` when playing a native local playlist, album, or radio station (`isCustomQueuePlayback == false`).
+    func enforceNativeStopAfterCurrentLocked(triggerTrackName: String? = nil, triggerArtistName: String? = nil) {
+        let (stopArmed, pinnedTrack, lastSkip, isUserPaused, isStaging, stationName) = PlaybackStateStore.shared.withLock {
+            (
+                PlaybackStateStore.shared.stopAfterCurrentTrack,
+                PlaybackStateStore.shared.stopAfterCurrentPinnedTrack,
+                PlaybackStateStore.shared.lastSkipTime,
+                PlaybackStateStore.shared.isUserPaused,
+                PlaybackStateStore.shared.isStagingCloudTrack,
+                PlaybackStateStore.shared.activeStationName
+            )
+        }
+        guard stopArmed, !isUserPaused, !isStaging else { return }
+
+        let status = PlayerStatusEngine.shared.getPlayerStatus()
+        if status.playerState == "stopped" {
+            if pinnedTrack != nil {
+                completeStopAfterCurrentTrack(reason: "native-eof-stopped")
+            }
+            return
+        }
+        guard status.playerState == "playing" else { return }
+
+        let rawName = (triggerTrackName?.isEmpty == false) ? triggerTrackName! : (status.track?.name ?? "")
+        let curName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let curArtist = ((triggerArtistName != nil) ? triggerArtistName! : (status.track?.artist ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !curName.isEmpty else { return }
+
+        let lowerName = curName.lowercased()
+        if (lowerName.hasPrefix("станция:") || lowerName.hasPrefix("station:") || curName == (stationName ?? "")) &&
+            (curArtist.isEmpty || curArtist == "Apple Music") {
+            return
+        }
+
+        let isRecentUserSkip = Date().timeIntervalSince(lastSkip) < 3.5
+        if pinnedTrack == nil || isRecentUserSkip {
+            let candidate = status.track ?? TrackInfo(
+                id: "stop_after_pinned",
+                numericId: nil,
+                name: curName,
+                artist: curArtist,
+                album: "",
+                duration: status.duration
+            )
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.stopAfterCurrentPinnedTrack = candidate
+            }
+            if isRecentUserSkip {
+                return
+            }
+        } else if let pinned = pinnedTrack,
+                  !matchesExpectedQueueTrack(pinned, candidateName: curName, candidateArtist: curArtist, candidateDbId: status.track?.numericId) {
+            completeStopAfterCurrentTrack(reason: "native-track-transition")
+            return
+        }
+
+        var dur = status.duration
+        if dur <= 5.0, let pDur = pinnedTrack?.duration, pDur > 5.0 {
+            dur = pDur
+        }
+        guard dur > 5.0 else { return }
+
+        var livePos = status.position
+        if dur - livePos <= 5.0, !PlaybackRouter.shared.isTestingEnvironment, let app = MusicAppProvider.shared.getMusicApp() {
+            let directPos = app.playerPosition
+            if directPos > 0 {
+                livePos = directPos
+            }
+        }
+        let cutoffPos = dur - 0.18
+        let remaining = cutoffPos - livePos
+        if livePos > 1.0 && remaining <= 0.0 {
+            completeStopAfterCurrentTrack(reason: "native-smooth-eof")
+        } else if !PlaybackRouter.shared.isTestingEnvironment && livePos > 1.0 && remaining > 0.0 && remaining <= 0.45 {
+            let wakeDelay = max(0.015, min(remaining + 0.008, remaining * 0.65))
             self.schedulePrecisionCutoffWakeup(delay: wakeDelay)
         }
     }

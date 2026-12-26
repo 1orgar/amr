@@ -83,6 +83,7 @@ extension MusicKitManager {
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
         )
+        _ = Darwin.chmod(appDir.path, mode_t(S_IRWXU))
         let keyPath = appDir.appendingPathComponent(".token_key").path
 
         // 1. Read existing 32-byte key safely with O_NOFOLLOW (rejecting symlinks)

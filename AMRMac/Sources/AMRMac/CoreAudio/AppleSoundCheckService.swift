@@ -35,7 +35,7 @@ public final class AppleSoundCheckService: @unchecked Sendable {
     internal var lastTrackIsLocal: Bool = false
     internal var explicitTransitionLockUntil: Date = .distantPast
 
-    internal let urlSession: URLSession = {
+    internal var urlSession: URLSession = {
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.timeoutIntervalForRequest = 4.0
         sessionConfig.timeoutIntervalForResource = 5.0

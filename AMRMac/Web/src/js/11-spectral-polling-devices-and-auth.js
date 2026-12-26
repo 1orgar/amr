@@ -130,12 +130,14 @@
     ensureStandbyRtaAnimLoop();
     send({ action: 'get_dsp_settings' });
     send({ action: 'get_spectral_analysis' });
+    send({ action: 'get_signal_path_topology' });
     syncSpectralPolling();
   };
 
   if (dom.audioQualityBadge) dom.audioQualityBadge.addEventListener('click', openQualityModal);
   if (dom.desktopDacBadge) dom.desktopDacBadge.addEventListener('click', openQualityModal);
   if (dom.mobileDacBadge) dom.mobileDacBadge.addEventListener('click', openQualityModal);
+  if (dom.playerHiResBridgePill) dom.playerHiResBridgePill.addEventListener('click', openQualityModal);
   const playerDrBadgeEl = document.getElementById('player-dr-badge');
   const mobileDrBadgeEl = document.getElementById('mobile-dr-badge');
   const standbyDacBadgeEl = document.getElementById('standby-dac-badge');
@@ -208,28 +210,69 @@
     }
     state.audioDevices = list;
 
+    const wasDlnaActive = Boolean(state.isDlnaActive);
     const currentDevObj = (data && !Array.isArray(data) && data.current_device && typeof data.current_device === 'object')
       ? data.current_device
       : null;
     const defaultDev = list.find(d => d && (d.isDefault || d.is_default)) || currentDevObj;
     if (defaultDev) {
       state.audioDeviceName = defaultDev.name || defaultDev.friendlyName || state.audioDeviceName;
-      if (defaultDev.currentSampleRate || defaultDev.sampleRate) {
-        state.audioDeviceSampleRate = defaultDev.currentSampleRate || defaultDev.sampleRate;
-      }
       const isNet = Boolean(
         defaultDev.type === 'dlna' ||
         defaultDev.isNetwork ||
         defaultDev.is_network ||
         defaultDev.protocol === 'dlna' ||
         defaultDev.protocol === 'bluos' ||
+        defaultDev.protocol === 'upnp_native_dsd' ||
         (typeof defaultDev.uid === 'string' && defaultDev.uid.startsWith('dlna:'))
       );
+      const devCurrentRate = Number(defaultDev.currentSampleRate || defaultDev.sampleRate || 0);
+      const devMaxRate = Number(defaultDev.maxSampleRate || 0);
+      if (devCurrentRate > 0 && (!isNet || devCurrentRate !== devMaxRate || !state.audioDeviceSampleRate)) {
+        state.audioDeviceSampleRate = devCurrentRate;
+      }
+      const isUpnpDsd = Boolean(
+        isNet && (defaultDev.protocol === 'upnp_native_dsd' || defaultDev.supportsNativeDSD || defaultDev.supports_native_dsd || defaultDev.isSDMLink || defaultDev.is_sdm_link)
+      );
       state.isDlnaActive = isNet;
+      state.isUpnpNativeDsd = isUpnpDsd;
+      state.isSdmLink = Boolean(isNet && (defaultDev.isSDMLink || defaultDev.is_sdm_link));
+      state.sdmLinkTransport = String(defaultDev.sdmLinkTransport || defaultDev.sdm_link_transport || '');
+      if (defaultDev.preferredDSDContainer || defaultDev.preferred_dsd_container) {
+        state.upnpDsdContainer = String(defaultDev.preferredDSDContainer || defaultDev.preferred_dsd_container);
+      }
     }
     renderAudioDevicesList();
     if (state.lastDspSettings && typeof state.lastDspSettings === 'object') {
-      state.lastDspSettings = Object.assign({}, state.lastDspSettings, { is_dlna_active: state.isDlnaActive });
+      const nextDspPatch = {
+        is_dlna_active: state.isDlnaActive,
+        is_upnp_native_dsd: Boolean(state.isUpnpNativeDsd)
+      };
+      if (wasDlnaActive && !state.isDlnaActive) {
+        const prevCfgMode = String(state.lastDspSettings.configured_mode || state.lastDspSettings.mode || '');
+        const prevCfgDsd = Number(state.lastDspSettings.configured_dsd_rate || state.lastDspSettings.dsd_rate || 0);
+        if (prevCfgMode === 'sdm_dop' && prevCfgDsd >= 512) {
+          const bpPreset = Array.isArray(state.dspPresets)
+            ? state.dspPresets.find((p) => p && p.id === 'builtin_passthrough')
+            : null;
+          nextDspPatch.mode = 'passthrough';
+          nextDspPatch.configured_mode = 'passthrough';
+          nextDspPatch.active_preset_id = 'builtin_passthrough';
+          nextDspPatch.configured_preset_id = 'builtin_passthrough';
+          nextDspPatch.active_preset_name = (bpPreset && bpPreset.name)
+            ? bpPreset.name
+            : (IS_EN ? 'Bit-Perfect Passthrough (Off)' : 'Bit-Perfect Passthrough (Выкл)');
+          nextDspPatch.active_preset_subtitle = (bpPreset && bpPreset.subtitle)
+            ? bpPreset.subtitle
+            : (IS_EN
+              ? 'Direct bit-exact PCM transfer without oversampling or modulation'
+              : 'Прямая побитовая передача PCM без оверсэмплинга и модуляции');
+          nextDspPatch.is_running = false;
+          nextDspPatch.output_sample_rate = 0;
+          nextDspPatch.dop_carrier_rate = 0;
+        }
+      }
+      state.lastDspSettings = Object.assign({}, state.lastDspSettings, nextDspPatch);
       updateDSPSettingsUI(state.lastDspSettings);
     } else {
       applyDeviceCapabilityPermissionsUI();
@@ -259,6 +302,13 @@
       let iconSvg = '';
       let subtitle = '';
 
+      const devIsSdmLink = Boolean(isDLNA && (dev.isSDMLink || dev.is_sdm_link));
+      const devSdmMode = String(dev.sdmLinkTransport || dev.sdm_link_transport || 'udp-iso').toLowerCase() === 'tcp' ? 'TCP' : 'UDP-ISO';
+      const devNativeDsd = Boolean(isDLNA && (dev.supportsNativeDSD || dev.supports_native_dsd || (!devIsSdmLink && dev.protocol === 'upnp_native_dsd')));
+      const devMaxDsd = Number(dev.maxDSDRate || dev.max_dsd_rate || (devNativeDsd ? 512 : 0));
+      const devMaxKhz = Math.round((Number(dev.maxSampleRate || dev.max_sample_rate || 768000)) / 1000);
+      const devContainer = String(dev.preferredDSDContainer || dev.preferred_dsd_container || 'dff').toUpperCase();
+
       if (isDLNA) {
         iconSvg = `
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -268,7 +318,24 @@
             <line x1="6" y1="18" x2="6.01" y2="18"/>
           </svg>
         `;
-        subtitle = `Сетевой стример • До 192 кГц Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`;
+        if (devIsSdmLink) {
+          const dsdCap = devMaxDsd >= 64
+            ? (devNativeDsd
+              ? `Native DSD${devMaxDsd} (${escapeHtml(devContainer)}) & `
+              : `DoP DSD${devMaxDsd} & `)
+            : '';
+          subtitle = IS_EN
+            ? `SDM-Link v1 ${devSdmMode} • ${dsdCap}PCM up to ${devMaxKhz} kHz • ${escapeHtml(dev.manufacturer || 'ALSA Direct')}`
+            : `SDM-Link v1 ${devSdmMode} • ${dsdCap}PCM до ${devMaxKhz} кГц • ${escapeHtml(dev.manufacturer || 'ALSA Direct')}`;
+        } else {
+          subtitle = devNativeDsd
+            ? (IS_EN
+              ? `UPnP Native DSD512 (${escapeHtml(devContainer)}) & HQ NOS 768 kHz • ${escapeHtml(dev.manufacturer || 'Linux UPnP / MPD')}`
+              : `UPnP Native DSD512 (${escapeHtml(devContainer)}) & HQ NOS 768 кГц • ${escapeHtml(dev.manufacturer || 'Linux UPnP / MPD')}`)
+            : (IS_EN
+              ? `Network Streamer • Up to 192 kHz Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`
+              : `Сетевой стример • До 192 кГц Hi-Res • ${escapeHtml(dev.manufacturer || 'DLNA')}`);
+        }
       } else {
         iconSvg = `
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
@@ -281,6 +348,7 @@
         subtitle = `${rateText} • Bit-Perfect ${ratesCount > 0 ? `(${ratesCount} частот)` : ''}`;
       }
 
+      const netBadgeText = devNativeDsd ? 'NATIVE DSD' : (devIsSdmLink ? 'SDM-LINK' : 'DLNA');
       item.innerHTML = `
         <div class="audio-device-icon">
           ${iconSvg}
@@ -288,7 +356,7 @@
         <div class="audio-device-info">
           <div class="audio-device-name">
             <span class="audio-device-title">${escapeHtml(dev.name || (isDLNA ? 'DLNA Стример' : 'Аудиовыход'))}</span>
-            ${isDLNA ? '<span class="badge-dlna">DLNA</span>' : ''}
+            ${isDLNA ? `<span class="badge-dlna">${netBadgeText}</span>` : ''}
           </div>
           <div class="audio-device-meta">${subtitle}</div>
         </div>
@@ -301,10 +369,58 @@
           return;
         }
         triggerHaptic('medium');
+        const wasDlnaBeforeClick = Boolean(state.isDlnaActive);
         send({ action: 'set_audio_device', params: { id: dev.id, uid: dev.uid } });
         state.audioDevices.forEach(d => { d.isDefault = (d.id === dev.id); });
         state.audioDeviceName = dev.name;
-        if (dev.currentSampleRate) state.audioDeviceSampleRate = dev.currentSampleRate;
+        state.isDlnaActive = isDLNA;
+        state.isSdmLink = devIsSdmLink;
+        state.sdmLinkTransport = devIsSdmLink ? String(dev.sdmLinkTransport || dev.sdm_link_transport || 'udp-iso') : '';
+        state.isUpnpNativeDsd = devNativeDsd;
+        if (dev.preferredDSDContainer || dev.preferred_dsd_container) {
+          state.upnpDsdContainer = String(dev.preferredDSDContainer || dev.preferred_dsd_container);
+        }
+        if (isDLNA) {
+          state.audioDeviceSampleRate = state.sourceSampleRate || state.audioDeviceSampleRate || 44100;
+        } else if (dev.currentSampleRate) {
+          state.audioDeviceSampleRate = dev.currentSampleRate;
+        }
+        if (wasDlnaBeforeClick && !isDLNA) {
+          const prevCfgMode = String((state.lastDspSettings && (state.lastDspSettings.configured_mode || state.lastDspSettings.mode)) || state.dspMode || '');
+          const prevCfgDsd = Number((state.lastDspSettings && (state.lastDspSettings.configured_dsd_rate || state.lastDspSettings.dsd_rate)) || state.dspRate || 0);
+          if (prevCfgMode === 'sdm_dop' && prevCfgDsd >= 512) {
+            state.dspMode = 'passthrough';
+            state.dspSelectedMode = 'passthrough';
+            state.dspBadge = '';
+            state.dspActivePresetId = 'builtin_passthrough';
+            if (state.lastDspSettings && typeof state.lastDspSettings === 'object') {
+              const bpPreset = Array.isArray(state.dspPresets)
+                ? state.dspPresets.find((p) => p && p.id === 'builtin_passthrough')
+                : null;
+              state.lastDspSettings = Object.assign({}, state.lastDspSettings, {
+                is_dlna_active: false,
+                is_upnp_native_dsd: false,
+                is_sdm_link: false,
+                mode: 'passthrough',
+                configured_mode: 'passthrough',
+                active_preset_id: 'builtin_passthrough',
+                configured_preset_id: 'builtin_passthrough',
+                active_preset_name: (bpPreset && bpPreset.name)
+                  ? bpPreset.name
+                  : (IS_EN ? 'Bit-Perfect Passthrough (Off)' : 'Bit-Perfect Passthrough (Выкл)'),
+                active_preset_subtitle: (bpPreset && bpPreset.subtitle)
+                  ? bpPreset.subtitle
+                  : (IS_EN
+                    ? 'Direct bit-exact PCM transfer without oversampling or modulation'
+                    : 'Прямая побитовая передача PCM без оверсэмплинга и модуляции'),
+                is_running: false,
+                output_sample_rate: 0,
+                dop_carrier_rate: 0
+              });
+              updateDSPSettingsUI(state.lastDspSettings);
+            }
+          }
+        }
         renderAudioDevicesList();
         updateSignalPathDetails();
       });
@@ -487,7 +603,7 @@
           developerToken: devToken,
           app: {
             name: 'AMR — Audio & Music Remote',
-            build: '3.0.1'
+            build: '3.1.0'
           }
         });
         musicKitInstance = window.MusicKit.getInstance();
@@ -860,13 +976,14 @@
 
   function resolveCurrentBrowseOrigin() {
     if (dom.libraryArtistDetailPane && !dom.libraryArtistDetailPane.classList.contains('hidden')) {
-      return 'library-artist-detail';
+      return 'artist-detail';
     }
     if (dom.playlistDetailPane && !dom.playlistDetailPane.classList.contains('hidden')) {
       return state.detailReturnOrigin || 'library';
     }
     if (isDesktopLayout()) {
       const dt = state.desktopActiveTab || 'home';
+      if (dt === 'queue') return 'queue';
       if (dt === 'search') return 'search';
       if (dt === 'playlists') return 'playlists';
       if (dt === 'home' || dt === 'trends') {
@@ -877,6 +994,7 @@
     }
     const mv = state.activeView || 'view-now-playing';
     if (mv === 'view-now-playing') return 'player';
+    if (mv === 'view-queue') return 'queue';
     if (mv === 'view-search') return 'search';
     if (mv === 'view-playlists') return 'playlists';
     if (mv === 'view-home' || mv === 'view-trends') {

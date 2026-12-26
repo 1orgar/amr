@@ -94,11 +94,26 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
     internal var fastModeLock = os_unfair_lock_s()
     internal var telemetryLock = os_unfair_lock_s()
 
+    internal enum DeClipTransitionPhase {
+        case idle
+        case engagingWarmup
+        case engagingFade
+        case disengagingFade
+    }
+
     internal var currentDeClipMode: MasteringDeClipMode = .off
     internal var currentDeEsserMode: MasteringDeEsserMode = .off
     internal var cachedDeClipFast: MasteringDeClipMode = .off
     internal var cachedDeEsserFast: MasteringDeEsserMode = .off
+    internal var cachedActiveOrTransitioningFast: Bool = false
     internal var autoCleanMasterHint: Bool = false
+
+    internal var hasProcessedSinceReset: Bool = false
+    internal var deClipTransitionPhase: DeClipTransitionPhase = .idle
+    internal var disengagingDeClipMode: MasteringDeClipMode = .off
+    internal var deClipWarmupRemaining: Int = 0
+    internal var deClipFadePos: Int = 0
+    internal var deClipFadeLen: Int = 0
 
     internal var configuredSampleRate: Double = 0.0
 
@@ -145,6 +160,20 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
         return active
     }
 
+    public var isActiveOrTransitioning: Bool {
+        os_unfair_lock_lock(&fastModeLock)
+        let active = cachedActiveOrTransitioningFast
+        os_unfair_lock_unlock(&fastModeLock)
+        return active
+    }
+
+    @inline(__always)
+    public func notifyBypassedAudioBlock() {
+        os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = true
+        os_unfair_lock_unlock(&spinLock)
+    }
+
     public var deClipMode: MasteringDeClipMode {
         os_unfair_lock_lock(&fastModeLock)
         let m = cachedDeClipFast
@@ -172,19 +201,48 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
             autoCleanMasterHint = cleanMasterAutoBypass
         }
         if deClipChanged || deEsserChanged {
-            let prevDeClipWasOff = (currentDeClipMode == .off)
+            let prevDeClipMode = currentDeClipMode
+            let prevDeClipWasOff = (prevDeClipMode == .off)
             let prevDeEsserWasOff = (currentDeEsserMode == .off)
             currentDeClipMode = deClipMode
             currentDeEsserMode = deEsserMode
 
-            os_unfair_lock_lock(&fastModeLock)
-            cachedDeClipFast = deClipMode
-            cachedDeEsserFast = deEsserMode
-            os_unfair_lock_unlock(&fastModeLock)
-
-            if deClipMode == .off || prevDeClipWasOff {
-                resetDeClipLocked()
+            if deClipChanged {
+                if hasProcessedSinceReset {
+                    if prevDeClipWasOff && deClipMode != .off {
+                        resetDeClipLocked()
+                        deClipTransitionPhase = .engagingWarmup
+                        deClipWarmupRemaining = Self.lookAheadSamples
+                        deClipFadePos = 0
+                        deClipFadeLen = 0
+                    } else if !prevDeClipWasOff && deClipMode == .off {
+                        if deClipTransitionPhase == .engagingWarmup {
+                            // Never entered audible wet signal -> instant silent disengage
+                            resetDeClipLocked()
+                            deClipTransitionPhase = .idle
+                        } else {
+                            disengagingDeClipMode = prevDeClipMode
+                            deClipTransitionPhase = .disengagingFade
+                            deClipFadePos = 0
+                            deClipFadeLen = 0
+                        }
+                    } else if deClipMode != .off && deClipTransitionPhase == .disengagingFade {
+                        // Re-engaged mid-disengage -> reverse smoothly from current ring state
+                        deClipTransitionPhase = .engagingFade
+                        deClipFadePos = 0
+                        deClipFadeLen = 0
+                    }
+                } else {
+                    if deClipMode == .off || prevDeClipWasOff {
+                        resetDeClipLocked()
+                    }
+                    deClipTransitionPhase = .idle
+                    deClipWarmupRemaining = 0
+                    deClipFadePos = 0
+                    deClipFadeLen = 0
+                }
             }
+
             if deEsserChanged {
                 if configuredSampleRate > 8000.0 {
                     reconfigureDeEsserFiltersLocked(sampleRate: configuredSampleRate)
@@ -196,6 +254,13 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
             if deClipMode == .off && deEsserMode == .off {
                 shouldClearTelemetry = true
             }
+
+            let anyActiveOrFading = (deClipMode != .off) || (deEsserMode != .off) || (deClipTransitionPhase != .idle)
+            os_unfair_lock_lock(&fastModeLock)
+            cachedDeClipFast = deClipMode
+            cachedDeEsserFast = deEsserMode
+            cachedActiveOrTransitioningFast = anyActiveOrFading
+            os_unfair_lock_unlock(&fastModeLock)
         }
         let snap = MasteringRestorationTelemetrySnapshot(
             restoredPeakDB: currentDeClipMode == .off ? 0.0 : liveRestoredPeakDB,
@@ -223,8 +288,18 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
 
     public func resetState(resetClipCounters: Bool = false) {
         os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = false
+        deClipTransitionPhase = .idle
+        disengagingDeClipMode = .off
+        deClipWarmupRemaining = 0
+        deClipFadePos = 0
+        deClipFadeLen = 0
         resetDeClipLocked(resetClipCounters: resetClipCounters)
         resetDeEsserStateLocked()
+        let stillActive = (currentDeClipMode != .off) || (currentDeEsserMode != .off)
+        os_unfair_lock_lock(&fastModeLock)
+        cachedActiveOrTransitioningFast = stillActive
+        os_unfair_lock_unlock(&fastModeLock)
         let snap = MasteringRestorationTelemetrySnapshot(
             restoredPeakDB: 0.0,
             reconstructedClipsCount: totalReconstructedClips,
@@ -275,6 +350,7 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
 
     internal func ensureSampleRateConfiguredLocked(_ sampleRate: Double) {
         guard sampleRate > 8000.0, abs(sampleRate - configuredSampleRate) > 0.5 else { return }
+        let hadPriorSampleRate = (configuredSampleRate > 8000.0)
         configuredSampleRate = sampleRate
 
         maxClipRunSamples = min(192, max(36, Int((sampleRate * 0.00105).rounded())))
@@ -290,8 +366,17 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
         coeffDeEssRelease = exp(-1.0 / (0.0280 * sampleRate))
 
         reconfigureDeEsserFiltersLocked(sampleRate: sampleRate)
-        resetDeClipLocked()
-        resetDeEsserStateLocked()
+        if hadPriorSampleRate {
+            deClipTransitionPhase = .idle
+            deClipWarmupRemaining = 0
+            deClipFadePos = 0
+            deClipFadeLen = 0
+            resetDeClipLocked()
+            resetDeEsserStateLocked()
+        } else if deClipTransitionPhase == .idle {
+            resetDeClipLocked()
+            resetDeEsserStateLocked()
+        }
     }
 
     internal func reconfigureDeEsserFiltersLocked(sampleRate: Double) {
@@ -376,6 +461,100 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
 
     // MARK: - Block Entry Points
 
+    @inline(__always)
+    internal func stepDeClipPairWithTransitionLocked(
+        dryL: Double,
+        dryR: Double,
+        activeMode: MasteringDeClipMode,
+        autoBypass: Bool,
+        applyOutputHeadroom: Bool,
+        targetOutPad: Double,
+        padSmooth: Double,
+        maxRun: Int,
+        ceilDecay: Double,
+        fadeTotalFrames: Int
+    ) -> (Double, Double) {
+        liveRestoredPeakDB *= coeffPeakMeterDecay
+        let idx = sampleCounter
+        sampleCounter &+= 1
+        var wetL = Self.inspectAndRepairChannel(
+            ring: &ringL,
+            tracker: &trackerL,
+            writeSampleIndex: idx,
+            incomingSample: dryL,
+            mode: activeMode,
+            autoBypass: autoBypass,
+            maxRunSamples: maxRun,
+            ceilingDecay: ceilDecay,
+            peakRestoredDB: &liveRestoredPeakDB,
+            clipsCount: &totalReconstructedClips
+        )
+        var wetR = Self.inspectAndRepairChannel(
+            ring: &ringR,
+            tracker: &trackerR,
+            writeSampleIndex: idx,
+            incomingSample: dryR,
+            mode: activeMode,
+            autoBypass: autoBypass,
+            maxRunSamples: maxRun,
+            ceilingDecay: ceilDecay,
+            peakRestoredDB: &liveRestoredPeakDB,
+            clipsCount: &totalReconstructedClips
+        )
+        if applyOutputHeadroom {
+            currentOutPadGain = padSmooth * currentOutPadGain + (1.0 - padSmooth) * targetOutPad
+            wetL = Self.softSafetyCeiling(wetL * currentOutPadGain)
+            wetR = Self.softSafetyCeiling(wetR * currentOutPadGain)
+        }
+
+        switch deClipTransitionPhase {
+        case .idle:
+            return (wetL, wetR)
+        case .engagingWarmup:
+            if deClipWarmupRemaining > 1 {
+                deClipWarmupRemaining &-= 1
+            } else {
+                deClipWarmupRemaining = 0
+                deClipTransitionPhase = .engagingFade
+                deClipFadePos = 0
+                deClipFadeLen = fadeTotalFrames
+            }
+            return (dryL, dryR)
+        case .engagingFade:
+            if deClipFadeLen <= 0 {
+                deClipFadeLen = fadeTotalFrames
+            }
+            deClipFadePos &+= 1
+            if deClipFadePos >= deClipFadeLen {
+                deClipTransitionPhase = .idle
+                deClipFadePos = 0
+                deClipFadeLen = 0
+                return (wetL, wetR)
+            }
+            let w = 0.5 * (1.0 - cos((Double(deClipFadePos) * Double.pi) / Double(deClipFadeLen)))
+            return (dryL + w * (wetL - dryL), dryR + w * (wetR - dryR))
+        case .disengagingFade:
+            if deClipFadeLen <= 0 {
+                deClipFadeLen = fadeTotalFrames
+            }
+            deClipFadePos &+= 1
+            if deClipFadePos >= deClipFadeLen {
+                resetDeClipLocked()
+                deClipTransitionPhase = .idle
+                disengagingDeClipMode = .off
+                deClipFadePos = 0
+                deClipFadeLen = 0
+                let stillAny = (currentDeClipMode != .off) || (currentDeEsserMode != .off)
+                os_unfair_lock_lock(&fastModeLock)
+                cachedActiveOrTransitioningFast = stillAny
+                os_unfair_lock_unlock(&fastModeLock)
+                return (dryL, dryR)
+            }
+            let w = 0.5 * (1.0 + cos((Double(deClipFadePos) * Double.pi) / Double(deClipFadeLen)))
+            return (dryL + w * (wetL - dryL), dryR + w * (wetR - dryR))
+        }
+    }
+
     /// Processes planar `Double` buffers (`applyOutputHeadroom = false` in Exclusive Hog Mode where `HeadroomISPProcessor` follows).
     /// Returns the effective `MasteringDeClipMode` applied under `spinLock` for TOCTOU-free headroom capping.
     @discardableResult
@@ -388,60 +567,46 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
     ) -> MasteringDeClipMode {
         guard frameCount > 0 else { return .off }
         os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = true
         let dcMode = currentDeClipMode
         let deMode = currentDeEsserMode
-        guard dcMode != .off || deMode != .off else {
+        guard dcMode != .off || deMode != .off || deClipTransitionPhase != .idle else {
             os_unfair_lock_unlock(&spinLock)
             return .off
         }
         ensureSampleRateConfiguredLocked(sampleRate)
-        let autoBypass = (dcMode == .auto) && autoCleanMasterHint
-        let effectiveAppliedDeClip: MasteringDeClipMode = autoBypass ? .off : dcMode
-        let targetOutPad = applyOutputHeadroom ? Self.outputHeadroomLinear(for: dcMode, autoBypass: autoBypass) : 1.0
+        let activeDCMode: MasteringDeClipMode = (dcMode != .off) ? dcMode : disengagingDeClipMode
+        let autoBypass = (activeDCMode == .auto) && autoCleanMasterHint
+        let effectiveAppliedDeClip: MasteringDeClipMode = (dcMode == .off || autoBypass) ? .off : dcMode
+        let targetOutPad = applyOutputHeadroom ? Self.outputHeadroomLinear(for: activeDCMode, autoBypass: autoBypass) : 1.0
         if currentOutPadGain <= 0.0 {
             currentOutPadGain = targetOutPad
         }
         let padSmooth = coeffPadSmooth
         let maxRun = maxClipRunSamples
         let ceilDecay = coeffCeilingDecay
+        let fadeTotalFrames = max(256, Int(0.024 * max(8000.0, sampleRate)))
 
         for i in 0..<frameCount {
+            if dcMode == .off && deMode == .off && deClipTransitionPhase == .idle {
+                break // Disengage crossfade finished -> leave remaining samples 100% bit-exact untouched!
+            }
             var sL = left[i].isFinite ? left[i] : 0.0
             var sR = right[i].isFinite ? right[i] : 0.0
 
-            if dcMode != .off {
-                liveRestoredPeakDB *= coeffPeakMeterDecay
-                let idx = sampleCounter
-                sampleCounter &+= 1
-                sL = Self.inspectAndRepairChannel(
-                    ring: &ringL,
-                    tracker: &trackerL,
-                    writeSampleIndex: idx,
-                    incomingSample: sL,
-                    mode: dcMode,
+            if dcMode != .off || deClipTransitionPhase != .idle {
+                (sL, sR) = stepDeClipPairWithTransitionLocked(
+                    dryL: sL,
+                    dryR: sR,
+                    activeMode: activeDCMode,
                     autoBypass: autoBypass,
-                    maxRunSamples: maxRun,
-                    ceilingDecay: ceilDecay,
-                    peakRestoredDB: &liveRestoredPeakDB,
-                    clipsCount: &totalReconstructedClips
+                    applyOutputHeadroom: applyOutputHeadroom,
+                    targetOutPad: targetOutPad,
+                    padSmooth: padSmooth,
+                    maxRun: maxRun,
+                    ceilDecay: ceilDecay,
+                    fadeTotalFrames: fadeTotalFrames
                 )
-                sR = Self.inspectAndRepairChannel(
-                    ring: &ringR,
-                    tracker: &trackerR,
-                    writeSampleIndex: idx,
-                    incomingSample: sR,
-                    mode: dcMode,
-                    autoBypass: autoBypass,
-                    maxRunSamples: maxRun,
-                    ceilingDecay: ceilDecay,
-                    peakRestoredDB: &liveRestoredPeakDB,
-                    clipsCount: &totalReconstructedClips
-                )
-                if applyOutputHeadroom {
-                    currentOutPadGain = padSmooth * currentOutPadGain + (1.0 - padSmooth) * targetOutPad
-                    sL = Self.softSafetyCeiling(sL * currentOutPadGain)
-                    sR = Self.softSafetyCeiling(sR * currentOutPadGain)
-                }
             }
 
             if deMode != .off {
@@ -458,7 +623,7 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
             restoredPeakDB: dcMode == .off ? 0.0 : liveRestoredPeakDB,
             reconstructedClipsCount: dcMode == .off ? 0 : totalReconstructedClips,
             deEsserGainReductionDB: deMode == .off ? 0.0 : -liveDeEssMeterDB,
-            autoBypassedCleanMaster: autoBypass
+            autoBypassedCleanMaster: (dcMode == .auto) && autoCleanMasterHint
         )
         os_unfair_lock_unlock(&spinLock)
 
@@ -478,59 +643,45 @@ public final class MasteringRestorationProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
         os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = true
         let dcMode = currentDeClipMode
         let deMode = currentDeEsserMode
-        guard dcMode != .off || deMode != .off else {
+        guard dcMode != .off || deMode != .off || deClipTransitionPhase != .idle else {
             os_unfair_lock_unlock(&spinLock)
             return
         }
         ensureSampleRateConfiguredLocked(sampleRate)
-        let autoBypass = (dcMode == .auto) && autoCleanMasterHint
-        let targetOutPad = applyOutputHeadroom ? Self.outputHeadroomLinear(for: dcMode, autoBypass: autoBypass) : 1.0
+        let activeDCMode: MasteringDeClipMode = (dcMode != .off) ? dcMode : disengagingDeClipMode
+        let autoBypass = (activeDCMode == .auto) && autoCleanMasterHint
+        let targetOutPad = applyOutputHeadroom ? Self.outputHeadroomLinear(for: activeDCMode, autoBypass: autoBypass) : 1.0
         if currentOutPadGain <= 0.0 {
             currentOutPadGain = targetOutPad
         }
         let padSmooth = coeffPadSmooth
         let maxRun = maxClipRunSamples
         let ceilDecay = coeffCeilingDecay
+        let fadeTotalFrames = max(256, Int(0.024 * max(8000.0, sampleRate)))
 
         for i in 0..<frameCount {
+            if dcMode == .off && deMode == .off && deClipTransitionPhase == .idle {
+                break
+            }
             var sL = left[i].isFinite ? Double(left[i]) : 0.0
             var sR = right[i].isFinite ? Double(right[i]) : 0.0
 
-            if dcMode != .off {
-                liveRestoredPeakDB *= coeffPeakMeterDecay
-                let idx = sampleCounter
-                sampleCounter &+= 1
-                sL = Self.inspectAndRepairChannel(
-                    ring: &ringL,
-                    tracker: &trackerL,
-                    writeSampleIndex: idx,
-                    incomingSample: sL,
-                    mode: dcMode,
+            if dcMode != .off || deClipTransitionPhase != .idle {
+                (sL, sR) = stepDeClipPairWithTransitionLocked(
+                    dryL: sL,
+                    dryR: sR,
+                    activeMode: activeDCMode,
                     autoBypass: autoBypass,
-                    maxRunSamples: maxRun,
-                    ceilingDecay: ceilDecay,
-                    peakRestoredDB: &liveRestoredPeakDB,
-                    clipsCount: &totalReconstructedClips
+                    applyOutputHeadroom: applyOutputHeadroom,
+                    targetOutPad: targetOutPad,
+                    padSmooth: padSmooth,
+                    maxRun: maxRun,
+                    ceilDecay: ceilDecay,
+                    fadeTotalFrames: fadeTotalFrames
                 )
-                sR = Self.inspectAndRepairChannel(
-                    ring: &ringR,
-                    tracker: &trackerR,
-                    writeSampleIndex: idx,
-                    incomingSample: sR,
-                    mode: dcMode,
-                    autoBypass: autoBypass,
-                    maxRunSamples: maxRun,
-                    ceilingDecay: ceilDecay,
-                    peakRestoredDB: &liveRestoredPeakDB,
-                    clipsCount: &totalReconstructedClips
-                )
-                if applyOutputHeadroom {
-                    currentOutPadGain = padSmooth * currentOutPadGain + (1.0 - padSmooth) * targetOutPad
-                    sL = Self.softSafetyCeiling(sL * currentOutPadGain)
-                    sR = Self.softSafetyCeiling(sR * currentOutPadGain)
-                }
             }
 
             if deMode != .off {

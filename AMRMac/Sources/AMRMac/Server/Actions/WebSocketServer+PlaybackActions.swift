@@ -20,6 +20,26 @@ extension WebSocketServer {
     ) async -> Bool {
         let bridge = MusicBridge.shared
 
+        let playbackStartActions: Set<String> = [
+            "play_station",
+            "play_hero_card",
+            "play_playlist",
+            "play_history_index", "history_play_index",
+            "play_history_track", "history_play_track",
+            "play_album", "play_album_tracks",
+            "play_recent", "play_recently_played",
+            "play_cloud",
+            "play_search_results"
+        ]
+        if playbackStartActions.contains(actionLower) {
+            guard await ExternalAmpTCPController.shared.ensurePoweredOnBeforePlayback() else {
+                sendSuccess(action: action, data: ["status": "cancelled"], id: id, to: connection)
+                broadcastStatus(includeQueue: false)
+                return true
+            }
+            DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        }
+
         switch actionLower {
         case "play_station":
             let url = (params["url"] as? String) ?? ""

@@ -71,7 +71,7 @@ extension MusicKitManager {
             artworkUrl = Self.formatArtworkUrl(artTemplate, width: 600, height: 600) ?? ""
         }
         if !artworkUrl.isEmpty {
-            cacheTrackArtworkUrl(artworkUrl, name: name, artist: artist, album: album)
+            cacheTrackArtworkUrl(artworkUrl, name: name, artist: artist, album: album, catalogId: id)
         }
 
         var previewUrl = ""
@@ -151,15 +151,214 @@ extension MusicKitManager {
 
         let name = attrs["name"] as? String ?? ""
         let url = attrs["url"] as? String ?? ""
-        let genres = (attrs["genreNames"] as? [String])?.joined(separator: ", ") ?? ""
+        let genres = (attrs["genreNames"] as? [String])?.filter { $0.lowercased() != "music" && $0.lowercased() != "музыка" }.joined(separator: ", ")
+            ?? (attrs["genreNames"] as? [String])?.joined(separator: ", ")
+            ?? ""
+        var artworkUrl = ""
+        if let artObj = attrs["artwork"] as? [String: Any],
+           let artTemplate = artObj["url"] as? String {
+            artworkUrl = Self.formatArtworkUrl(artTemplate, width: 600, height: 600) ?? ""
+        }
 
         return [
             "type": "artist",
             "id": id,
             "name": name,
             "genre": genres,
+            "artwork": artworkUrl,
+            "artwork_url": artworkUrl,
             "url": url
         ]
+    }
+
+    public static func extractPrimaryArtistName(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let pattern = "\\s+(?:feat\\.?|ft\\.?|featuring|with|при\\s+уч\\.?|уч\\.?)\\s+"
+        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+           let match = regex.firstMatch(in: trimmed, options: [], range: NSRange(location: 0, length: trimmed.utf16.count)),
+           let range = Range(match.range, in: trimmed) {
+            let head = String(trimmed[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !head.isEmpty { return head }
+        }
+        for sep in [", ", " × ", " x "] {
+            if let r = trimmed.range(of: sep, options: [.caseInsensitive]) {
+                let head = String(trimmed[..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if head.count >= 2 { return head }
+            }
+        }
+        return trimmed
+    }
+
+    public func getCatalogArtistDetail(
+        artistId: String?,
+        artistName: String,
+        storefront: String = ""
+    ) async -> (id: String, name: String, genre: String, artwork: String, url: String, songs: [TrackInfo], albums: [AlbumInfo])? {
+        guard let token = getDeveloperToken() else { return nil }
+        let sf = Self.sanitizedStorefront(storefront, fallback: getUserStorefront())
+        let lang = getPreferredLanguageTag()
+
+        var resolvedId = (artistId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if Int(resolvedId) == nil || (Int(resolvedId) ?? 0) <= 0 {
+            resolvedId = ""
+        }
+
+        let cleanName = artistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let primaryName = Self.extractPrimaryArtistName(cleanName)
+
+        func searchArtistId(term: String) async -> String? {
+            let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty,
+                  let searchURL = Self.makeAppleMusicAPIURL(
+                      path: "/v1/catalog/\(sf)/search",
+                      queryItems: [
+                          URLQueryItem(name: "term", value: q),
+                          URLQueryItem(name: "types", value: "artists"),
+                          URLQueryItem(name: "limit", value: "8"),
+                          URLQueryItem(name: "l", value: lang)
+                      ]
+                  ) else { return nil }
+            var req = URLRequest(url: searchURL, timeoutInterval: 4.5)
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let uToken = getUserToken(), !uToken.isEmpty {
+                req.setValue(uToken, forHTTPHeaderField: "Music-User-Token")
+            }
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.setValue(lang, forHTTPHeaderField: "Accept-Language")
+            guard let (data, resp) = try? await session.data(for: req),
+                  let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let results = json["results"] as? [String: Any],
+                  let artistsObj = results["artists"] as? [String: Any],
+                  let items = artistsObj["data"] as? [[String: Any]], !items.isEmpty else {
+                return nil
+            }
+            let qFold = q.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            if let exact = items.first(where: { item in
+                let cand = ((item["attributes"] as? [String: Any])?["name"] as? String ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                return cand == qFold
+            }), let eid = exact["id"] as? String, Self.isValidResourceIdentifier(eid) {
+                return eid
+            }
+            if let firstId = items.first?["id"] as? String, Self.isValidResourceIdentifier(firstId) {
+                return firstId
+            }
+            return nil
+        }
+
+        if resolvedId.isEmpty && !cleanName.isEmpty {
+            resolvedId = await searchArtistId(term: cleanName) ?? ""
+            if resolvedId.isEmpty && primaryName.caseInsensitiveCompare(cleanName) != .orderedSame {
+                resolvedId = await searchArtistId(term: primaryName) ?? ""
+            }
+        }
+        guard !resolvedId.isEmpty, Self.isValidResourceIdentifier(resolvedId) else { return nil }
+
+        guard let detailURL = Self.makeAppleMusicAPIURL(
+            path: "/v1/catalog/\(sf)/artists/\(resolvedId)",
+            queryItems: [
+                URLQueryItem(name: "views", value: "top-songs,full-albums"),
+                URLQueryItem(name: "include", value: "albums"),
+                URLQueryItem(name: "extend", value: "audioVariants"),
+                URLQueryItem(name: "l", value: lang)
+            ]
+        ) else { return nil }
+
+        var req = URLRequest(url: detailURL, timeoutInterval: 5.5)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let uToken = getUserToken(), !uToken.isEmpty {
+            req.setValue(uToken, forHTTPHeaderField: "Music-User-Token")
+        }
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue(lang, forHTTPHeaderField: "Accept-Language")
+
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dataArr = json["data"] as? [[String: Any]],
+              let artistObj = dataArr.first,
+              let parsedArtist = parseCatalogArtist(artistObj) else {
+            return nil
+        }
+
+        let resolvedName = (parsedArtist["name"] as? String) ?? (!cleanName.isEmpty ? cleanName : primaryName)
+        let genre = (parsedArtist["genre"] as? String) ?? ""
+        var artwork = (parsedArtist["artwork"] as? String) ?? ""
+        let artistUrl = (parsedArtist["url"] as? String) ?? ""
+
+        var songs: [TrackInfo] = []
+        var albums: [AlbumInfo] = []
+        var seenAlbumIds = Set<String>()
+
+        let views = artistObj["views"] as? [String: Any]
+        if let topSongsObj = views?["top-songs"] as? [String: Any],
+           let songItems = topSongsObj["data"] as? [[String: Any]] {
+            for (idx, item) in songItems.enumerated() {
+                guard let sDict = parseCatalogSong(item) else { continue }
+                let sid = (sDict["id"] as? String) ?? ""
+                let art = (sDict["artwork"] as? String) ?? ""
+                songs.append(TrackInfo(
+                    id: sid,
+                    numericId: Int(sid),
+                    name: (sDict["name"] as? String) ?? "",
+                    artist: (sDict["artist"] as? String) ?? resolvedName,
+                    album: (sDict["album"] as? String) ?? "",
+                    duration: (sDict["duration"] as? Double) ?? 0.0,
+                    hasArtwork: !art.isEmpty,
+                    artworkUrl: art,
+                    favorited: false,
+                    isLocal: false,
+                    url: sDict["url"] as? String,
+                    previewUrl: sDict["preview_url"] as? String,
+                    index: idx + 1,
+                    catalogId: sid
+                ))
+            }
+        }
+
+        let fullAlbumsData = ((views?["full-albums"] as? [String: Any])?["data"] as? [[String: Any]]) ?? []
+        let relAlbumsData = (((artistObj["relationships"] as? [String: Any])?["albums"] as? [String: Any])?["data"] as? [[String: Any]]) ?? []
+        for item in (fullAlbumsData + relAlbumsData) {
+            guard let aDict = parseCatalogAlbum(item) else { continue }
+            let aid = (aDict["id"] as? String) ?? ""
+            guard !aid.isEmpty, seenAlbumIds.insert(aid).inserted else { continue }
+            albums.append(AlbumInfo(
+                id: aid,
+                name: (aDict["name"] as? String) ?? "",
+                artist: (aDict["artist"] as? String) ?? resolvedName,
+                artwork: (aDict["artwork"] as? String) ?? "",
+                releaseDate: aDict["release_date"] as? String,
+                trackCount: aDict["track_count"] as? Int,
+                genre: genre.isEmpty ? nil : genre,
+                url: aDict["url"] as? String
+            ))
+        }
+
+        albums.sort { lhs, rhs in
+            let lDate = lhs.releaseDate ?? ""
+            let rDate = rhs.releaseDate ?? ""
+            if lDate != rDate { return lDate > rDate }
+            return lhs.name < rhs.name
+        }
+
+        if artwork.isEmpty {
+            artwork = albums.first(where: { !$0.artwork.isEmpty })?.artwork
+                ?? songs.first(where: { !$0.artworkUrl.isEmpty })?.artworkUrl
+                ?? ""
+        }
+
+        return (
+            id: resolvedId,
+            name: resolvedName,
+            genre: genre,
+            artwork: artwork,
+            url: artistUrl,
+            songs: songs,
+            albums: albums
+        )
     }
 
     internal func parseCatalogPlaylist(_ item: [String: Any]) -> [String: Any]? {

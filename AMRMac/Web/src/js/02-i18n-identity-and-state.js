@@ -11,6 +11,17 @@
       .replace(/^✨\s*ИИ-подбор по вайбу «(.+)»$/i, '✨ AI Vibe Mix from "$1"')
       .replace(/^ИИ-микс:\s*(.+)$/i, 'AI Mix: $1')
       .replace(/^Перейти к альбому «(.+)»$/i, 'Go to Album "$1"')
+      .replace(/^Перейти к исполнителю «(.+)»$/i, 'Go to Artist "$1"')
+      .replace(/^«(.+)» сыграет следующим$/i, 'Playing next: "$1"')
+      .replace(/^«(.+)» добавлен в очередь$/i, 'Added to queue: "$1"')
+      .replace(/^В очередь \(след\.\):\s*(.+)$/i, 'Playing next: $1')
+      .replace(/^Добавлено в очередь:\s*(.+)$/i, 'Added to queue: $1')
+      .replace(/^Включение усилителя\s+(.+)\s+\((\d+)\s*с\)…$/i, 'Powering on $1 ($2s)…')
+      .replace(/^Включение усилителя\s+(.+)…$/i, 'Powering on $1…')
+      .replace(/^⚡\s*Включение усилителя\s+(.+)\.\.\.$/i, '⚡ Powering on $1...')
+      .replace(/^🌙\s*(.+)\s+переведён в Standby$/i, '🌙 $1 set to Standby')
+      .replace(/^Найти в каталоге:\s*«(.+)»$/i, 'Search catalog for "$1"')
+      .replace(/^В медиатеке сохранено\s*(\d+)\s*трек(?:ов|а)?\s*этого исполнителя$/i, '$1 songs by this artist saved in your Library')
       .replace(/^Поиск:\s*(.+)$/i, 'Search: $1')
       .replace(/^Запуск «Моей станции»\.\.\.$/i, 'Starting My Station...')
       .replace(/^Запуск «Станции открытий»\.\.\.$/i, 'Starting Discovery Station...')
@@ -31,6 +42,12 @@
       .replace(/^Запуск\s+(.+)\.\.\.$/i, 'Starting $1...')
       .replace(/^Очередь AMR\s*·\s*(\d+)\s*трек(?:ов|а)?$/i, 'AMR Queue · $1 tracks')
       .replace(/^(\d+)\s*трек(?:ов|а)?\s+в очереди$/i, '$1 tracks in queue')
+      .replace(/^Установлена актуальная версия\s+v?([\d.\-a-z]+)$/i, 'AMR v$1 is up to date')
+      .replace(/^Установленная версия:\s*AMR\s+v?([\d.\-a-z]+)$/i, 'Installed version: AMR v$1')
+      .replace(/^Доступна новая версия:\s*AMR\s+v?([\d.\-a-z]+)(.*)$/i, 'New version available: AMR v$1$2')
+      .replace(/^Загрузка AMR\s+v?([\d.\-a-z]+)\s*\((\d+)%\)…$/i, 'Downloading AMR v$1 ($2%)…')
+      .replace(/^Установка AMR\s+v?([\d.\-a-z]+)\s+и перезапуск сервера…$/i, 'Installing AMR v$1 and restarting server…')
+      .replace(/^Обновить до\s+v?([\d.\-a-z]+)$/i, 'Update to v$1')
       .replace(/Последний коммит:\s*([^\s(]+)\s*\(([^)]+)\)\s*•\s*(.+)/i, 'Latest commit: $1 ($2) • $3')
       .replace(/UID:\s*([^\s•]+)\s*•\s*Авторизовано на Mac/i, 'UID: $1 • Authorized on Mac')
       .replace(/Попытка переподключения через (\d+)с\.\.\. \(попытка (\d+)\)/i, 'Reconnecting in $1s... (attempt $2)')
@@ -82,6 +99,11 @@
       .replace(/Сетевой (Hi-Res|Lossless|PCM) стриминг \(([^)]+)\)\s*•\s*(.+)/i, 'Network $1 Streaming ($2) • $3')
       .replace(/Сетевой стример\s*•\s*До 192 кГц Hi-Res\s*•\s*(.+)/i, 'Network Streamer • Up to 192 kHz Hi-Res • $1')
       .replace(/\((\d+)\s*частот\)/i, '($1 rates)')
+      .replace(/(\d+)\s*из\s*(\d+)\s*ветв(?:ей|и|ь)\s*\(Авто\)/gi, '$1 of $2 branches (Auto)')
+      .replace(/(\d+)\s*из\s*(\d+)\s*ветв(?:ей|и|ь)/gi, '$1 of $2 branches')
+      .replace(/(\d+)\/(\d+)\s*ветв(?:ей|и|ь)\s*\(Авто\)/gi, '$1/$2 branches (Auto)')
+      .replace(/(\d+)\/(\d+)\s*ветв(?:ей|и|ь)/gi, '$1/$2 branches')
+      .replace(/(\d+)\s*ветв(?:ей|и|ь)/gi, '$1 branches')
       .replace(/Буфер\s*(\d+(?:\.\d+)?)%/gi, 'Buffer $1%')
       .replace(/Ширина M\/S:/g, 'M/S Width:')
       .replace(/Баланс L\/R:/g, 'L/R Balance:')
@@ -118,6 +140,9 @@
       .replace(/(\d+)\s*из\s*(\d+)\s*(?:трек(?:ов|а)?|tracks)\s*в медиатеке/gi, '$1 of $2 tracks in Library')
       .replace(/(\d+)\s*из\s*(\d+)\s*в медиатеке/gi, '$1 of $2 in Library')
       .replace(/^Удалено из медиатеки:\s*(.+)$/i, 'Removed from Library: $1')
+      .replace(/^🌙\s*Таймер сна:\s*(\d+)\s*мин$/i, '🌙 Sleep Timer: $1 min')
+      .replace(/^Альбом:\s*(.+)$/i, 'Album: $1')
+      .replace(/^Артист:\s*(.+)$/i, 'Artist: $1')
       .replace(/(\d+)\s*стр\./gi, '$1 pp.')
       .replace(/Страница\s*(\d+)/gi, 'Page $1');
     return out;
@@ -494,6 +519,31 @@
     inviteToken: initialDeviceProfile.inviteToken || '',
     shareAccessUrl: '',
     lockScreenControls: initialDeviceProfile.lockScreenControls,
+    showVolumeStepButtons: (() => {
+      try {
+        return localStorage.getItem('amr_show_vol_step_buttons') === 'true';
+      } catch (_) {
+        return false;
+      }
+    })(),
+    stereoMasterEnforced: true,
+    isDucked: false,
+    signalActiveTab: 'path',
+    standbyVisualMode: (() => {
+      try {
+        const saved = localStorage.getItem('amr_standby_visual_mode');
+        if (saved === 'minimal') return 'minimal';
+      } catch (_) {}
+      return 'rta';
+    })(),
+    standbyOledProtection: (() => {
+      try {
+        return localStorage.getItem('amr_standby_oled_protection') !== 'false';
+      } catch (_) {
+        return true;
+      }
+    })(),
+    wledEnabled: false,
     allowDacSelection: true,
     allowDspPresetSelection: true,
     allowRoomMeasurement: true,
@@ -542,6 +592,9 @@
     searchReqSeq: 0,
     lastAiCurateSentAt: 0,
     lastLibraryAddTarget: '',
+    lastLibraryAddTrack: null,
+    optimisticAddedTracks: [],
+    searchReturnToBooklet: false,
     isAddingDetailToLibrary: false,
     lastDetailLibraryAddKey: '',
     lastDetailLibraryAddId: '',
@@ -561,14 +614,21 @@
     duration: 0,
     volume: (() => {
       try {
+        const isAmp = localStorage.getItem('amr_amp_volume_control') === 'true' && localStorage.getItem('amr_lock_volume_100') !== 'false';
+        const ampCap = Number(localStorage.getItem('amr_amp_max_volume')) || 80;
         const raw = localStorage.getItem('amr_last_volume');
         if (raw !== null && !isNaN(Number(raw))) {
-          return Math.max(0, Math.min(100, Number(raw)));
+          const parsed = Math.max(0, Math.min(100, Number(raw)));
+          if (isAmp) {
+            return Math.min(ampCap, parsed >= 95 ? 20 : parsed);
+          }
+          return parsed;
         }
+        if (isAmp) return 20;
       } catch (_) {}
-      return 100;
+      return 25;
     })(),
-    previousVolume: 100,
+    previousVolume: 25,
     lockVolume100: (() => {
       try {
         const raw = localStorage.getItem('amr_lock_volume_100');
@@ -610,6 +670,20 @@
       }
     })(),
     ampConnected: false,
+    hasReceivedAmpStatusFromServer: false,
+    ampFirstDisconnectedSeenAt: 0,
+    ampEndpoint: '',
+    ampReconnecting: false,
+    ampReconnectAttempt: 0,
+    ampNextRetrySec: null,
+    ampLastError: '',
+    ampManualReconnectPendingUntil: 0,
+    ampPoweredOn: null,
+    ampWarmingUp: false,
+    ampWarmupRemainingSec: 0,
+    ampPowerOnDelaySec: 5,
+    ampIdleStandbySec: 900,
+    pendingAmpPowerUntil: 0,
     isDlnaActive: (() => {
       try {
         return localStorage.getItem('amr_is_dlna_active') === 'true';
@@ -620,6 +694,8 @@
     isDraggingVolume: false,
     shuffle: false,
     repeatMode: 'off', // 'off', 'one', 'all'
+    stopAfterCurrent: false,
+    pendingStopAfterUntil: 0,
     audioQuality: 'Lossless (ALAC 24-bit/48kHz)',
     track: null,
     queue: {
@@ -627,8 +703,13 @@
       history: [],
       currentIndex: 0,
       totalTracks: 0,
-      playlist: ''
+      playlist: '',
+      revision: 0
     },
+    pendingQueueMutations: 0,
+    queueMutationSeq: 0,
+    lastSentQueueMutationId: 0,
+    lastQueueMutationSentAt: 0,
     playlists: [],
     libraryAlbums: [],
     libraryRecent: {
@@ -640,6 +721,9 @@
     libraryArtistsLoaded: false,
     libraryArtistFilter: '',
     currentLibraryArtistDetail: null,
+    currentArtistSource: 'catalog',
+    artistDetailReturnOrigin: null,
+    artistFallbackToSearchOnEmpty: false,
     librarySongs: [],
     librarySongsLoaded: false,
     librarySongsFilter: '',
@@ -682,6 +766,37 @@
     dacMutingGuardEnabled: false,
     dacMutingGuardMs: 100,
     audioDevices: [],
+    dspSelectedMode: 'passthrough',
+    hiresBridgeInstalled: true,
+    dspTrellisOrder: 8,
+    dspConfiguredTrellisOrder: 8,
+    dspTrellisBranches: 16,
+    dspConfiguredTrellisBranches: 16,
+    dspTrellisGovernorActive: false,
+    signalPathTopologyLoaded: false,
+    signalPathTopology: {
+      device_uid: '',
+      device_name: '',
+      nodes: [],
+      dac_name_override: '',
+      dac_connection_label: '',
+      amp_role: 'integrated_amp',
+      amp_name_override: '',
+      amp_connection_label: ''
+    },
+    softwareUpdateLoaded: false,
+    softwareUpdate: {
+      current_version: '3.1.0',
+      latest_version: '3.1.0',
+      phase: 'idle',
+      update_available: false,
+      is_busy: false,
+      progress: 0,
+      can_install_remotely: true,
+      cannot_install_reason: '',
+      error: '',
+      release: null
+    },
 
     // Apple MusicKit & User Token (region & locale resolved dynamically from account)
     hasUserToken: false,

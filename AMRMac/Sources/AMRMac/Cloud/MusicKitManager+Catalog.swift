@@ -250,14 +250,25 @@ extension MusicKitManager {
         }
     }
 
-    public func cacheTrackArtworkUrl(_ url: String, name: String, artist: String, album: String = "", persist: Bool = true) {
+    public func cacheTrackArtworkUrl(
+        _ url: String,
+        name: String,
+        artist: String,
+        album: String = "",
+        catalogId: String? = nil,
+        persist: Bool = true
+    ) {
         let cleanUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard cleanUrl.hasPrefix("http://") || cleanUrl.hasPrefix("https://") else { return }
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCid = (catalogId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
         var storedKeys: [String] = []
+        if Self.isValidResourceIdentifier(cleanCid) && cleanCid != "0" {
+            storedKeys.append("cid|\(cleanCid)")
+        }
         if !cleanName.isEmpty {
             let lowerName = cleanName.lowercased()
             let lowerArtist = cleanArtist.lowercased()
@@ -267,6 +278,8 @@ extension MusicKitManager {
             if !lowerAlbum.isEmpty {
                 storedKeys.append("\(lowerName)|\(lowerArtist)|\(lowerAlbum)")
             }
+        }
+        if !storedKeys.isEmpty {
             withLock {
                 for k in storedKeys {
                     if trackArtworkCache[k] == nil {
@@ -316,10 +329,31 @@ extension MusicKitManager {
         }
     }
 
-    public func getCachedTrackArtwork(name: String, artist: String, album: String = "") -> String? {
+    public func getCachedTrackArtwork(
+        name: String,
+        artist: String,
+        album: String = "",
+        catalogId: String? = nil
+    ) -> String? {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let explicitCid = (catalogId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCid: String? = {
+            if Self.isValidResourceIdentifier(explicitCid) && explicitCid != "0" {
+                return explicitCid
+            }
+            if !cleanName.isEmpty {
+                return getCachedTrackCatalogId(name: cleanName, artist: cleanArtist, album: cleanAlbum)
+            }
+            return nil
+        }()
+
+        if let cid = resolvedCid, Self.isValidResourceIdentifier(cid), cid != "0" {
+            if let byCid = withLock({ trackArtworkCache["cid|\(cid)"] }), !byCid.isEmpty {
+                return byCid
+            }
+        }
 
         if !cleanName.isEmpty {
             let exactHit: String? = withLock {

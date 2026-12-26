@@ -4,7 +4,7 @@
       <div class="modal-header">
         <div class="modal-title-wrap">
           <h3 class="modal-title">Система и Устройство</h3>
-          <span class="modal-tag">AMR v3.0.1</span>
+          <span id="amr-info-modal-tag" class="modal-tag">AMR v3.1.0</span>
         </div>
         <button id="btn-close-amr-info" class="modal-close" type="button" aria-label="Закрыть">&times;</button>
       </div>
@@ -18,7 +18,7 @@
             </svg>
           </div>
           <div class="signal-verified-info">
-            <div class="signal-verified-title">AMR — Audio &amp; Music Remote v3.0.1</div>
+            <div id="amr-info-verified-title" class="signal-verified-title">AMR — Audio &amp; Music Remote v3.1.0</div>
             <div class="signal-verified-desc">Авторизованный клиент • Bit-Perfect CoreAudio • vDSP FFT</div>
           </div>
         </div>
@@ -63,6 +63,30 @@
             <div class="signal-connector-line"></div>
           </div>
 
+          <!-- Node 1b: Remote Server Software Update (GitHub Releases Headless OTA) -->
+          <div class="signal-node">
+            <div id="amr-sw-update-node-dot" class="signal-node-dot active"></div>
+            <div class="signal-node-main">
+              <div class="signal-node-top">
+                <span class="signal-node-badge">ОБНОВЛЕНИЕ СЕРВЕРА</span>
+                <span id="amr-sw-update-badge" class="signal-node-format highlight-green">АКТУАЛЬНО</span>
+              </div>
+              <div id="amr-sw-update-title" class="signal-node-name">Установлена актуальная версия v3.1.0</div>
+              <div id="amr-sw-update-meta" class="signal-node-meta">Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS</div>
+              <div id="amr-sw-update-progress-track" class="sw-update-progress-track hidden">
+                <div id="amr-sw-update-progress-fill" class="sw-update-progress-fill" style="width: 0%;"></div>
+              </div>
+              <div class="amr-share-actions-row amr-sw-update-actions-row">
+                <button id="btn-amr-check-updates" class="amr-share-sub-btn" type="button">Проверить обновления</button>
+                <button id="btn-amr-install-update" class="amr-update-primary-btn hidden" type="button">Обновить и перезапустить</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="signal-connector">
+            <div class="signal-connector-line"></div>
+          </div>
+
           <!-- Node 2: Client Device Identity -->
           <div class="signal-node">
             <div class="signal-node-dot active"></div>
@@ -98,50 +122,92 @@
               <span class="ios-switch-slider"></span>
             </label>
           </div>
+
+          <div class="signal-connector">
+            <div class="signal-connector-line"></div>
+          </div>
+
+          <!-- Node 4: Client-Local Volume Fine-Step Buttons (− / +) -->
+          <div class="signal-node">
+            <div id="amr-vol-step-node-dot" class="signal-node-dot"></div>
+            <div class="signal-node-main">
+              <div class="signal-node-top">
+                <span class="signal-node-badge">ИНТЕРФЕЙС ГРОМКОСТИ</span>
+                <span id="amr-vol-step-state-badge" class="signal-node-format">СКРЫТО</span>
+              </div>
+              <div class="signal-node-name">Кнопки громкости «− / +»</div>
+              <div class="signal-node-meta">Локальная настройка этого устройства: кнопки точного шага ±1% по бокам слайдера громкости</div>
+            </div>
+            <label class="ios-switch amr-node-switch" aria-label="Кнопки громкости − / +">
+              <input type="checkbox" id="amr-vol-step-buttons-checkbox">
+              <span class="ios-switch-slider"></span>
+            </label>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Top Bar / TV Mode Settings Popover (WLED DDP Mode Selector) -->
-  <div id="top-settings-popover" class="top-settings-popover hidden" aria-hidden="true" role="dialog" aria-label="Режим работы WLED DDP">
+  <!-- Top Bar / TV Mode Settings Popover (Display, OLED Burn-In Shield & WLED DRGB) -->
+  <div id="top-settings-popover" class="top-settings-popover hidden" aria-hidden="true" role="dialog" aria-label="Настройки экрана и подсветки">
     <div class="top-settings-header">
       <div class="top-settings-title-group">
-        <span class="top-settings-badge">UDP 4048 · DDP</span>
-        <h4 class="top-settings-title">WLED Подсветка</h4>
+        <span id="top-settings-badge" class="top-settings-badge">STANDBY · OLED</span>
+        <h4 id="top-settings-title" class="top-settings-title">Экран и Подсветка</h4>
       </div>
       <button id="btn-close-top-settings" class="top-settings-close" type="button" aria-label="Закрыть">&times;</button>
     </div>
     <div class="top-settings-body">
-      <div class="top-settings-field">
-        <label class="top-settings-label" for="wled-mode-select">Режим работы</label>
-        <select id="wled-mode-select" class="top-settings-select">
-          <option value="off">Без подсветки</option>
-          <option value="vu_center">Симметричный пульс (раскрытие от центра)</option>
-          <option value="shockwave">Ударная волна (кольца бита от центра)</option>
-          <option value="harmonic">Гармонический резонанс (волны цвета от центра)</option>
-          <option value="supernova">Сверхновая (ядро бита и корона от центра)</option>
-          <option value="prism_center">Призма от центра (перелив оттенков обложки)</option>
-          <option value="duet_wings">Встречный импульс (бас в центре · верх с краёв)</option>
-          <option value="spectrum">Спектральный эквалайзер (Бас · Вокал · Верх)</option>
-          <option value="breathing">Синусоида ритма (контрастная волна от центра)</option>
-          <option value="ambilight">Живой Ambilight (16 зон + пульс музыки)</option>
-          <option value="static">Статичная палитра обложки</option>
-        </select>
+      <div id="standby-display-settings-group" class="standby-display-settings-group">
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="standby-visual-mode-select">Фон StandBy / TV</label>
+          <select id="standby-visual-mode-select" class="top-settings-select">
+            <option value="rta">32-полосный RTA спектр</option>
+            <option value="minimal">Минимализм OLED</option>
+          </select>
+        </div>
+        <div class="top-settings-switch-row">
+          <div class="top-settings-switch-texts">
+            <span class="top-settings-switch-title">Сдвиг пикселей и автозатемнение</span>
+            <span class="top-settings-switch-sub">Tandem OLED Shield (орбита ±4 px и dim через 5 мин)</span>
+          </div>
+          <label class="ios-switch" aria-label="Сдвиг пикселей и автозатемнение">
+            <input type="checkbox" id="standby-oled-shield-checkbox" checked>
+            <span class="ios-switch-slider"></span>
+          </label>
+        </div>
       </div>
-      <div class="top-settings-field">
-        <label class="top-settings-label" for="wled-idle-timeout-select">Автоотключение на паузе</label>
-        <select id="wled-idle-timeout-select" class="top-settings-select">
-          <option value="0">Никогда (оставлять приглушённый фон)</option>
-          <option value="15">Через 15 секунд</option>
-          <option value="30">Через 30 секунд</option>
-          <option value="60">Через 1 минуту</option>
-          <option value="120">Через 2 минуты</option>
-          <option value="300" selected>Через 5 минут</option>
-          <option value="600">Через 10 минут</option>
-          <option value="900">Через 15 минут</option>
-          <option value="1800">Через 30 минут</option>
-        </select>
+      <div id="wled-settings-fields-group" class="wled-settings-fields-group">
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="wled-mode-select">Режим работы WLED DDP</label>
+          <select id="wled-mode-select" class="top-settings-select">
+            <option value="off">Без подсветки</option>
+            <option value="vu_center">Симметричный пульс (раскрытие от центра)</option>
+            <option value="shockwave">Ударная волна (кольца бита от центра)</option>
+            <option value="harmonic">Гармонический резонанс (волны цвета от центра)</option>
+            <option value="supernova">Сверхновая (ядро бита и корона от центра)</option>
+            <option value="prism_center">Призма от центра (перелив оттенков обложки)</option>
+            <option value="duet_wings">Встречный импульс (бас в центре · верх с краёв)</option>
+            <option value="spectrum">Спектральный эквалайзер (Бас · Вокал · Верх)</option>
+            <option value="breathing">Синусоида ритма (контрастная волна от центра)</option>
+            <option value="ambilight">Живой Ambilight (16 зон + пульс музыки)</option>
+            <option value="static">Статичная палитра обложки</option>
+          </select>
+        </div>
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="wled-idle-timeout-select">Автоотключение на паузе</label>
+          <select id="wled-idle-timeout-select" class="top-settings-select">
+            <option value="0">Никогда (оставлять приглушённый фон)</option>
+            <option value="15">Через 15 секунд</option>
+            <option value="30">Через 30 секунд</option>
+            <option value="60">Через 1 минуту</option>
+            <option value="120">Через 2 минуты</option>
+            <option value="300" selected>Через 5 минут</option>
+            <option value="600">Через 10 минут</option>
+            <option value="900">Через 15 минут</option>
+            <option value="1800">Через 30 минут</option>
+          </select>
+        </div>
       </div>
     </div>
   </div>
@@ -182,6 +248,24 @@
       </div>
     </div>
   </div>
+
+  <!-- Pure OLED New Playlist Modal (Save Queue or Create Playlist with Track) -->
+  <div id="new-playlist-modal" class="modal-backdrop confirm-modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Новый плейлист">
+    <div class="modal-card confirm-modal-card new-playlist-modal-card">
+      <h3 id="new-playlist-modal-title" class="confirm-modal-title">Новый плейлист</h3>
+      <p id="new-playlist-modal-desc" class="confirm-modal-desc">Введите название плейлиста для сохранения в медиатеке Apple Music.</p>
+      <div class="new-playlist-input-wrap">
+        <input id="new-playlist-name-input" class="new-playlist-name-input" type="text" maxlength="80" placeholder="Название плейлиста" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="confirm-modal-actions">
+        <button id="btn-new-playlist-cancel" class="btn-secondary-action confirm-btn-cancel" type="button">Отмена</button>
+        <button id="btn-new-playlist-save" class="btn-primary-action confirm-btn-ok" type="button">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating OLED Context Menu (Right-Click / Long-Press on Tracks, Albums & Playlists) -->
+  <div id="amr-context-menu" class="amr-context-menu hidden" role="menu" aria-hidden="true"></div>
 
   <!-- Busy / Action Loading Overlay -->
   <div id="busy-overlay" class="busy-overlay hidden" aria-hidden="true" role="status">

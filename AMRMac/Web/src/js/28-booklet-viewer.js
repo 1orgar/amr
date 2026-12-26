@@ -11,8 +11,26 @@
     targetAlbum: '',
     targetArtist: '',
     targetAlbumId: '',
-    lastCheckedTrackKey: ''
+    lastCheckedTrackKey: '',
+    returnContext: null
   };
+
+  function syncSearchBookletReturnUI() {
+    const btn = dom.btnBackSearchBooklet || document.getElementById('btn-back-search-booklet');
+    if (!btn) return;
+    const show = Boolean(state.searchReturnToBooklet && bookletState.returnContext);
+    btn.classList.toggle('hidden', !show);
+    const span = btn.querySelector('span');
+    if (span) {
+      span.textContent = translateTextToEn('Буклет');
+    }
+  }
+
+  function clearBookletReturnContext() {
+    bookletState.returnContext = null;
+    state.searchReturnToBooklet = false;
+    syncSearchBookletReturnUI();
+  }
 
   const bookletAvailabilityCache = new Map();
 
@@ -192,6 +210,11 @@
     const modal = document.getElementById('booklet-viewer-modal');
     if (!modal) return;
 
+    const isReturningFromCredit = Boolean(customTarget && customTarget.isReturningFromCredit);
+    if (!isReturningFromCredit) {
+      clearBookletReturnContext();
+    }
+
     const album = (customTarget && customTarget.album)
       || (state.track && state.track.album)
       || '';
@@ -200,6 +223,12 @@
       || '';
     const albumId = (customTarget && customTarget.albumId) || '';
     const trackName = (state.track && state.track.name) || '';
+    const restoreScrollTop = (customTarget && Number(customTarget.restoreScrollTop) > 0)
+      ? Number(customTarget.restoreScrollTop)
+      : 0;
+    const preloadedInfo = (customTarget && customTarget.preloadedInfo && customTarget.preloadedInfo.available)
+      ? customTarget.preloadedInfo
+      : null;
 
     if (!album) {
       showToast('У текущего трека нет буклета Apple Music');
@@ -219,7 +248,7 @@
 
     const btnOpenNowPlaying = document.getElementById('btn-open-booklet');
     const btnOpenStandby = document.getElementById('standby-btn-booklet');
-    if (!customTarget) {
+    if (!customTarget || (!albumId && state.track && state.track.album === album)) {
       if (btnOpenNowPlaying) btnOpenNowPlaying.classList.add('active');
       if (btnOpenStandby) btnOpenStandby.classList.add('active');
     }
@@ -232,11 +261,29 @@
     const listEl = document.getElementById('booklet-pages-list');
     const viewport = document.getElementById('booklet-viewport');
 
+    if (preloadedInfo) {
+      if (loadingEl) loadingEl.classList.add('hidden');
+      applyBookletInfo(preloadedInfo);
+      if (viewport) {
+        viewport.scrollTop = restoreScrollTop;
+        requestAnimationFrame(() => {
+          viewport.scrollTop = restoreScrollTop;
+        });
+      }
+      return;
+    }
+
     if (loadingEl) loadingEl.classList.remove('hidden');
     if (listEl) listEl.innerHTML = '';
     if (viewport) viewport.scrollTop = 0;
 
     await fetchAndRenderBooklet({ album, artist, albumId, trackName, refresh: false });
+    if (viewport && restoreScrollTop > 0) {
+      viewport.scrollTop = restoreScrollTop;
+      requestAnimationFrame(() => {
+        viewport.scrollTop = restoreScrollTop;
+      });
+    }
   }
 
   function closeBookletViewer() {
@@ -295,12 +342,394 @@
     renderBookletSequentialPages();
   }
 
+  function parseBookletCreditEntry(rawEntry) {
+    const cleaned = String(rawEntry || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return null;
+    const parenMatch = cleaned.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+    if (parenMatch && parenMatch[1].trim()) {
+      return {
+        name: parenMatch[1].trim(),
+        role: parenMatch[2].trim()
+      };
+    }
+    const sepMatch = cleaned.match(/^([^—–:]+?)\s*(?:—|–|:)\s*(.+)$/);
+    if (sepMatch && sepMatch[1].trim() && sepMatch[2].trim()) {
+      return {
+        name: sepMatch[1].trim(),
+        role: sepMatch[2].trim()
+      };
+    }
+    return { name: cleaned, role: '' };
+  }
+
+  function splitBookletComposers(composerStr) {
+    const raw = String(composerStr || '').trim();
+    if (!raw) return [];
+    return raw
+      .split(/\s*(?:,|;|\/|&|\band\b|\bи\b)\s*/i)
+      .map(part => parseBookletCreditEntry(part))
+      .filter(Boolean);
+  }
+
+  function cleanLabelOrStudioQuery(rawStr) {
+    let s = String(rawStr || '')
+      .replace(/^[℗©\s0-9-]+/, '')
+      .replace(/\b(under exclusive license.*|all rights reserved.*|a division of.*|inc\.?|llc\.?|ltd\.?|corp\.?)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^[,.\-–—\s]+|[,.\-–—\s]+$/g, '')
+      .trim();
+    return s || String(rawStr || '').trim();
+  }
+
+  function renderBookletCreditChipHtml(name, role = '', kind = 'person') {
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName === '—') return '';
+    const cleanRole = String(role || '').trim();
+    const kindClass = (kind === 'studio' || kind === 'label' || kind === 'sample') ? ` is-${kind}` : '';
+    const tipText = translateTextToEn('Нажмите на участника, студию или лейбл для перехода к работам');
+    return `<button type="button" class="booklet-credit-chip${kindClass}" data-credit-query="${escapeHtml(cleanName)}" data-credit-kind="${escapeHtml(kind)}" title="${escapeHtml(`${cleanName} — ${tipText}`)}">` +
+      `<span class="booklet-credit-chip-name">${escapeHtml(cleanName)}</span>` +
+      (cleanRole ? `<span class="booklet-credit-chip-role">(${escapeHtml(cleanRole)})</span>` : '') +
+      `</button>`;
+  }
+
+  function resolveUnderlyingOriginBeforeBookletLeave() {
+    if (dom.playlistDetailPane && !dom.playlistDetailPane.classList.contains('hidden') && state.currentPlaylistDetail) {
+      return 'playlist-detail';
+    }
+    if (dom.libraryArtistDetailPane && !dom.libraryArtistDetailPane.classList.contains('hidden') && state.currentLibraryArtistDetail) {
+      return 'artist-detail';
+    }
+    return (typeof resolveCurrentBrowseOrigin === 'function') ? resolveCurrentBrowseOrigin() : 'library';
+  }
+
+  function restoreUnderlyingViewBeforeBookletReopen(origin, savedArtistSnapshot = null, savedPlaylistSnapshot = null) {
+    if (dom.libraryArtistDetailPane) dom.libraryArtistDetailPane.classList.add('hidden');
+    if (origin === 'playlist-detail' && dom.playlistDetailPane) {
+      if (savedPlaylistSnapshot && savedPlaylistSnapshot.detail) {
+        const curDet = state.currentPlaylistDetail;
+        const curKey = `${(curDet && curDet.id) || ''}|${(curDet && (curDet.name || curDet.title)) || ''}`;
+        const snapDet = savedPlaylistSnapshot.detail;
+        const snapKey = `${snapDet.id || ''}|${snapDet.name || snapDet.title || ''}`;
+        if (!curDet || curKey !== snapKey) {
+          if (snapDet.isAlbum) {
+            openAlbumDetail(snapDet, savedPlaylistSnapshot.returnOrigin || 'library', {
+              source: savedPlaylistSnapshot.albumSource || 'catalog'
+            });
+          } else {
+            openPlaylistDetail(snapDet, savedPlaylistSnapshot.returnOrigin || 'playlists');
+          }
+          return;
+        }
+        state.detailReturnOrigin = savedPlaylistSnapshot.returnOrigin || 'library';
+        syncDetailBackLabel(state.detailReturnOrigin);
+      }
+      if (state.currentPlaylistDetail) {
+        navigateToView('view-library', 'library', true);
+        if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
+        dom.playlistDetailPane.classList.remove('hidden');
+        syncNavHighlightForDetailOrigin(state.detailReturnOrigin || 'library');
+        return;
+      }
+    }
+    if (origin === 'artist-detail' && savedArtistSnapshot && dom.libraryArtistDetailPane) {
+      state.currentLibraryArtistDetail = savedArtistSnapshot.detail;
+      state.artistDetailReturnOrigin = savedArtistSnapshot.returnOrigin || 'library-artists';
+      state.currentArtistSource = savedArtistSnapshot.source || 'catalog';
+      updateLibraryArtistDetail(savedArtistSnapshot.detail);
+      navigateToView('view-library', 'library', true);
+      syncArtistDetailBackLabel(state.artistDetailReturnOrigin);
+      if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
+      if (dom.playlistDetailPane) dom.playlistDetailPane.classList.add('hidden');
+      dom.libraryArtistDetailPane.classList.remove('hidden');
+      return;
+    }
+    if (origin === 'playlists') {
+      showLibraryBrowsePane();
+      navigateToView('view-playlists', 'playlists', true);
+    } else if (origin === 'queue') {
+      showLibraryBrowsePane();
+      navigateToView('view-queue', 'queue', true);
+    } else if (origin === 'search') {
+      showLibraryBrowsePane();
+      navigateToView('view-search', 'search', true);
+    } else if (origin === 'player') {
+      showLibraryBrowsePane();
+      if (!isDesktopLayout()) {
+        switchMobileView('view-now-playing', true);
+      } else {
+        syncNavHighlightForDetailOrigin('library');
+      }
+    } else if (origin === 'home-grid') {
+      showLibraryBrowsePane();
+      navigateToView('view-home', 'home', true);
+      if (dom.viewHome) dom.viewHome.classList.remove('active');
+      if (dom.sectionGridView) {
+        dom.sectionGridView.classList.remove('hidden');
+        dom.sectionGridView.classList.add('active');
+      }
+    } else if (origin === 'home') {
+      showLibraryBrowsePane();
+      navigateToView('view-home', 'home', true);
+    } else if (origin === 'library-recent') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('recent', false);
+      syncNavHighlightForDetailOrigin('library-recent');
+    } else if (origin === 'library-albums') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('albums', false);
+      syncNavHighlightForDetailOrigin('library-albums');
+    } else if (origin === 'library-songs') {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('songs', false);
+      syncNavHighlightForDetailOrigin('library-songs');
+    } else {
+      showLibraryBrowsePane();
+      navigateToView('view-library', 'library', true);
+      switchLibrarySubtab('artists', false);
+      syncNavHighlightForDetailOrigin('library-artists');
+    }
+  }
+
+  function returnToSavedBookletViewer() {
+    const ctx = bookletState.returnContext;
+    clearBookletReturnContext();
+    if (!ctx || !ctx.album) return;
+    triggerHaptic('light');
+    restoreUnderlyingViewBeforeBookletReopen(
+      ctx.underlyingOrigin || 'library',
+      ctx.savedArtistSnapshot || null,
+      ctx.savedPlaylistSnapshot || null
+    );
+    if (ctx.wasStandbyManual) {
+      document.body.classList.add('standby-manual-mode');
+      state.standbyManual = true;
+    }
+    openBookletViewer({
+      album: ctx.album,
+      artist: ctx.artist,
+      albumId: ctx.albumId,
+      preloadedInfo: ctx.info || null,
+      restoreScrollTop: ctx.scrollTop || 0,
+      isReturningFromCredit: true
+    });
+  }
+
+  if (dom.btnBackSearchBooklet) {
+    dom.btnBackSearchBooklet.addEventListener('click', () => {
+      returnToSavedBookletViewer();
+    });
+  }
+
+  function navigateFromBookletCredit(targetQuery, kind = 'person') {
+    const rawQ = String(targetQuery || '').trim();
+    if (!rawQ || rawQ === '—') return;
+    triggerHaptic('light');
+
+    const viewport = document.getElementById('booklet-viewport');
+    const underlyingOrigin = resolveUnderlyingOriginBeforeBookletLeave();
+    const savedArtistSnapshot = (underlyingOrigin === 'artist-detail' && state.currentLibraryArtistDetail)
+      ? {
+        detail: { ...state.currentLibraryArtistDetail },
+        returnOrigin: state.artistDetailReturnOrigin,
+        source: state.currentArtistSource
+      }
+      : null;
+    const savedPlaylistSnapshot = (underlyingOrigin === 'playlist-detail' && state.currentPlaylistDetail)
+      ? {
+        detail: { ...state.currentPlaylistDetail },
+        returnOrigin: state.detailReturnOrigin || 'library',
+        albumSource: state.currentAlbumSource || 'catalog'
+      }
+      : null;
+    bookletState.returnContext = {
+      album: bookletState.targetAlbum || (bookletState.info && bookletState.info.album) || (state.track && state.track.album) || '',
+      artist: bookletState.targetArtist || (bookletState.info && bookletState.info.artist) || (state.track && state.track.artist) || '',
+      albumId: bookletState.targetAlbumId || (bookletState.info && bookletState.info.album_id) || '',
+      info: bookletState.info || null,
+      scrollTop: viewport ? viewport.scrollTop : 0,
+      underlyingOrigin,
+      savedArtistSnapshot,
+      savedPlaylistSnapshot,
+      wasStandbyManual: Boolean(document.body.classList.contains('standby-manual-mode'))
+    };
+
+    closeBookletViewer();
+    if (document.body.classList.contains('standby-manual-mode') && typeof exitManualStandbyMode === 'function') {
+      exitManualStandbyMode();
+    } else if (document.body.classList.contains('standby-manual-mode')) {
+      document.body.classList.remove('standby-manual-mode');
+      state.standbyManual = false;
+    }
+
+    if (kind === 'studio' || kind === 'label' || kind === 'sample') {
+      const searchQ = (kind === 'label') ? cleanLabelOrStudioQuery(rawQ) : rawQ;
+      if (typeof navigateToCatalogSearchQuery === 'function') {
+        navigateToCatalogSearchQuery(searchQ, { fromBooklet: true });
+      }
+      return;
+    }
+
+    const lower = rawQ.toLowerCase();
+    if (lower === 'various artists' || lower === 'разные артисты' || lower === 'разные исполнители' || lower === 'apple music') {
+      if (typeof navigateToCatalogSearchQuery === 'function') {
+        navigateToCatalogSearchQuery(rawQ, { fromBooklet: true });
+      }
+      return;
+    }
+
+    openArtistDetail(
+      { name: rawQ, artist: rawQ },
+      'booklet',
+      { source: 'catalog', fallbackToSearchOnEmpty: true }
+    );
+  }
+
+  function buildBookletCreditsMatrixElement(info, ed) {
+    if (!ed || typeof ed !== 'object') return null;
+    const tracks = Array.isArray(ed.tracks) ? ed.tracks : [];
+    const recordLabel = String(ed.record_label || (info && info.record_label) || '').trim();
+
+    const addGroupedCredit = (map, entry, kind = 'person') => {
+      if (!entry || !entry.name) return;
+      const cleanName = entry.name.trim();
+      if (!cleanName || cleanName === '—') return;
+      const key = cleanName.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { name: cleanName, roles: new Set(), kind });
+      }
+      const bucket = map.get(key);
+      if (entry.role) {
+        entry.role.split(/\s*[,;/]\s*/).map(r => r.trim()).filter(Boolean).forEach((r) => {
+          if (bucket.roles.size < 3) bucket.roles.add(r);
+        });
+      }
+    };
+
+    const prodMap = new Map();
+    const writerMap = new Map();
+    const musicianMap = new Map();
+    const studioLabelMap = new Map();
+
+    tracks.forEach((t) => {
+      if (t.composer) {
+        splitBookletComposers(t.composer).forEach(c => addGroupedCredit(writerMap, c, 'person'));
+      }
+      if (Array.isArray(t.producers)) {
+        t.producers.forEach(p => addGroupedCredit(prodMap, parseBookletCreditEntry(p), 'person'));
+      }
+      if (Array.isArray(t.vocals)) {
+        t.vocals.forEach(v => addGroupedCredit(musicianMap, parseBookletCreditEntry(v), 'person'));
+      }
+      if (Array.isArray(t.instruments)) {
+        t.instruments.forEach(inst => addGroupedCredit(musicianMap, parseBookletCreditEntry(inst), 'person'));
+      }
+      if (Array.isArray(t.studios)) {
+        t.studios.forEach((st) => {
+          const parsed = parseBookletCreditEntry(st);
+          if (parsed) addGroupedCredit(studioLabelMap, parsed, 'studio');
+        });
+      }
+    });
+
+    if (recordLabel) {
+      const cleanLbl = cleanLabelOrStudioQuery(recordLabel);
+      if (cleanLbl) {
+        addGroupedCredit(studioLabelMap, { name: cleanLbl, role: IS_EN ? 'Label' : 'Лейбл' }, 'label');
+      }
+    }
+
+    const groups = [
+      { label: translateTextToEn('ПРОДЮСИРОВАНИЕ, ЗАПИСЬ И МАСТЕРИНГ'), map: prodMap },
+      { label: translateTextToEn('АВТОРЫ И КОМПОЗИТОРЫ'), map: writerMap },
+      { label: translateTextToEn('МУЗЫКАНТЫ И ВОКАЛ'), map: musicianMap },
+      { label: translateTextToEn('СТУДИИ И ЛЕЙБЛ'), map: studioLabelMap }
+    ].filter(g => g.map.size > 0);
+
+    if (groups.length === 0) return null;
+
+    const card = document.createElement('div');
+    card.className = 'booklet-credits-matrix-card';
+    const groupsHtml = groups.map((g) => {
+      const chips = Array.from(g.map.values())
+        .slice(0, 36)
+        .map(item => renderBookletCreditChipHtml(item.name, Array.from(item.roles).join(', '), item.kind))
+        .filter(Boolean)
+        .join('');
+      return `
+        <div class="booklet-credits-group">
+          <div class="booklet-credits-group-label">${escapeHtml(g.label)}</div>
+          <div class="booklet-credit-chips-wrap">${chips}</div>
+        </div>
+      `;
+    }).join('');
+
+    card.innerHTML = `
+      <div class="booklet-credits-matrix-header">
+        <span class="booklet-credits-matrix-kicker">${escapeHtml(translateTextToEn('УЧАСТНИКИ ЗАПИСИ И СТУДИЙНАЯ КОМАНДА'))}</span>
+        <span class="booklet-credits-matrix-hint">${escapeHtml(translateTextToEn('Нажмите на участника, студию или лейбл для перехода к работам'))}</span>
+      </div>
+      <div class="booklet-credits-matrix-grid">${groupsHtml}</div>
+    `;
+    return card;
+  }
+
+  function bindBookletInteractiveElements(container, info) {
+    if (!container || container.dataset.boundBookletCredits === '1') return;
+    container.dataset.boundBookletCredits = '1';
+    container.addEventListener('click', (e) => {
+      const chipBtn = e.target.closest('[data-credit-query]');
+      if (chipBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const q = chipBtn.getAttribute('data-credit-query') || '';
+        const kind = chipBtn.getAttribute('data-credit-kind') || 'person';
+        navigateFromBookletCredit(q, kind);
+        return;
+      }
+
+      const trackBtn = e.target.closest('[data-booklet-track-index]');
+      if (trackBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const curInfo = bookletState.info || info || {};
+        const trackIdx = Math.max(1, Number(trackBtn.getAttribute('data-booklet-track-index')) || 1);
+        const trackTitle = trackBtn.getAttribute('data-booklet-track-title') || '';
+        const albumName = curInfo.album || bookletState.targetAlbum || '';
+        const artistName = curInfo.artist || bookletState.targetArtist || '';
+        const albumId = curInfo.album_id || bookletState.targetAlbumId || '';
+        if (!albumName) return;
+        triggerHaptic('medium');
+        if (!isDesktopLayout() || isStandbyOrLandscapeVisible()) {
+          closeBookletViewer();
+        }
+        optimisticPlay();
+        markWaitingForPlayback({ targetName: trackTitle || albumName, expectedTrackName: trackTitle });
+        setUIBusy(true, 'Запуск трека...');
+        send({
+          action: 'play_album',
+          params: {
+            id: albumId,
+            name: albumName,
+            artist: artistName,
+            track_index: trackIdx,
+            shuffle: false
+          }
+        });
+      }
+    });
+  }
+
   function renderBookletSequentialPages() {
     const listEl = document.getElementById('booklet-pages-list');
     const info = bookletState.info;
     if (!listEl || !info || !info.pages) return;
 
     listEl.innerHTML = '';
+    bindBookletInteractiveElements(listEl, info);
 
     // When structured editorial data is present (non-scanned PDF), render native responsive HTML
     // using the system / PWA font stack & rem sizes so mobile text is crisp and comfortable to read.
@@ -322,6 +751,16 @@
       card.appendChild(img);
       listEl.appendChild(card);
     });
+
+    if (info.editorial) {
+      const matrixCard = buildBookletCreditsMatrixElement(info, info.editorial);
+      if (matrixCard) {
+        const creditsSec = document.createElement('section');
+        creditsSec.className = 'booklet-native-page';
+        creditsSec.appendChild(matrixCard);
+        listEl.appendChild(creditsSec);
+      }
+    }
   }
 
   function renderNativeEditorialBookletDOM(container, info, ed) {
@@ -337,6 +776,18 @@
     const paras = Array.isArray(ed.editorial_paragraphs) ? ed.editorial_paragraphs : [];
     const coverSrc = appendDeviceIdToUrl(ed.artwork_url || (state.track ? getArtworkSrc(state.track) : 'apple-touch-icon.svg'));
     const totalSections = 2 + (tracks.length > 0 ? 1 : 0);
+
+    const isClickableMainArtist = Boolean(
+      artistName &&
+      artistName !== '—' &&
+      artistName.toLowerCase() !== 'apple music' &&
+      artistName.toLowerCase() !== 'various artists' &&
+      artistName.toLowerCase() !== 'разные артисты' &&
+      artistName.toLowerCase() !== 'разные исполнители'
+    );
+    const coverArtistHtml = isClickableMainArtist
+      ? `<button type="button" class="booklet-native-album-artist booklet-clickable-artist" data-credit-query="${escapeHtml(artistName)}" data-credit-kind="person" title="${escapeHtml(translateTextToEn(`Перейти к исполнителю «${artistName}»`))}">${escapeHtml(artistName)}</button>`
+      : `<div class="booklet-native-album-artist">${escapeHtml(artistName)}</div>`;
 
     // 1. Cover Section
     const coverSec = document.createElement('section');
@@ -359,7 +810,7 @@
         <img class="booklet-native-cover-img" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(albumName)}" loading="eager">
         <div class="booklet-native-cover-meta">
           <h1 class="booklet-native-album-title">${escapeHtml(albumName)}</h1>
-          <div class="booklet-native-album-artist">${escapeHtml(artistName)}</div>
+          ${coverArtistHtml}
           ${metaParts.length ? `<div class="booklet-native-album-sub">${escapeHtml(metaParts.join('  •  '))}</div>` : ''}
           ${summaryQuote ? `<p class="booklet-native-quote">${escapeHtml(summaryQuote)}</p>` : ''}
         </div>
@@ -371,7 +822,7 @@
     `;
     container.appendChild(coverSec);
 
-    // 2. Editorial & Release Specs Section
+    // 2. Editorial & Release Specs + Aggregated Studio Credits Matrix Section
     const edSec = document.createElement('section');
     edSec.className = 'booklet-native-page';
     const totalSec = Math.round(tracks.reduce((acc, t) => acc + (Number(t.duration_seconds) || 0), 0));
@@ -385,21 +836,26 @@
       : (traits.length > 0 ? traits.join(', ') : 'Apple Music Lossless');
 
     const specs = [
-      { label: IS_EN ? 'ARTIST' : 'ИСПОЛНИТЕЛЬ', value: artistName || '—' },
-      { label: IS_EN ? 'RELEASE DATE' : 'ДАТА РЕЛИЗА', value: releaseDate || '—' },
-      { label: IS_EN ? 'GENRE' : 'ЖАНР', value: genre || '—' },
-      { label: IS_EN ? 'RECORD LABEL' : 'ЛЕЙБЛ / ИЗДАТЕЛЬ', value: recordLabel || '—' },
-      { label: IS_EN ? 'RUNTIME' : 'ХРОНОМЕТРАЖ', value: runtimeStr },
-      { label: IS_EN ? 'APPLE MASTERING' : 'МАСТЕРИНГ APPLE', value: masteringStr }
+      { label: IS_EN ? 'ARTIST' : 'ИСПОЛНИТЕЛЬ', value: artistName || '—', creditKind: isClickableMainArtist ? 'person' : '' },
+      { label: IS_EN ? 'RELEASE DATE' : 'ДАТА РЕЛИЗА', value: releaseDate || '—', creditKind: '' },
+      { label: IS_EN ? 'GENRE' : 'ЖАНР', value: genre || '—', creditKind: '' },
+      { label: IS_EN ? 'RECORD LABEL' : 'ЛЕЙБЛ / ИЗДАТЕЛЬ', value: recordLabel || '—', creditKind: recordLabel ? 'label' : '' },
+      { label: IS_EN ? 'RUNTIME' : 'ХРОНОМЕТРАЖ', value: runtimeStr, creditKind: '' },
+      { label: IS_EN ? 'APPLE MASTERING' : 'МАСТЕРИНГ APPLE', value: masteringStr, creditKind: '' }
     ];
 
     const parasHtml = paras.map(p => `<p class="booklet-native-para">${escapeHtml(p)}</p>`).join('');
-    const specsHtml = specs.map(s => `
-      <div class="booklet-native-spec-item">
-        <span class="booklet-native-spec-label">${escapeHtml(s.label)}</span>
-        <span class="booklet-native-spec-value">${escapeHtml(s.value)}</span>
-      </div>
-    `).join('');
+    const specsHtml = specs.map((s) => {
+      const valHtml = s.creditKind
+        ? `<button type="button" class="booklet-clickable-artist" data-credit-query="${escapeHtml(s.value)}" data-credit-kind="${escapeHtml(s.creditKind)}">${escapeHtml(s.value)}</button>`
+        : escapeHtml(s.value);
+      return `
+        <div class="booklet-native-spec-item">
+          <span class="booklet-native-spec-label">${escapeHtml(s.label)}</span>
+          <span class="booklet-native-spec-value">${valHtml}</span>
+        </div>
+      `;
+    }).join('');
 
     edSec.innerHTML = `
       <div class="booklet-native-sec-header">
@@ -409,20 +865,29 @@
       </div>
       ${parasHtml ? `<div class="booklet-native-body">${parasHtml}</div>` : ''}
       <div class="booklet-native-specs-card">${specsHtml}</div>
+      <div class="booklet-credits-matrix-slot"></div>
       <div class="booklet-native-footer">
         <span>${escapeHtml(copyright || recordLabel)}</span>
         <span>${IS_EN ? `PAGE 2 / ${totalSections}` : `СТР. 2 / ${totalSections}`}</span>
       </div>
     `;
+    const matrixSlot = edSec.querySelector('.booklet-credits-matrix-slot');
+    const matrixEl = buildBookletCreditsMatrixElement(info, ed);
+    if (matrixSlot && matrixEl) {
+      matrixSlot.appendChild(matrixEl);
+    } else if (matrixSlot) {
+      matrixSlot.remove();
+    }
     container.appendChild(edSec);
 
-    // 3. Track-by-Track & Credits Section
+    // 3. Track-by-Track & Interactive Credits Section
     if (tracks.length > 0) {
       const trkSec = document.createElement('section');
       trkSec.className = 'booklet-native-page';
 
-      const tracksHtml = tracks.map(t => {
-        const numStr = String(t.number || 1).padStart(2, '0');
+      const tracksHtml = tracks.map((t, idx) => {
+        const trackNumber = Number(t.number) > 0 ? Number(t.number) : (idx + 1);
+        const numStr = String(trackNumber).padStart(2, '0');
         const durSec = Math.round(Number(t.duration_seconds) || 0);
         const durStr = durSec > 0
           ? `${Math.floor(durSec / 60)}:${String(durSec % 60).padStart(2, '0')}`
@@ -434,56 +899,107 @@
 
         const creditRows = [];
         if (t.composer) {
-          creditRows.push({
-            label: IS_EN ? 'WRITERS & COMPOSERS' : 'АВТОРЫ И КОМПОЗИТОРЫ',
-            val: t.composer
-          });
+          const compChips = splitBookletComposers(t.composer)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (compChips) {
+            creditRows.push({
+              label: IS_EN ? 'WRITERS & COMPOSERS' : 'АВТОРЫ И КОМПОЗИТОРЫ',
+              chipsHtml: compChips
+            });
+          }
         }
         if (Array.isArray(t.producers) && t.producers.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'PRODUCTION & ARRANGEMENT' : 'ПРОДЮСИРОВАНИЕ И АРАНЖИРОВКА',
-            val: t.producers.join(' • ')
-          });
+          const prodChips = t.producers
+            .map(p => parseBookletCreditEntry(p))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (prodChips) {
+            creditRows.push({
+              label: IS_EN ? 'PRODUCTION & ARRANGEMENT' : 'ПРОДЮСИРОВАНИЕ И АРАНЖИРОВКА',
+              chipsHtml: prodChips
+            });
+          }
         }
         if (Array.isArray(t.vocals) && t.vocals.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'VOCALS' : 'ВОКАЛ',
-            val: t.vocals.join(' • ')
-          });
+          const vocChips = t.vocals
+            .map(v => parseBookletCreditEntry(v))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (vocChips) {
+            creditRows.push({
+              label: IS_EN ? 'VOCALS' : 'ВОКАЛ',
+              chipsHtml: vocChips
+            });
+          }
         }
         if (Array.isArray(t.instruments) && t.instruments.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'INSTRUMENTS & MUSICIANS' : 'ИНСТРУМЕНТЫ И МУЗЫКАНТЫ',
-            val: t.instruments.join(' • ')
-          });
+          const instChips = t.instruments
+            .map(inst => parseBookletCreditEntry(inst))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'person'))
+            .filter(Boolean)
+            .join('');
+          if (instChips) {
+            creditRows.push({
+              label: IS_EN ? 'INSTRUMENTS & MUSICIANS' : 'ИНСТРУМЕНТЫ И МУЗЫКАНТЫ',
+              chipsHtml: instChips
+            });
+          }
         }
         if (Array.isArray(t.samples) && t.samples.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'SAMPLES & INTERPOLATIONS' : 'СЭМПЛЫ И ЦИТАТЫ',
-            val: t.samples.join(' • ')
-          });
+          const sampChips = t.samples
+            .map(s => parseBookletCreditEntry(s))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'sample'))
+            .filter(Boolean)
+            .join('');
+          if (sampChips) {
+            creditRows.push({
+              label: IS_EN ? 'SAMPLES & INTERPOLATIONS' : 'СЭМПЛЫ И ЦИТАТЫ',
+              chipsHtml: sampChips
+            });
+          }
         }
         if (Array.isArray(t.studios) && t.studios.length > 0) {
-          creditRows.push({
-            label: IS_EN ? 'RECORDING STUDIOS' : 'СТУДИИ ЗАПИСИ',
-            val: t.studios.join(' • ')
-          });
+          const studioChips = t.studios
+            .map(st => parseBookletCreditEntry(st))
+            .filter(Boolean)
+            .map(c => renderBookletCreditChipHtml(c.name, c.role, 'studio'))
+            .filter(Boolean)
+            .join('');
+          if (studioChips) {
+            creditRows.push({
+              label: IS_EN ? 'RECORDING STUDIOS' : 'СТУДИИ ЗАПИСИ',
+              chipsHtml: studioChips
+            });
+          }
         }
 
         const creditsHtml = creditRows.length > 0
           ? `<div class="booklet-native-track-credits">${creditRows.map(r => `
               <div class="booklet-native-credit-row">
-                <span class="booklet-native-credit-label">${escapeHtml(r.label)}:</span> ${escapeHtml(r.val)}
+                <span class="booklet-native-credit-label">${escapeHtml(r.label)}:</span>
+                <span class="booklet-credit-chips-wrap">${r.chipsHtml}</span>
               </div>
             `).join('')}</div>`
           : '';
 
+        const playTip = translateTextToEn('Воспроизвести трек из этого альбома');
         return `
           <article class="booklet-native-track-card">
             <div class="booklet-native-track-top">
               <div class="booklet-native-track-title-wrap">
                 <span class="booklet-native-track-num">${escapeHtml(numStr)}</span>
-                <h3 class="booklet-native-track-title">${escapeHtml(t.title || '')}</h3>
+                <button type="button" class="booklet-clickable-track-btn" data-booklet-track-index="${trackNumber}" data-booklet-track-title="${escapeHtml(t.title || '')}" title="${escapeHtml(playTip)}">
+                  <span class="booklet-track-play-glyph">▶</span>
+                  <span class="booklet-native-track-title">${escapeHtml(t.title || '')}</span>
+                </button>
               </div>
               <span class="booklet-native-track-dur">${escapeHtml(durStr)}</span>
             </div>

@@ -177,11 +177,15 @@ extension WebSocketServer {
                 let aiSettings = NativeMusicCuratorService.shared.getSettingsDictionary()
                 let dspSettings = Self.buildDSPSettingsDictionary()
                 let tvConfig = TVLibraryConfigurationStore.shared.toDictionary()
+                let signalTopology = SignalPathTopologyStore.shared.toDictionary()
+                let swUpdateStatus = SoftwareUpdateService.shared.statusDictionary()
                 for conn in conns {
                     self.sendEvent("player_state_changed", data: status, to: conn)
                     self.sendEvent(name: "ai_curator_settings", data: aiSettings, to: conn)
                     self.sendEvent(name: "dsp_settings", data: dspSettings, to: conn)
                     self.sendEvent(name: "tv_library_config", data: tvConfig, to: conn)
+                    self.sendEvent(name: "signal_path_topology", data: signalTopology, to: conn)
+                    self.sendEvent(name: "software_update_status", data: swUpdateStatus, to: conn)
                 }
                 let queue = await MusicBridge.shared.getPlaybackQueue()
                 for conn in conns {
@@ -327,7 +331,8 @@ extension WebSocketServer {
     }
 
     public func broadcastAudioDevices() {
-        let isDLNAActive = DLNADiscoveryManager.shared.hasActiveRenderer
+        let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer()
+        let isDLNAActive = (activeDLNA != nil)
         let dspActiveDev = isDLNAActive ? nil : AudioEngineController.shared.activeHardwareOutputDeviceInfo
         let coreDevices = CoreAudioDeviceManager.shared.getOutputDevices()
 
@@ -350,7 +355,7 @@ extension WebSocketServer {
             devices.append(contentsOf: DLNADiscoveryManager.shared.getDiscoveredDevices())
         }
         var data: [String: Any] = ["devices": devices]
-        if let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer() {
+        if let activeDLNA = activeDLNA {
             data["current_device"] = activeDLNA.dictionary
         } else if let dspDev = dspActiveDev,
                   var matched = coreDevices.first(where: { $0.id == dspDev.id })?.dictionary {
@@ -365,5 +370,6 @@ extension WebSocketServer {
         }
         broadcastEvent(name: "audio_devices", data: data)
         broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
+        broadcastEvent(name: "signal_path_topology", data: SignalPathTopologyStore.shared.toDictionary())
     }
 }

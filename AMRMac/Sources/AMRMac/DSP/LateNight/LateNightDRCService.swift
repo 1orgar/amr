@@ -268,7 +268,10 @@ public final class LateNightDRCService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) {
-        guard dspEngineProcessor.mode != .off else { return }
+        guard dspEngineProcessor.isActiveOrTransitioning else {
+            dspEngineProcessor.notifyBypassedAudioBlock()
+            return
+        }
         dspEngineProcessor.processPlanarDouble(
             left: left,
             right: right,
@@ -284,7 +287,10 @@ public final class LateNightDRCService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) {
-        guard streamProcessor.mode != .off else { return }
+        guard streamProcessor.isActiveOrTransitioning else {
+            streamProcessor.notifyBypassedAudioBlock()
+            return
+        }
         streamProcessor.processPlanarFloat32(
             left: left,
             right: right,
@@ -300,7 +306,10 @@ public final class LateNightDRCService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) {
-        guard localPassthroughProcessor.mode != .off else { return }
+        guard localPassthroughProcessor.isActiveOrTransitioning else {
+            localPassthroughProcessor.notifyBypassedAudioBlock()
+            return
+        }
         localPassthroughProcessor.processPlanarFloat32(
             left: left,
             right: right,
@@ -315,7 +324,10 @@ public final class LateNightDRCService: @unchecked Sendable {
         right: inout Float,
         sampleRate: Double
     ) {
-        guard streamProcessor.mode != .off else { return }
+        guard streamProcessor.isActiveOrTransitioning else {
+            streamProcessor.notifyBypassedAudioBlock()
+            return
+        }
         streamProcessor.processStereoFloatPair(left: &left, right: &right, sampleRate: sampleRate)
     }
 
@@ -325,7 +337,10 @@ public final class LateNightDRCService: @unchecked Sendable {
         right: inout Float,
         sampleRate: Double
     ) {
-        guard localPassthroughProcessor.mode != .off else { return }
+        guard localPassthroughProcessor.isActiveOrTransitioning else {
+            localPassthroughProcessor.notifyBypassedAudioBlock()
+            return
+        }
         localPassthroughProcessor.processStereoFloatPair(left: &left, right: &right, sampleRate: sampleRate)
     }
 

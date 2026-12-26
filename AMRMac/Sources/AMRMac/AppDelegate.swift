@@ -12,7 +12,11 @@ import Network
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServerDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        // 0. Initialize Persistent Diagnostic File Logger (if enabled in Settings)
+        // 0a. Guarantee strictly one active AMR daemon per user session before opening logs, sockets, or CoreAudio taps
+        AMRSingleInstanceGuard.shared.enforceSingleInstanceOrExit()
+        AMRSingleInstanceGuard.shared.installActivationObserverOnPrimaryInstance()
+
+        // 0b. Initialize Persistent Diagnostic File Logger (if enabled in Settings)
         DiagnosticLogger.shared.setupAtLaunch()
 
         NSLog("[AppDelegate] Starting AMR — Audio & Music Remote (100%% Pure Swift Server)...")
@@ -90,6 +94,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
                 DLNADiscoveryManager.shared.startIfEnabled()
                 ExternalAmpTCPController.shared.startIfActive()
                 CloudSettingsSyncService.shared.syncIfEnabled(reason: "wake")
+                SoftwareUpdateService.shared.checkOnWakeIfStale()
                 if AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough {
                     Task(priority: .userInitiated) {
                         _ = await AudioEngineController.shared.startOrReconfigurePipeline()
@@ -105,23 +110,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
         }
 
         // 7. Start Music.app Lifecycle Watchdog & Fault Tolerance Monitor
-        let existingLifecycleHandler = MusicAppLifecycleManager.shared.onStateChanged
-        MusicAppLifecycleManager.shared.onStateChanged = { event in
-            existingLifecycleHandler?(event)
-            if event.state == .running {
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) {
-                    MusicKitManager.shared.reconcilePendingStagedCatalogTracksOnLaunch()
-                    PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 120.0)
-                }
-            }
-        }
         MusicAppProvider.shared.addMusicAppLaunchedObserver {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) {
                 if BitPerfectLogMonitor.shared.isEnabled {
                     BitPerfectLogMonitor.shared.syncMusicAppSmartTransitions(forBitPerfectEnabled: true)
                 }
-                MusicKitManager.shared.reconcilePendingStagedCatalogTracksOnLaunch()
-                PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 120.0)
+                if BitPerfectLogMonitor.shared.isStereoMasterEnforcementEnabled {
+                    BitPerfectLogMonitor.shared.syncMusicAppStereoMasterPreferences(enabled: true)
+                }
             }
         }
         MusicAppLifecycleManager.shared.startWatchdog()
@@ -139,11 +135,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
         }
         ExternalAmpTCPController.shared.startIfActive()
 
-        // 10. Start Hybrid DSP Engine if persisted mode is DSD DoP or HQ NOS PCM,
-        //     or activate persisted Room EQ / Late-Night DRC in local passthrough mode
+        // 10. Always restore any orphaned virtual bridge output or residual UAC2 hardware mute / Non-Mixable format FIRST,
+        //     then start Hybrid DSP Engine (`DSD DoP` / `HQ NOS PCM`) or Local Passthrough Pre-DSP.
+        AMRHiResBridgeManager.shared.recoverOrphanedVirtualOutputOnLaunch()
         let persistedDSP = AudioEngineController.shared.currentConfigurationSnapshot()
-        if persistedDSP.mode != .bitPerfectPassthrough {
-            AudioProcessTapService.shared.startCapture()
+        let willStartDSPPipeline = (persistedDSP.mode != .bitPerfectPassthrough)
+        CoreAudioDeviceManager.shared.sanitizeDefaultOutputDeviceOnLaunch(
+            startingDSPPipelineImmediately: willStartDSPPipeline
+        )
+        if willStartDSPPipeline {
             Task(priority: .userInitiated) {
                 _ = await AudioEngineController.shared.startOrReconfigurePipeline()
                 await MainActor.run {
@@ -154,12 +154,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
             RoomAcousticService.shared.refreshLocalPassthroughEQPipeline()
         }
 
-        // Clean up any leftover crash-orphaned temporary staged tracks from previous runs ONCE at +1.8s on launch
-        // (before Explore pre-warming stages current-session personal mixes).
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.8) {
-            Self.performStartupStagedTracksCleanupPass()
-        }
-
         // 11. Start Cloud Sync for DSP Presets & Track Normalization (if enabled by user)
         CloudSettingsSyncService.shared.onStatusChanged = {
             DispatchQueue.main.async {
@@ -168,42 +162,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, WebSocketServer
         }
         CloudSettingsSyncService.shared.startIfEnabled()
 
+        // 12. Start Headless-Safe Software Update Service (GitHub Releases OTA)
+        SoftwareUpdateService.shared.onStateChanged = { payload in
+            WebSocketServer.shared.broadcastEvent(name: "software_update_status", data: payload)
+            DispatchQueue.main.async {
+                SettingsWindow.refreshSoftwareUpdateIfVisible()
+                MenuManager.shared.updateMenuState()
+            }
+        }
+        SoftwareUpdateService.shared.startPeriodicChecksIfNeeded()
+
         NSLog("[AppDelegate] AMR — Audio & Music Remote initialized successfully.")
-    }
-
-    nonisolated private static func performStartupStagedTracksCleanupPass() {
-        guard !PlaybackRouter.shared.isTestingEnvironment else { return }
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty else { return }
-
-        MusicKitManager.shared.reconcilePendingStagedCatalogTracksOnLaunch()
-        // Defer crash-orphan deletion until 120s of idle time so cold-launch playback never triggers an `amplibraryd` delete-push cooldown!
-        PlaybackStateStore.shared.scheduleIdleStagedCleanup(after: 120.0)
-
-        let isCustomQueueActive = PlaybackStateStore.shared.withLock {
-            PlaybackStateStore.shared.isCustomQueuePlayback
-        }
-        if !isCustomQueueActive {
-            MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
-        }
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
         NSLog("[AppDelegate] Terminating AMR — Audio & Music Remote...")
-        PlaybackStateStore.shared.cleanupStagedTemporaryTracksSyncOnTerminate()
-        MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false, synchronous: true)
+        // Release Exclusive Hog Mode and restore physical DefaultOutputDevice FIRST (never wait behind AppleScript IPC!)
         let sema = DispatchSemaphore(value: 0)
         Task.detached(priority: .userInitiated) {
             await AudioEngineController.shared.stopPipeline(restartTapAfterStop: false)
             sema.signal()
         }
-        _ = sema.wait(timeout: .now() + 0.5)
+        _ = sema.wait(timeout: .now() + 2.2)
+        CoreAudioDeviceManager.shared.forceReleaseMutingGuardForTermination()
+        AMRHiResBridgeManager.shared.disengageFromHogDSP()
+        ExternalAmpTCPController.shared.disconnectForAppTermination()
         CloudSettingsSyncService.shared.stopMonitoring()
         MusicAppLifecycleManager.shared.stopWatchdog()
+        BitPerfectLogMonitor.shared.flushTrackFormatCacheToDisk()
         BitPerfectLogMonitor.shared.stop()
         DLNADiscoveryManager.shared.stop()
         SSDPService.shared.stop()
         UPnPMediaRendererServer.shared.stop()
         WebSocketServer.shared.stop()
+        AMRSingleInstanceGuard.shared.releaseForTermination()
     }
 
     // MARK: - WebSocketServerDelegate

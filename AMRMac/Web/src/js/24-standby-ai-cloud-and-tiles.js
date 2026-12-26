@@ -574,7 +574,7 @@
     const btnTop = document.getElementById('btn-top-settings');
     const btnMob = document.getElementById('mobile-btn-settings');
     const btnPl = document.getElementById('player-btn-settings');
-    const btnSb = document.getElementById('standby-btn-wled-toggle');
+    const btnSbDisplay = document.getElementById('standby-btn-display-settings');
     const popover = document.getElementById('top-settings-popover');
 
     if (modeSel) modeSel.value = mode;
@@ -595,17 +595,29 @@
     }
     if (sbWledBadge) sbWledBadge.classList.toggle('hidden', !isActive);
 
-    // Hide all WLED buttons across Mobile, StandBy/TV, and Tablet/PC when WLED is disabled in AMR settings
-    [btnTop, btnMob, btnPl, btnSb].forEach(b => {
+    state.wledEnabled = Boolean(enabled);
+    const wledFieldsGroup = document.getElementById('wled-settings-fields-group');
+    if (wledFieldsGroup) {
+      wledFieldsGroup.classList.toggle('hidden', !enabled);
+    }
+
+    // Hide WLED-only buttons outside StandBy when WLED is disabled; keep unified StandBy settings button visible
+    [btnTop, btnMob, btnPl].forEach(b => {
       if (!b) return;
       b.classList.toggle('hidden', !enabled);
       b.classList.toggle('active', isConfigured);
     });
+    if (btnSbDisplay) {
+      btnSbDisplay.classList.toggle('active', isConfigured);
+    }
+    if (typeof syncTopSettingsPopoverModeUI === 'function') {
+      syncTopSettingsPopoverModeUI();
+    }
     if (typeof syncDesktopNavFit === 'function') {
       requestAnimationFrame(syncDesktopNavFit);
     }
 
-    if (!enabled && popover) {
+    if (!enabled && popover && !isStandbyOrLandscapeVisible()) {
       blurFocusedInContainer(popover);
       popover.classList.add('hidden');
       popover.setAttribute('aria-hidden', 'true');

@@ -193,15 +193,19 @@
           <span class="playlist-card-count">${escapeHtml(alb.artist || alb.artistName || '')}</span>
         `;
 
+        const albPayload = {
+          id: `${alb.id || alb.collectionId || ''}`,
+          name: alb.name || alb.collectionName || '',
+          artist: alb.artist || alb.artistName || '',
+          artwork: art,
+          url: alb.url || alb.collectionViewUrl || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${alb.id || alb.collectionId || ''}`,
-            name: alb.name || alb.collectionName || '',
-            artist: alb.artist || alb.artistName || '',
-            artwork: art,
-            url: alb.url || alb.collectionViewUrl || ''
-          }, 'search');
+          openAlbumDetail(albPayload, 'search');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, albPayload, 'search', 'catalog');
+        }
 
         grid.appendChild(card);
       });
@@ -392,15 +396,19 @@
           <span class="playlist-card-count">${escapeHtml(alb.artist || alb.artistName || '')}</span>
         `;
 
+        const albPayload = {
+          id: `${alb.id || alb.collectionId || ''}`,
+          name: alb.name || alb.collectionName || '',
+          artist: alb.artist || alb.artistName || '',
+          artwork: art,
+          url: alb.url || alb.collectionViewUrl || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${alb.id || alb.collectionId || ''}`,
-            name: alb.name || alb.collectionName || '',
-            artist: alb.artist || alb.artistName || '',
-            artwork: art,
-            url: alb.url || alb.collectionViewUrl || ''
-          }, 'search');
+          openAlbumDetail(albPayload, 'search');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, albPayload, 'search', 'catalog');
+        }
 
         grid.appendChild(card);
       });
@@ -457,6 +465,20 @@
           }, 'search');
         });
 
+        if (typeof attachPlaylistCardContextMenu === 'function') {
+          attachPlaylistCardContextMenu(card, {
+            ...pl,
+            id: pl.id || '',
+            catalog_id: pl.catalog_id || (String(pl.id || '').toLowerCase().startsWith('pl.') ? pl.id : ''),
+            name: plName,
+            url: pl.url || '',
+            artwork_url: art,
+            curator_name: baseSub,
+            is_local: isInLib,
+            in_library: isInLib
+          }, 'search');
+        }
+
         grid.appendChild(card);
       });
       dom.searchResults.appendChild(grid);
@@ -466,7 +488,7 @@
     if (artists.length > 0 && (state.searchScope === 'all' || state.searchScope === 'artists')) {
       const heading = document.createElement('h3');
       heading.className = 'search-section-title';
-      heading.textContent = 'ИСПОЛНИТЕЛИ';
+      heading.textContent = translateTextToEn('ИСПОЛНИТЕЛИ');
       dom.searchResults.appendChild(heading);
 
       const list = document.createElement('div');
@@ -475,35 +497,57 @@
         const row = document.createElement('div');
         row.className = 'track-row artist-row';
         const artistName = art.name || art.artistName || '';
-        const genre = art.genre || 'Исполнитель';
+        const genre = art.genre || translateTextToEn('Исполнитель');
+        const rawArt = art.artwork || art.artwork_url || '';
+        const avatarUrl = rawArt ? appendDeviceIdToUrl(rawArt) : '';
+        const initials = getArtistInitials(artistName);
+        const radioTitle = translateTextToEn('Создать радиостанцию по исполнителю');
 
         row.innerHTML = `
-          <div class="track-thumb artist-thumb">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-            </svg>
+          <div class="artist-avatar-circle">
+            ${avatarUrl ? `<img class="artist-avatar-img" src="${escapeHtml(avatarUrl)}" alt="" loading="lazy" decoding="async" data-fallback-mode="next-flex">` : ''}
+            <span class="artist-avatar-initials" style="${avatarUrl ? 'display:none;' : ''}">${escapeHtml(initials)}</span>
           </div>
           <div class="track-details">
             <span class="track-row-title">${escapeHtml(artistName)}</span>
             <span class="track-row-artist">${escapeHtml(genre)}</span>
           </div>
-          <button class="btn-chart-play" type="button" aria-label="Слушать">
+          <button class="btn-chart-play" type="button" title="${escapeHtml(radioTitle)}" aria-label="${escapeHtml(radioTitle)}">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
               <polygon points="6 3 20 12 6 21 6 3"/>
             </svg>
           </button>
         `;
 
+        const playBtn = row.querySelector('.btn-chart-play');
+        if (playBtn) {
+          playBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!artistName) return;
+            triggerHaptic('medium');
+            optimisticPlay();
+            markWaitingForPlayback({ isStation: true, targetName: artistName });
+            setUIBusy(true, `Запуск радио по артисту «${artistName}»...`, playBtn);
+            send({
+              action: 'play_station',
+              params: {
+                type: 'artist',
+                query: artistName,
+                name: artistName,
+                id: art.id || ''
+              }
+            });
+          });
+        }
+
         row.addEventListener('click', () => {
           if (!artistName) return;
-          // Switch search to artist's songs & load them
-          dom.searchInput.value = artistName;
-          state.searchQuery = artistName;
-          state.searchScope = 'songs';
-          dom.filterChips.forEach(c => c.classList.toggle('active', c.dataset.scope === 'songs'));
-          dom.btnClearSearch.classList.remove('hidden');
-          executeSearch(artistName, 'songs');
+          openArtistDetail(art, 'search', { source: 'catalog' });
         });
+        if (typeof attachArtistRowContextMenu === 'function') {
+          attachArtistRowContextMenu(row, art, 'catalog');
+        }
 
         list.appendChild(row);
       });

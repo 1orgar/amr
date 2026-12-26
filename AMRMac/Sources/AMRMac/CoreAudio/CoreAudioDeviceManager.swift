@@ -180,6 +180,68 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     internal var preGuardWasDucked: Bool = false
     internal var preGuardUnduckedVolume: Int?
     internal var hardwareMutedDeviceID: AudioDeviceID?
+    internal var hardwareMutedElements: [AudioObjectPropertyElement] = []
+    internal var didAcquireTransportHoldForGuard: Bool = false
+    internal var didSuspendPassiveTapForGuard: Bool = false
+    internal var pendingGuardBitDepth: Int?
+    internal var allowLiveSoftwareMuteInTesting: Bool = false
+
+    public enum FormatSwitchStrategy: Equatable {
+        case none
+        case nominalRateOnly
+        case physicalStreamFormatAtomicFirst
+    }
+
+    public static func resolveFormatSwitchPlan(
+        needsRateSwitch: Bool,
+        needsBitDepthSwitch: Bool
+    ) -> FormatSwitchStrategy {
+        if !needsRateSwitch && !needsBitDepthSwitch {
+            return .none
+        }
+        if needsBitDepthSwitch {
+            return .physicalStreamFormatAtomicFirst
+        }
+        return .nominalRateOnly
+    }
+
+    public static func baseClockGridHz(for sampleRate: Double) -> Int? {
+        guard sampleRate >= 44_000.0 else { return nil }
+        let rounded = Int(sampleRate.rounded())
+        if rounded % 44_100 == 0 {
+            return 44_100
+        }
+        if rounded % 48_000 == 0 {
+            return 48_000
+        }
+        let ratio44 = sampleRate / 44_100.0
+        if abs(ratio44 - ratio44.rounded()) < 0.005 {
+            return 44_100
+        }
+        let ratio48 = sampleRate / 48_000.0
+        if abs(ratio48 - ratio48.rounded()) < 0.005 {
+            return 48_000
+        }
+        return nil
+    }
+
+    public static func isCrossClockGridSwitch(fromRate: Double, toRate: Double) -> Bool {
+        guard let g1 = baseClockGridHz(for: fromRate),
+              let g2 = baseClockGridHz(for: toRate) else {
+            return false
+        }
+        return g1 != g2
+    }
+
+    /// Pre-guard Music.app volume preserved for UI status snapshots while DAC Muting Guard temporarily zeroes digital output.
+    public var savedPreGuardVolumeForUI: Int? {
+        mutingGuardLock.lock()
+        defer { mutingGuardLock.unlock() }
+        guard isMutingGuardActiveInternal || pendingAsyncVolumeRestoreTarget != nil else {
+            return nil
+        }
+        return preGuardAppVolume ?? pendingAsyncVolumeRestoreTarget
+    }
 
     /// Whether DAC Muting Guard (click-free relay switching) is enabled in app configuration.
     public var isMutingGuardEnabled: Bool {
@@ -242,6 +304,23 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     internal var devicesListListenerBlock: AudioObjectPropertyListenerBlock?
     internal var monitoredDeviceID: AudioDeviceID?
     internal var _lastKnownDefaultOutputID: AudioDeviceID = 0
+    internal var _lastKnownDevicesSignature: String = ""
+    internal var _lastKnownBridgeLoaded: Bool = false
+
+    internal struct CachedOutputDevicesSnapshot {
+        let devices: [AudioOutputDevice]
+        let activeDSPID: AudioDeviceID
+        let savedPreBridgeUID: String
+        let timestampMono: Double
+    }
+    internal let outputDevicesCacheLock = NSLock()
+    internal var _cachedOutputDevicesSnapshot: CachedOutputDevicesSnapshot?
+
+    public func invalidateOutputDevicesCache() {
+        outputDevicesCacheLock.withLock {
+            _cachedOutputDevicesSnapshot = nil
+        }
+    }
 
     internal var lastKnownDefaultOutputID: AudioDeviceID {
         get { listenerLock.withLock { _lastKnownDefaultOutputID } }
@@ -251,7 +330,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     private init() {
         HALDeviceManager.ensureDetachedHALRunLoop()
         if AppStorageProvider.shared.object(forKey: Self.keyMutingGuardEnabled) == nil {
-            self.isMutingGuardEnabledInternal = false
+            self.isMutingGuardEnabledInternal = true
         } else {
             self.isMutingGuardEnabledInternal = AppStorageProvider.shared.bool(forKey: Self.keyMutingGuardEnabled)
         }
@@ -267,6 +346,26 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     // MARK: - Device Enumeration
 
     public func getOutputDevices() -> [AudioOutputDevice] {
+        let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+        let activeDSPID = AudioEngineController.shared.activeHardwareOutputDeviceID
+        let savedPreBridgeUID = AMRHiResBridgeManager.shared.savedPreBridgeOutputUID
+        let reconfigInFlight = AudioEngineController.shared.isHardwareReconfigurationInFlight
+
+        if let cached = outputDevicesCacheLock.withLock({ _cachedOutputDevicesSnapshot }),
+           !cached.devices.isEmpty {
+            // Never block @MainActor / WebSocket status threads on CoreAudio's per-device HAL mutex
+            // while HALDeviceManager is inside a ~600 ms USB UAC2 PLL format renegotiation!
+            if reconfigInFlight {
+                return cached.devices
+            }
+            if !PlaybackRouter.shared.isTestingEnvironment,
+               (nowMono - cached.timestampMono) <= 0.75,
+               cached.activeDSPID == activeDSPID,
+               cached.savedPreBridgeUID == savedPreBridgeUID {
+                return cached.devices
+            }
+        }
+
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -284,14 +383,25 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             return []
         }
 
-        let defaultID = getDefaultOutputDeviceID()
+        let rawDefaultID = getDefaultOutputDeviceID()
+        let rawDefaultIsBridge: Bool = {
+            guard let dID = rawDefaultID, dID != 0 else { return false }
+            let dUID = stringProperty(objectID: dID, selector: kAudioDevicePropertyDeviceUID) ?? ""
+            let dName = stringProperty(objectID: dID, selector: kAudioObjectPropertyName) ?? ""
+            return AMRHiResBridgeManager.isInternalBridgeDevice(uid: dUID, name: dName)
+        }()
 
-        return deviceIDs
+        var mapped: [AudioOutputDevice] = deviceIDs
             .filter { hasOutputStreams(deviceID: $0) }
             .compactMap { deviceID in
                 let name = stringProperty(objectID: deviceID, selector: kAudioObjectPropertyName)
                     ?? AMRLocalization.tr("Audio Device", "Аудиоустройство")
                 let uid = stringProperty(objectID: deviceID, selector: kAudioDevicePropertyDeviceUID) ?? "\(deviceID)"
+                if name.contains("AMR Tap Aggregate")
+                    || uid.contains("AMR-Tap-Aggregate")
+                    || AMRHiResBridgeManager.isInternalBridgeDevice(uid: uid, name: name) {
+                    return nil
+                }
                 let sampleRate = doubleProperty(objectID: deviceID, selector: kAudioDevicePropertyNominalSampleRate) ?? 44100.0
                 let availableRates = availableSampleRates(deviceID: deviceID)
                 let icon = transportIconName(deviceID: deviceID)
@@ -314,7 +424,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
                     iconName: icon,
                     currentSampleRate: sampleRate,
                     availableSampleRates: availableRates,
-                    isDefault: (deviceID == defaultID),
+                    isDefault: (deviceID == rawDefaultID),
                     transportType: dspCaps.transportType,
                     isUSB: dspCaps.isUSB,
                     maxBitDepth: dspCaps.maxBitDepth,
@@ -323,12 +433,47 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
                     maxDSDRate: dspCaps.maxDSDRate
                 )
             }
+
+        if rawDefaultIsBridge && !mapped.isEmpty && !mapped.contains(where: { $0.isDefault }) {
+            let savedPreBridgeUID = AMRHiResBridgeManager.shared.savedPreBridgeOutputUID
+            let fallbackIdx = mapped.firstIndex(where: { activeDSPID != 0 && $0.id == activeDSPID })
+                ?? (!savedPreBridgeUID.isEmpty ? mapped.firstIndex(where: { $0.uid == savedPreBridgeUID }) : nil)
+                ?? mapped.firstIndex(where: { $0.transportType == "builtin" })
+                ?? 0
+            let chosen = mapped[fallbackIdx]
+            mapped[fallbackIdx] = AudioOutputDevice(
+                id: chosen.id,
+                uid: chosen.uid,
+                name: chosen.name,
+                iconName: chosen.iconName,
+                currentSampleRate: chosen.currentSampleRate,
+                availableSampleRates: chosen.availableSampleRates,
+                isDefault: true,
+                transportType: chosen.transportType,
+                isUSB: chosen.isUSB,
+                maxBitDepth: chosen.maxBitDepth,
+                supportsNOS: chosen.supportsNOS,
+                supportsDSDDoP: chosen.supportsDSDDoP,
+                maxDSDRate: chosen.maxDSDRate
+            )
+        }
+
+        outputDevicesCacheLock.withLock {
+            _cachedOutputDevicesSnapshot = CachedOutputDevicesSnapshot(
+                devices: mapped,
+                activeDSPID: activeDSPID,
+                savedPreBridgeUID: savedPreBridgeUID,
+                timestampMono: nowMono
+            )
+        }
+
+        return mapped
     }
 
     public func getDefaultOutputDevice() -> AudioOutputDevice? {
         guard let defaultID = getDefaultOutputDeviceID() else { return nil }
         let devices = getOutputDevices()
-        return devices.first { $0.id == defaultID }
+        return devices.first { $0.id == defaultID } ?? devices.first { $0.isDefault }
     }
 
     public func getDefaultOutputDeviceID() -> AudioDeviceID? {
@@ -346,6 +491,11 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     }
 
     public func setDefaultOutputDevice(id: AudioDeviceID) -> Bool {
+        if AppStorageProvider.isRunningUnderXCTest {
+            guard id != 0 else { return false }
+            invalidateOutputDevicesCache()
+            return true
+        }
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -356,6 +506,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         let size = UInt32(MemoryLayout<AudioDeviceID>.size)
         let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, size, &newID)
         if status == noErr {
+            invalidateOutputDevicesCache()
             halWorkerQueue.async { [weak self] in
                 self?.updateSampleRateMonitoring(for: id)
             }
@@ -426,11 +577,33 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     public func setFormat(sampleRate: Double, bitDepth: Int? = nil, for deviceID: AudioDeviceID? = nil) -> Bool {
         // Если активен гибридный DSP-конвейер (SDM DoP / HQ NOS PCM), физический ЦАП управляется исключительно
         // через HALDeviceManager в Non-Mixable Integer / Hog Mode — защищаем его от сброса частоты внешними вызовами.
-        if AudioEngineController.shared.isActivePipelineHook {
-            let activeDSPDevice = AudioEngineController.shared.activeHardwareOutputDeviceID
-            if activeDSPDevice != 0 && (deviceID == nil || deviceID == activeDSPDevice) {
-                Task {
-                    await AudioEngineController.shared.notifySourceSampleRateChanged(sampleRate)
+        let dspReconfigInFlight = AudioEngineController.shared.isHardwareReconfigurationInFlight
+            && AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
+            && !DLNADiscoveryManager.shared.hasActiveRenderer
+        if AudioEngineController.shared.isActiveOrStartingDSPPipelineHook || dspReconfigInFlight {
+            let activeDSPDevice = AudioEngineController.shared.activeOrPendingHardwareOutputDeviceID
+            if dspReconfigInFlight || (activeDSPDevice != 0 && (deviceID == nil || deviceID == activeDSPDevice)) {
+                // Перенаправляем в активный DSP только автоматические обновления частоты входного трека Music.app
+                // для системного выхода по умолчанию (`deviceID == nil`, диапазон `44.1 .. 192.0 кГц`).
+                // Прямые вызовы для конкретного физического ID захваченного ЦАП (`deviceID == activeDSPDevice`)
+                // или частоты несущей DSP (`> 192 кГц`: `352.8 / 384 / 705.6 / 768 кГц`) никогда не должны
+                // перезаписывать `AMRHiResBridge` и `AudioEngineController._sourceSampleRateHz`!
+                if deviceID == nil && sampleRate >= 44_100.0 && sampleRate <= 192_000.0 {
+                    let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(
+                        forRequestedRate: Int(sampleRate.rounded())
+                    )
+                    BitPerfectLogMonitor.routeFormatSwitchToActiveDSP(
+                        effectiveTapRate: effectiveTapRate,
+                        bitDepth: bitDepth,
+                        dlnaActive: DLNADiscoveryManager.shared.hasActiveRenderer
+                    )
+                } else {
+                    NSLog(
+                        "[CoreAudioDeviceManager] 🛡 Ignored external setFormat(%.1f kHz, dev=%u) while DSP engine owns physical DAC %u",
+                        sampleRate / 1_000.0,
+                        deviceID ?? 0,
+                        activeDSPDevice
+                    )
                 }
                 return true
             }
@@ -448,64 +621,128 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         let needsRateSwitch = abs(currentRate - targetRate) >= 0.5
         let needsBitDepthSwitch = (bitDepth != nil) && !isCurrentBitDepth(UInt32(bitDepth!), deviceID: targetID, sampleRate: targetRate)
         if !needsRateSwitch && !needsBitDepthSwitch {
+            if !AppStorageProvider.isRunningUnderXCTest,
+               !isMutingGuardActive,
+               isExternalHardwareDAC(deviceID: targetID),
+               isHardwareMuted(for: targetID) {
+                let isUserOrRendererMuted = PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted })
+                    || DLNADiscoveryManager.shared.isRendererMuted
+                if !isUserOrRendererMuted {
+                    _ = setHardwareMute(false, for: targetID)
+                    NSLog(
+                        "[CoreAudioDeviceManager] 🔊 Cleared residual hardware mute on external DAC %u (%.1f kHz)",
+                        targetID,
+                        targetRate / 1000.0
+                    )
+                }
+            }
             if isTargetingDefaultOutput && RoomAcousticService.shared.isLocalPassthroughEQActive {
                 RoomAcousticService.shared.notifyLocalOutputFormatChanged(sampleRateHz: targetRate)
             }
             return true
         }
 
-        let useMutingGuard = isMutingGuardEnabled && (needsRateSwitch || needsBitDepthSwitch)
-        let guardMs = mutingGuardDurationMs
-        var guardGeneration: UInt64 = 0
-        if useMutingGuard {
-            guardGeneration = engageMutingGuardPreSwitch(deviceID: targetID, durationMs: guardMs, fromRate: currentRate, toRate: targetRate)
+        if AppStorageProvider.isRunningUnderXCTest {
+            return true
         }
 
-        var rateChanged = false
-        var effectiveAppliedRate = currentRate > 0 ? currentRate : targetRate
-        if needsRateSwitch {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyNominalSampleRate,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
+        let isExternalDAC = isExternalHardwareDAC(deviceID: targetID)
+        let isCrossGrid = Self.isCrossClockGridSwitch(fromRate: currentRate, toRate: targetRate)
+        let isLiveCrossGridExternalDACSwitch = isExternalDAC
+            && needsRateSwitch
+            && isCrossGrid
+            && isDeviceActivelyRunningOutput(deviceID: targetID)
+        let useMutingGuard = (isMutingGuardEnabled && (needsRateSwitch || needsBitDepthSwitch))
+            || isLiveCrossGridExternalDACSwitch
+        let guardMs = mutingGuardDurationMs
 
-            var isSettable: DarwinBoolean = false
-            if AudioObjectHasProperty(targetID, &address),
-               AudioObjectIsPropertySettable(targetID, &address, &isSettable) == noErr, isSettable.boolValue {
-                var rate = targetRate
-                let size = UInt32(MemoryLayout<Double>.size)
-                if AudioObjectSetPropertyData(targetID, &address, 0, nil, size, &rate) == noErr {
+        var guardGeneration: UInt64 = 0
+        if useMutingGuard {
+            guardGeneration = engageMutingGuardPreSwitch(
+                deviceID: targetID,
+                durationMs: guardMs,
+                fromRate: currentRate,
+                toRate: targetRate,
+                isExternalDAC: isExternalDAC,
+                isCrossGrid: isCrossGrid,
+                needsRateSwitch: needsRateSwitch,
+                isTargetingDefaultOutput: isTargetingDefaultOutput,
+                didSuspendPassiveTap: false,
+                targetBitDepth: bitDepth
+            )
+        }
+
+        // Detach the unmuted passive `CATapDescription` + `AMR Tap Aggregate` STRICTLY AFTER `engageMutingGuardPreSwitch`
+        // has muted the DAC (`kAudioDevicePropertyMute` / `soundVolume = 0`), held `Music.app`, and drained `0x000000`
+        // zeros into `AppleUSBAudioEngine` — preventing the audible click from tearing `HALS_MultiTap` off a live 100%-volume stream!
+        let didSuspendPassiveTap = (isTargetingDefaultOutput && needsRateSwitch)
+            ? AudioProcessTapService.shared.suspendPassiveTapForOutputRateSwitchSync(
+                targetSampleRate: Int(targetRate.rounded()),
+                targetBitDepth: bitDepth
+            )
+            : false
+        if useMutingGuard && didSuspendPassiveTap {
+            recordSuspendedPassiveTapForMutingGuard(generation: guardGeneration)
+        }
+
+        let switchPlan = Self.resolveFormatSwitchPlan(
+            needsRateSwitch: needsRateSwitch,
+            needsBitDepthSwitch: needsBitDepthSwitch
+        )
+
+        var rateChanged = false
+        var bitsChanged = false
+        var effectiveAppliedRate = currentRate > 0 ? currentRate : targetRate
+
+        switch switchPlan {
+        case .none:
+            break
+
+        case .physicalStreamFormatAtomicFirst:
+            // Set kAudioStreamPropertyPhysicalFormat (both sampleRate and bitDepth) in ONE atomic CoreAudio HAL call
+            // to avoid back-to-back UAC2 Alternate Interface + Clock Source double resets!
+            if let targetBits = bitDepth, targetBits > 0 {
+                bitsChanged = setStreamBitDepth(UInt32(targetBits), sampleRate: targetRate, deviceID: targetID)
+            }
+            if bitsChanged && needsRateSwitch {
+                if waitForDeviceNominalRateCommit(deviceID: targetID, expectedRate: targetRate, timeoutMs: 24) {
                     rateChanged = true
                     effectiveAppliedRate = targetRate
                 } else {
-                    // Fallback when high-res direct attempt (e.g. 192 kHz on 96 kHz max built-in speakers) is rejected by hardware
-                    let avail = availableSampleRates(deviceID: targetID)
-                    let submultiples = [targetRate / 2.0, targetRate / 4.0]
-                    let fallbackCandidate = submultiples.first(where: { sub in avail.contains(where: { abs($0 - sub) < 1.0 }) })
-                        ?? avail.max()
-                    if let fb = fallbackCandidate {
-                        if abs(currentRate - fb) < 0.5 {
-                            effectiveAppliedRate = currentRate
-                        } else {
-                            var fbRate = fb
-                            if AudioObjectSetPropertyData(targetID, &address, 0, nil, size, &fbRate) == noErr {
-                                rateChanged = true
-                                effectiveAppliedRate = fb
-                            }
-                        }
-                    }
+                    let applied = applyDeviceNominalSampleRate(targetRate, currentRate: currentRate, deviceID: targetID)
+                    rateChanged = applied.changed
+                    effectiveAppliedRate = applied.effectiveRate
+                }
+            } else if needsRateSwitch {
+                let applied = applyDeviceNominalSampleRate(targetRate, currentRate: currentRate, deviceID: targetID)
+                rateChanged = applied.changed
+                effectiveAppliedRate = applied.effectiveRate
+                if let targetBits = bitDepth, targetBits > 0, rateChanged, abs(effectiveAppliedRate - targetRate) >= 0.5 {
+                    bitsChanged = setStreamBitDepth(UInt32(targetBits), sampleRate: effectiveAppliedRate, deviceID: targetID)
+                }
+            }
+
+        case .nominalRateOnly:
+            // Bit depth already matches at the target format (e.g. 88.2 kHz 24-bit -> 48.0 kHz 24-bit):
+            // issue a SINGLE kAudioDevicePropertyNominalSampleRate transaction without firing a redundant
+            // kAudioStreamPropertyPhysicalFormat reset 50 us later while AppleUSBAudioEngine is mid-commit!
+            let applied = applyDeviceNominalSampleRate(targetRate, currentRate: currentRate, deviceID: targetID)
+            rateChanged = applied.changed
+            effectiveAppliedRate = applied.effectiveRate
+            if rateChanged {
+                _ = waitForDeviceNominalRateCommit(deviceID: targetID, expectedRate: effectiveAppliedRate, timeoutMs: 24)
+                if let targetBits = bitDepth, targetBits > 0, !Thread.isMainThread,
+                   !isCurrentBitDepth(UInt32(targetBits), deviceID: targetID, sampleRate: effectiveAppliedRate) {
+                    bitsChanged = setStreamBitDepth(UInt32(targetBits), sampleRate: effectiveAppliedRate, deviceID: targetID)
                 }
             }
         }
 
-        var bitsChanged = false
-        if let targetBits = bitDepth, targetBits > 0 {
-            bitsChanged = setStreamBitDepth(UInt32(targetBits), sampleRate: effectiveAppliedRate, deviceID: targetID)
-        }
-
-        if isTargetingDefaultOutput && RoomAcousticService.shared.isLocalPassthroughEQActive {
-            RoomAcousticService.shared.notifyLocalOutputFormatChanged(sampleRateHz: effectiveAppliedRate)
+        if isTargetingDefaultOutput {
+            AMRHiResBridgeManager.shared.isolateSystemAlertChimesFromExternalDAC(dacDeviceID: targetID)
+            if RoomAcousticService.shared.isLocalPassthroughEQActive {
+                RoomAcousticService.shared.notifyLocalOutputFormatChanged(sampleRateHz: effectiveAppliedRate)
+            }
         }
 
         if useMutingGuard {
@@ -513,11 +750,19 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
                 deviceID: targetID,
                 durationMs: guardMs,
                 targetRate: effectiveAppliedRate,
-                generation: guardGeneration
+                generation: guardGeneration,
+                isExternalDAC: isExternalDAC,
+                isCrossGrid: isCrossGrid
+            )
+        } else if didSuspendPassiveTap {
+            AudioProcessTapService.shared.resumePassiveTapAfterOutputRateSwitchSync(
+                settledSampleRate: Int(effectiveAppliedRate.rounded()),
+                settledBitDepth: bitDepth
             )
         }
 
         if rateChanged || bitsChanged {
+            invalidateOutputDevicesCache()
             let bitDepthStr = bitDepth != nil ? ", \(bitDepth!)-bit" : ""
             let guardTag = useMutingGuard ? " [🔇 DAC Muting Guard \(guardMs)ms]" : ""
             NSLog("[CoreAudioDeviceManager] ✅ Switched device %u format: %.1f kHz%@ (was %.1f kHz)%@",

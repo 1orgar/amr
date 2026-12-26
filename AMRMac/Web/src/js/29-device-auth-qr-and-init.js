@@ -137,6 +137,20 @@
       lockStateBadge.textContent = translateTextToEn(isLockOn ? 'АКТИВНО' : 'ОТКЛЮЧЕНО');
       lockStateBadge.classList.toggle('highlight-green', isLockOn);
     }
+    const volStepCheckbox = document.getElementById('amr-vol-step-buttons-checkbox');
+    const volStepNodeDot = document.getElementById('amr-vol-step-node-dot');
+    const volStepStateBadge = document.getElementById('amr-vol-step-state-badge');
+    const isVolStepOn = Boolean(state.showVolumeStepButtons);
+    if (volStepCheckbox) {
+      volStepCheckbox.checked = isVolStepOn;
+    }
+    if (volStepNodeDot) {
+      volStepNodeDot.classList.toggle('active', isVolStepOn);
+    }
+    if (volStepStateBadge) {
+      volStepStateBadge.textContent = translateTextToEn(isVolStepOn ? 'ВКЛ' : 'СКРЫТО');
+      volStepStateBadge.classList.toggle('highlight-green', isVolStepOn);
+    }
     if (authShortIdEl) {
       authShortIdEl.textContent = shortId;
     }
@@ -164,6 +178,182 @@
         authOverlay.classList.add('hidden');
         authOverlay.setAttribute('aria-hidden', 'true');
         syncKeyboardFocusClass();
+      }
+    }
+    syncSoftwareUpdateUI();
+  }
+
+  function handleSoftwareUpdateStatus(data, actionType) {
+    if (!data || typeof data !== 'object') return;
+    const prevAvail = Boolean(state.softwareUpdate.update_available);
+    state.softwareUpdateLoaded = true;
+    if (data.current_version) {
+      state.softwareUpdate.current_version = String(data.current_version);
+    }
+    if (data.latest_version) {
+      state.softwareUpdate.latest_version = String(data.latest_version);
+    }
+    if (data.phase) {
+      state.softwareUpdate.phase = String(data.phase);
+    }
+    if (typeof data.update_available === 'boolean') {
+      state.softwareUpdate.update_available = data.update_available;
+    }
+    if (typeof data.is_busy === 'boolean') {
+      state.softwareUpdate.is_busy = data.is_busy;
+    }
+    if (typeof data.progress === 'number' && Number.isFinite(data.progress)) {
+      state.softwareUpdate.progress = Math.max(0, Math.min(1, data.progress));
+    }
+    if (typeof data.can_install_remotely === 'boolean') {
+      state.softwareUpdate.can_install_remotely = data.can_install_remotely;
+    }
+    state.softwareUpdate.cannot_install_reason = data.cannot_install_reason ? String(data.cannot_install_reason) : '';
+    state.softwareUpdate.error = data.error ? String(data.error) : '';
+    if (data.release && typeof data.release === 'object') {
+      state.softwareUpdate.release = data.release;
+    }
+
+    syncSoftwareUpdateUI();
+
+    const isManualCheckAck = (actionType === 'check_for_updates' || actionType === 'check_software_update');
+    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date') {
+      showToast(translateTextToEn('Установлена актуальная версия AMR'));
+    } else if (!prevAvail && state.softwareUpdate.update_available && isManualCheckAck) {
+      showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
+    }
+  }
+
+  function syncSoftwareUpdateUI() {
+    const sw = state.softwareUpdate || {};
+    const curVer = sw.current_version || '3.1.0';
+    const latestVer = sw.latest_version || curVer;
+    const phase = sw.phase || 'idle';
+    const hasUpdate = Boolean(sw.update_available);
+    const isBusy = Boolean(sw.is_busy) || ['checking', 'downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+    const pct = Math.max(0, Math.min(100, Math.round((Number(sw.progress) || 0) * 100)));
+    const canModifyDevice = (state.allowLibraryModification !== false && state.allowDacSelection !== false);
+    const canInstallServer = (sw.can_install_remotely !== false);
+    const canRemoteInstall = hasUpdate && canModifyDevice && canInstallServer;
+    const rel = (sw.release && typeof sw.release === 'object') ? sw.release : null;
+    const relTitleSuffix = (rel && rel.title && rel.title !== `v${latestVer}`) ? ` — ${rel.title}` : '';
+
+    document.querySelectorAll('.brand-ver').forEach(el => {
+      el.textContent = `v${curVer}`;
+    });
+    const modalTag = document.getElementById('amr-info-modal-tag');
+    if (modalTag) modalTag.textContent = `AMR v${curVer}`;
+    const verifiedTitle = document.getElementById('amr-info-verified-title');
+    if (verifiedTitle) verifiedTitle.textContent = `AMR — Audio & Music Remote v${curVer}`;
+
+    const brandDot = document.getElementById('brand-update-dot');
+    const mobileBrandDot = document.getElementById('mobile-brand-update-dot');
+    if (brandDot) brandDot.classList.toggle('hidden', !hasUpdate);
+    if (mobileBrandDot) mobileBrandDot.classList.toggle('hidden', !hasUpdate);
+
+    const defaultMeta = translateTextToEn('Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS');
+    let badgeText = translateTextToEn('АКТУАЛЬНО');
+    let badgeGreen = true;
+    let titleText = translateTextToEn(`Установлена актуальная версия v${curVer}`);
+    let metaText = defaultMeta;
+    let showProgress = false;
+    let progressWidth = 0;
+
+    if (phase === 'checking') {
+      badgeText = translateTextToEn('ПРОВЕРКА…');
+      badgeGreen = false;
+      titleText = translateTextToEn('Проверка обновлений на GitHub Releases…');
+    } else if (phase === 'downloading') {
+      badgeText = `${translateTextToEn('ЗАГРУЗКА')} ${pct}%`;
+      badgeGreen = true;
+      titleText = translateTextToEn(`Загрузка AMR v${latestVer} (${pct}%)…`);
+      showProgress = true;
+      progressWidth = Math.max(3, pct);
+    } else if (phase === 'verifying') {
+      badgeText = translateTextToEn('ПРОВЕРКА ПОДПИСИ');
+      badgeGreen = true;
+      titleText = translateTextToEn('Проверка SHA-256, цифровой подписи Apple и Gatekeeper…');
+      showProgress = true;
+      progressWidth = 100;
+    } else if (phase === 'installing' || phase === 'restarting') {
+      badgeText = translateTextToEn('ПЕРЕЗАПУСК');
+      badgeGreen = true;
+      titleText = translateTextToEn(`Установка AMR v${latestVer} и перезапуск сервера…`);
+      metaText = translateTextToEn('Сервер перезапускается — связь восстановится автоматически через несколько секунд…');
+      showProgress = true;
+      progressWidth = 100;
+    } else if (phase === 'error' && sw.error) {
+      badgeText = translateTextToEn('ОШИБКА');
+      badgeGreen = false;
+      titleText = translateTextToEn(sw.error);
+    } else if (hasUpdate) {
+      badgeText = `v${latestVer}`;
+      badgeGreen = true;
+      titleText = translateTextToEn(`Доступна новая версия: AMR v${latestVer}${relTitleSuffix}`);
+      if (!canModifyDevice) {
+        metaText = translateTextToEn('Удалённое обновление недоступно для этого устройства (режим чтения)');
+      } else if (!canInstallServer && sw.cannot_install_reason) {
+        metaText = translateTextToEn(sw.cannot_install_reason);
+      } else if (rel && rel.notes_summary) {
+        const firstNoteLine = String(rel.notes_summary).split('\n')[0];
+        metaText = firstNoteLine || defaultMeta;
+      }
+    }
+
+    // 1. Update #amr-info-popover node
+    const infoDot = document.getElementById('amr-sw-update-node-dot');
+    const infoBadge = document.getElementById('amr-sw-update-badge');
+    const infoTitle = document.getElementById('amr-sw-update-title');
+    const infoMeta = document.getElementById('amr-sw-update-meta');
+    const infoProgTrack = document.getElementById('amr-sw-update-progress-track');
+    const infoProgFill = document.getElementById('amr-sw-update-progress-fill');
+    const btnCheck = document.getElementById('btn-amr-check-updates');
+    const btnInstall = document.getElementById('btn-amr-install-update');
+
+    if (infoDot) infoDot.classList.toggle('active', phase !== 'error');
+    if (infoBadge) {
+      infoBadge.textContent = badgeText;
+      infoBadge.classList.toggle('highlight-green', badgeGreen);
+    }
+    if (infoTitle) infoTitle.textContent = titleText;
+    if (infoMeta) infoMeta.textContent = metaText;
+    if (infoProgTrack) infoProgTrack.classList.toggle('hidden', !showProgress);
+    if (infoProgFill) infoProgFill.style.width = `${progressWidth}%`;
+    if (btnCheck) btnCheck.disabled = isBusy;
+    if (btnInstall) {
+      const showInstallInModal = canRemoteInstall || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+      btnInstall.classList.toggle('hidden', !showInstallInModal);
+      btnInstall.disabled = isBusy;
+      btnInstall.textContent = translateTextToEn(`Обновить до v${latestVer}`);
+    }
+
+    // 2. Update Home Screen Software Update Banner (#home-software-update-banner)
+    const homeBanner = document.getElementById('home-software-update-banner');
+    const homeTitle = document.getElementById('home-sw-update-title');
+    const homeBadge = document.getElementById('home-sw-update-badge');
+    const homeSubtext = document.getElementById('home-sw-update-subtext');
+    const homeProgTrack = document.getElementById('home-sw-update-progress-track');
+    const homeProgFill = document.getElementById('home-sw-update-progress-fill');
+    const homeInstallBtn = document.getElementById('btn-home-sw-update-install');
+    const homeInstallLabel = document.getElementById('btn-home-sw-update-install-label');
+
+    const showHomeBanner = hasUpdate || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+    if (homeBanner) {
+      homeBanner.classList.toggle('hidden', !showHomeBanner);
+    }
+    if (showHomeBanner) {
+      if (homeTitle) homeTitle.textContent = titleText;
+      if (homeBadge) homeBadge.textContent = badgeText;
+      if (homeSubtext) homeSubtext.textContent = metaText;
+      if (homeProgTrack) homeProgTrack.classList.toggle('hidden', !showProgress);
+      if (homeProgFill) homeProgFill.style.width = `${progressWidth}%`;
+      if (homeInstallBtn) {
+        const showHomeInstall = canRemoteInstall || ['downloading', 'verifying', 'installing', 'restarting'].includes(phase);
+        homeInstallBtn.classList.toggle('hidden', !showHomeInstall);
+        homeInstallBtn.disabled = isBusy;
+      }
+      if (homeInstallLabel) {
+        homeInstallLabel.textContent = translateTextToEn(`Обновить до v${latestVer}`);
       }
     }
   }
@@ -300,6 +490,9 @@
         if (!state.tvLibraryConfigLoaded) {
           send({ action: 'get_tv_library_config' });
         }
+        if (!state.softwareUpdateLoaded) {
+          send({ action: 'get_software_update_status' });
+        }
       }, 900);
     }
   }
@@ -342,8 +535,45 @@
     const qrPanel = document.getElementById('amr-share-qr-panel');
     const btnCopyShareLink = document.getElementById('btn-copy-share-link');
     const btnNativeShareLink = document.getElementById('btn-native-share-link');
+    const btnAmrCheckUpdates = document.getElementById('btn-amr-check-updates');
+    const btnAmrInstallUpdate = document.getElementById('btn-amr-install-update');
+    const btnHomeSwUpdateInstall = document.getElementById('btn-home-sw-update-install');
+    const btnHomeSwUpdateDetails = document.getElementById('btn-home-sw-update-details');
 
     syncDeviceInfoUI();
+
+    const triggerRemoteInstall = (e) => {
+      if (e) e.stopPropagation();
+      if (!state.connected) return;
+      showToast(translateTextToEn('Запуск обновления сервера AMR…'));
+      send({ action: 'install_software_update' });
+    };
+
+    if (btnAmrCheckUpdates) {
+      btnAmrCheckUpdates.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!state.connected) return;
+        state.softwareUpdate.phase = 'checking';
+        state.softwareUpdate.is_busy = true;
+        syncSoftwareUpdateUI();
+        send({ action: 'check_for_updates' });
+      });
+    }
+    if (btnAmrInstallUpdate) {
+      btnAmrInstallUpdate.addEventListener('click', triggerRemoteInstall);
+    }
+    if (btnHomeSwUpdateInstall) {
+      btnHomeSwUpdateInstall.addEventListener('click', triggerRemoteInstall);
+    }
+    if (btnHomeSwUpdateDetails && popover) {
+      btnHomeSwUpdateDetails.addEventListener('click', (e) => {
+        e.stopPropagation();
+        syncDeviceInfoUI();
+        popover.classList.remove('hidden');
+        popover.setAttribute('aria-hidden', 'false');
+        syncKeyboardFocusClass();
+      });
+    }
 
     const togglePopover = (e) => {
       if (e) e.stopPropagation();
@@ -463,6 +693,25 @@
       });
     }
 
+    const volStepCheckbox = document.getElementById('amr-vol-step-buttons-checkbox');
+    if (volStepCheckbox) {
+      volStepCheckbox.addEventListener('change', (e) => {
+        const nextVal = Boolean(e.target.checked);
+        state.showVolumeStepButtons = nextVal;
+        try {
+          localStorage.setItem('amr_show_vol_step_buttons', nextVal ? 'true' : 'false');
+        } catch (_) {}
+        triggerHaptic('toggle');
+        syncDeviceInfoUI();
+        renderVolumeUI();
+        showToast(translateTextToEn(
+          nextVal
+            ? 'Кнопки громкости − / + включены'
+            : 'Кнопки громкости − / + скрыты'
+        ));
+      });
+    }
+
     const commitDeviceName = (rawVal) => {
       const trimmed = String(rawVal || '').trim();
       if (!trimmed || trimmed === state.deviceName) return;
@@ -546,6 +795,9 @@
   setupDSPControls();
   setupRoomAcousticControls();
   setupBookletViewerControls();
+  if (typeof setupIOSParityEnhancements === 'function') {
+    setupIOSParityEnhancements();
+  }
   renderHeroCarousel({});
   renderHomeStations(DEFAULT_STATIONS);
   renderHomeGenres(DEFAULT_GENRES);

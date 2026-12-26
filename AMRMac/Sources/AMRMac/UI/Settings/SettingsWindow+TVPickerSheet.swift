@@ -299,7 +299,8 @@ extension SettingsWindow {
             scrollView.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -6),
             scrollView.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -4),
             emptyLabel.centerXAnchor.constraint(equalTo: listCard.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: listCard.centerYAnchor)
+            emptyLabel.centerYAnchor.constraint(equalTo: listCard.centerYAnchor),
+            emptyLabel.widthAnchor.constraint(lessThanOrEqualTo: listCard.widthAnchor, constant: -32)
         ])
 
         let summaryLabel = NSTextField(labelWithString: "")

@@ -445,7 +445,13 @@ final class WLEDDDPControllerTests: XCTestCase {
     }
 
     func testNativeDRGBPacketFramingAndControllerPacingBudget() {
-        XCTAssertEqual(WLEDDDPController.activeFrameIntervalMs, 28, "28 ms (~35.7 FPS) stays safely within WLED 42 FPS strip budget with zero AsyncUDP packet loss")
+        XCTAssertEqual(WLEDDDPController.activeFrameIntervalMs, 20, "20 ms (50.0 FPS) for ESP32 stays strictly above WLED's 15 ms MIN_SHOW_DELAY while cutting frame quantization lag by ~40%")
+        XCTAssertEqual(WLEDDDPController.resolvedActiveFrameIntervalMs(arch: "esp32", ledCount: 56), 20)
+        XCTAssertEqual(WLEDDDPController.resolvedActiveFrameIntervalMs(arch: "esp32-s3", ledCount: 180), 20)
+        XCTAssertEqual(WLEDDDPController.resolvedActiveFrameIntervalMs(arch: "esp32", ledCount: 300), 24)
+        XCTAssertEqual(WLEDDDPController.resolvedActiveFrameIntervalMs(arch: "esp8266", ledCount: 56), 28)
+        XCTAssertEqual(WLEDDDPController.resolvedActiveFrameIntervalMs(arch: "esp32", ledCount: 420), 28)
+
         let rgb: [UInt8] = [255, 40, 60, 12, 180, 240]
         let packet = WLEDDDPController.buildDRGBPacket(rgbPayload: rgb, timeoutSeconds: 2)
         XCTAssertEqual(packet.count, 8)
@@ -455,5 +461,234 @@ final class WLEDDDPControllerTests: XCTestCase {
 
         let snap = WLEDDDPController.shared.getSettingsDictionary()
         XCTAssertEqual(snap["udp_port"] as? Int, 21324)
+    }
+
+    func testDenseLoudMetalMixDoubleKickNeverSaturatesOrStarvesBeatDetection() {
+        let wled = WLEDDDPController.shared
+        let sr = 48_000
+        let blockFrames = 256 // ~5.33 ms
+
+        var p95 = 0.0
+        var p240 = 0.0
+        var p980 = 0.0
+        var p52 = 0.0
+
+        func feedWallBlock(withKickAmp kickAmp: Double) {
+            var block = [Float](repeating: 0, count: blockFrames)
+            for i in 0..<blockFrames {
+                // Loud compressed rock/metal wall: continuous bass guitar (95 Hz) + rhythm guitars (240 Hz & 980 Hz)
+                let wall = 0.34 * sin(p95) + 0.28 * sin(p240) + 0.22 * sin(p980)
+                let kick = kickAmp * sin(p52)
+                block[i] = Float(max(-0.98, min(0.98, wall + kick)))
+                p95 += 2.0 * Double.pi * 95.0 / Double(sr)
+                p240 += 2.0 * Double.pi * 240.0 / Double(sr)
+                p980 += 2.0 * Double.pi * 980.0 / Double(sr)
+                p52 += 2.0 * Double.pi * 52.0 / Double(sr)
+            }
+            block.withUnsafeBufferPointer { ptr in
+                wled.feedRealTimePlanarFloat32(left: ptr.baseAddress!, right: ptr.baseAddress!, frameCount: blockFrames, sampleRate: sr)
+            }
+        }
+
+        // 1. Prime 100 blocks (~533 ms) of dense loud wall so AGC & slow baselines fully settle at chorus loudness
+        for _ in 0..<100 {
+            feedWallBlock(withKickAmp: 0.0)
+        }
+
+        os_unfair_lock_lock(&wled.rtSpinLock)
+        let wallBeat = wled.rtBeatPulse
+        let wallBass = wled.rtBassLevel
+        os_unfair_lock_unlock(&wled.rtSpinLock)
+        XCTAssertLessThan(wallBeat, 0.12, "Continuous dense guitar/bass wall must not self-trigger beat flashes")
+        XCTAssertLessThan(wallBass, 0.78, "Dynamic contrast shaping must keep steady wall below 100% saturation so kicks have headroom")
+
+        // 2. Fire two fast 185 BPM double-kick hits (~160 ms = 30 sub-blocks apart) ON TOP of the loud chorus wall
+        for kickIdx in 0..<2 {
+            for _ in 0..<3 {
+                feedWallBlock(withKickAmp: 0.56)
+            }
+            os_unfair_lock_lock(&wled.rtSpinLock)
+            let kickBeat = wled.rtBeatPulse
+            let kickBass = wled.rtBassLevel
+            os_unfair_lock_unlock(&wled.rtSpinLock)
+
+            XCTAssertGreaterThan(kickBeat, 0.45, "Double-kick #\(kickIdx + 1) inside -5 LUFS chorus must fire crisp beat pulse without AGC clipping")
+            XCTAssertGreaterThan(kickBass - wallBass, 0.18, "Double-kick #\(kickIdx + 1) must produce strong visible brightness contrast over steady wall")
+
+            // Let 27 sub-blocks (~144 ms) of dense wall pass before the next 185 BPM double-kick
+            for _ in 0..<27 {
+                feedWallBlock(withKickAmp: 0.0)
+            }
+            os_unfair_lock_lock(&wled.rtSpinLock)
+            let betweenKicksBeat = wled.rtBeatPulse
+            os_unfair_lock_unlock(&wled.rtSpinLock)
+            XCTAssertLessThan(betweenKicksBeat, 0.20, "Staccato 58 ms beat decay must cleanly separate 185 BPM double-kicks without smearing")
+        }
+    }
+
+    func testInterFramePeakHoldLatchPreservesEarlySubBlockTransientAcross4096FrameCallback() {
+        let wled = WLEDDDPController.shared
+        let sr = 48_000
+        let largeFrames = 4096 // ~85.3 ms CoreAudio chunk
+
+        // Prime steady mid background
+        var p320 = 0.0
+        var steady = [Float](repeating: 0, count: largeFrames)
+        for i in 0..<largeFrames {
+            steady[i] = Float(0.14 * sin(p320))
+            p320 += 2.0 * Double.pi * 320.0 / Double(sr)
+        }
+        steady.withUnsafeBufferPointer { ptr in
+            wled.feedRealTimePlanarFloat32(left: ptr.baseAddress!, right: ptr.baseAddress!, frameCount: largeFrames, sampleRate: sr)
+        }
+        _ = wled.consumeRealTimeTelemetrySnapshot()
+
+        // Deliver a 4096-frame callback where a sharp 55 Hz kick occurs ONLY in the FIRST 512 frames (0..10.6 ms),
+        // followed by 3584 frames (~74.6 ms) of steady background before `tickFrame()` wakes up!
+        var earlyKickChunk = [Float](repeating: 0, count: largeFrames)
+        var p55 = 0.0
+        for i in 0..<largeFrames {
+            if i < 512 {
+                earlyKickChunk[i] = Float(0.78 * sin(p55) + 0.14 * sin(p320))
+                p55 += 2.0 * Double.pi * 55.0 / Double(sr)
+            } else {
+                earlyKickChunk[i] = Float(0.14 * sin(p320))
+            }
+            p320 += 2.0 * Double.pi * 320.0 / Double(sr)
+        }
+        earlyKickChunk.withUnsafeBufferPointer { ptr in
+            wled.feedRealTimePlanarFloat32(left: ptr.baseAddress!, right: ptr.baseAddress!, frameCount: largeFrames, sampleRate: sr)
+        }
+
+        // Instantaneous `rtBeatPulse` at the end of the 85 ms buffer has naturally decayed,
+        // whereas `consumeRealTimeTelemetrySnapshot()` MUST deliver the full latched peak!
+        os_unfair_lock_lock(&wled.rtSpinLock)
+        let endOfBufferDecayedBeat = wled.rtBeatPulse
+        os_unfair_lock_unlock(&wled.rtSpinLock)
+
+        let latchedSnap = wled.consumeRealTimeTelemetrySnapshot()
+        XCTAssertGreaterThan(latchedSnap.beat, 0.55, "Inter-frame peak-hold latch must preserve 100% of early sub-block transient peak")
+        XCTAssertGreaterThan(latchedSnap.beat, endOfBufferDecayedBeat + 0.20, "Latched beat must exceed end-of-chunk decayed value")
+
+        // Second read without new audio must see cleared peak-hold latch (returning current decayed state)
+        let postConsumeSnap = wled.consumeRealTimeTelemetrySnapshot()
+        XCTAssertEqual(postConsumeSnap.beat, endOfBufferDecayedBeat, accuracy: 0.001)
+    }
+
+    func testAVSyncDelayRingZeroLagInBitPerfectAndExactAlignmentInHQNOS() {
+        let wled = WLEDDDPController.shared
+        wled.ddpQueue.sync {
+            wled.clearAVSyncHistoryOnQueue()
+
+            // 1. Bit-Perfect (`targetDelaySec == 0.0`): zero added delay, immediate transient passthrough
+            let immediate = wled.sampleAVSyncEnvelopeOnQueue(
+                nowMono: 100.0,
+                dt: 0.020,
+                rawBass: 0.88,
+                rawMid: 0.42,
+                rawHigh: 0.31,
+                rawBeat: 0.92,
+                targetDelaySec: 0.0
+            )
+            XCTAssertEqual(immediate.bass, 0.88, accuracy: 0.0001)
+            XCTAssertEqual(immediate.beat, 0.92, accuracy: 0.0001)
+
+            // 2. HQ NOS / SDM-Link (`targetDelaySec == 0.200s` = ten 20 ms frames):
+            //    Impulse injected at t = 200.000s must NOT flash early at t = 200.020..200.160s,
+            //    and MUST arrive at full unattenuated peak at t = 200.200s!
+            wled.clearAVSyncHistoryOnQueue()
+            for step in 0..<5 {
+                let t = 199.900 + Double(step) * 0.020
+                _ = wled.sampleAVSyncEnvelopeOnQueue(
+                    nowMono: t,
+                    dt: 0.020,
+                    rawBass: 0.10,
+                    rawMid: 0.10,
+                    rawHigh: 0.10,
+                    rawBeat: 0.0,
+                    targetDelaySec: 0.200
+                )
+            }
+
+            // Inject sharp drum hit at t = 200.000
+            let atHit = wled.sampleAVSyncEnvelopeOnQueue(
+                nowMono: 200.000,
+                dt: 0.020,
+                rawBass: 0.95,
+                rawMid: 0.50,
+                rawHigh: 0.40,
+                rawBeat: 0.94,
+                targetDelaySec: 0.200
+            )
+            XCTAssertLessThan(atHit.beat, 0.05, "With 200 ms DSP cushion, WLED must not flash 200 ms ahead of speakers")
+
+            for step in 1...9 {
+                let t = 200.000 + Double(step) * 0.020
+                let early = wled.sampleAVSyncEnvelopeOnQueue(
+                    nowMono: t,
+                    dt: 0.020,
+                    rawBass: 0.12,
+                    rawMid: 0.10,
+                    rawHigh: 0.10,
+                    rawBeat: 0.0,
+                    targetDelaySec: 0.200
+                )
+                if step <= 8 {
+                    XCTAssertLessThan(early.beat, 0.05, "Frame at +\(step * 20) ms must still hold pre-hit quiet state")
+                }
+            }
+
+            // At t = 200.200 (+200 ms, exact speaker acoustic emission instant!), full beat peak arrives unattenuated
+            let alignedOut = wled.sampleAVSyncEnvelopeOnQueue(
+                nowMono: 200.200,
+                dt: 0.020,
+                rawBass: 0.12,
+                rawMid: 0.10,
+                rawHigh: 0.10,
+                rawBeat: 0.0,
+                targetDelaySec: 0.200
+            )
+            XCTAssertEqual(alignedOut.beat, 0.94, accuracy: 0.001, "Time-aligned A/V ring must deliver 100% of transient beat peak at exact speaker delay")
+            XCTAssertEqual(alignedOut.bass, 0.95, accuracy: 0.02)
+
+            wled.clearAVSyncHistoryOnQueue()
+        }
+    }
+
+    func testLowLatencyUDPSocketSetsDSCPEFAndInterleavedAndSilenceHooksWork() {
+        let wled = WLEDDDPController.shared
+        let sr = 48_000
+        let frames = 256
+        var interleaved = [Float](repeating: 0, count: frames * 2)
+        var phase = 0.0
+        for i in 0..<frames {
+            let s = Float(0.72 * sin(phase))
+            interleaved[i * 2] = s
+            interleaved[i * 2 + 1] = s
+            phase += 2.0 * Double.pi * 58.0 / Double(sr)
+        }
+        interleaved.withUnsafeBufferPointer { ptr in
+            wled.feedRealTimeInterleavedFloat32(interleaved: ptr.baseAddress!, frameCount: frames, channels: 2, sampleRate: sr)
+        }
+        let snap1 = wled.consumeRealTimeTelemetrySnapshot()
+        XCTAssertGreaterThan(snap1.bass, 0.35)
+
+        for _ in 0..<40 {
+            wled.notifyRealTimeTapSilence(frameCount: frames, sampleRate: sr)
+        }
+        wled.notifyRealTimeTapAliveWhileSilent()
+        let snap2 = wled.consumeRealTimeTelemetrySnapshot()
+        XCTAssertLessThan(snap2.bass, 0.05)
+
+        wled.ddpQueue.sync {
+            wled.ensureSocket(for: "127.0.0.1", port: 21324)
+            XCTAssertGreaterThanOrEqual(wled.udpSocket, 0)
+            var tos: Int32 = 0
+            var len = socklen_t(MemoryLayout<Int32>.size)
+            let rc = Darwin.getsockopt(wled.udpSocket, IPPROTO_IP, IP_TOS, &tos, &len)
+            XCTAssertEqual(rc, 0)
+            XCTAssertEqual(tos, WLEDDDPController.lowLatencyUDPTrafficClassTOS, "WLED UDP socket must carry DSCP EF (0xB8) for Wi-Fi WMM low-latency priority")
+            wled.stopTimerAndSocket()
+        }
     }
 }

@@ -47,6 +47,10 @@ extension PlayerStatusEngine {
             } else {
                 stateStr = "paused"
             }
+        } else if !isUserPaused
+                    && (stateStr == "paused" || (stateStr == "stopped" && (!tName.isEmpty || lastCanonicalTrackKey != nil)))
+                    && AudioEngineController.shared.isHoldingTransportForHardwareClockLock {
+            stateStr = "playing"
         }
 
         // Honor active AutoMix / Smart Cross-Fade overlap (`OverlappedTransitionState` before `pivotPoint`):
@@ -143,10 +147,33 @@ extension PlayerStatusEngine {
                 NSLog("[PlayerStatusEngine] 🎵 Track changed to '%@' (pre-inspected format: %@)", canonicalKey, preRate != nil ? "\(preRate! / 1000.0) kHz" : "awaiting ALAC decoder")
                 BitPerfectLogMonitor.shared.resetTrackState(trackKey: canonicalKey, catalogId: matchedCatalogId, expectedSampleRate: preRate, expectedBitDepth: preDepth)
                 lastCanonicalTrackKey = canonicalKey
+                lastObservedCanonicalRawPos = rawPos
+            } else {
+                if lastObservedCanonicalRawPos >= 8.0 && rawPos < 2.5 {
+                    NSLog("[PlayerStatusEngine] 🔁 Same-track replay detected for '%@' (%.1fs -> %.1fs) — re-arming HLS upgrade window", canonicalKey, lastObservedCanonicalRawPos, rawPos)
+                    BitPerfectLogMonitor.shared.rearmUpgradeWindowForSameTrackReplay()
+                }
+                lastObservedCanonicalRawPos = rawPos
             }
         } else if stateStr == "stopped" && lastCanonicalTrackKey != nil {
-            lastCanonicalTrackKey = nil
-            BitPerfectLogMonitor.shared.resetTrackState()
+            let inActiveTransitionOrClockHold: Bool = {
+                if AudioEngineController.shared.isHoldingTransportForHardwareClockLock
+                    || CoreAudioDeviceManager.shared.isMutingGuardActive
+                    || AudioEngineController.shared.isHardwareReconfigurationInFlight {
+                    return true
+                }
+                return PlaybackStateStore.shared.withLock {
+                    guard !PlaybackStateStore.shared.isUserPaused else { return false }
+                    return PlaybackStateStore.shared.isTransitioningTrack
+                        || (!PlaybackRouter.shared.isTestingEnvironment
+                            && Date().timeIntervalSince(PlaybackStateStore.shared.lastCloudPlayTime ?? .distantPast) < 2.8)
+                }
+            }()
+            if !inActiveTransitionOrClockHold {
+                lastCanonicalTrackKey = nil
+                lastObservedCanonicalRawPos = 0.0
+                BitPerfectLogMonitor.shared.resetTrackState()
+            }
         }
 
         let isStreamTrack = (!hasLoc && !tName.isEmpty)
@@ -276,7 +303,7 @@ extension PlayerStatusEngine {
         var isLocalLossless = false
         if hasLoc {
             curQuality = AudioQualityDetector.determineAudioQuality(kind: knd, bitRate: bRate, sampleRate: sRate)
-            isLocalLossless = !curQuality.contains("AAC") && !curQuality.contains("MP3")
+            isLocalLossless = !curQuality.contains("AAC") && !curQuality.contains("MP3") && !curQuality.contains("Atmos") && !curQuality.contains("Dolby")
         }
 
         var trackObj: TrackInfo? = nil
@@ -288,38 +315,18 @@ extension PlayerStatusEngine {
             let encName = tName.amrQueryValueEncoded
             let encArtist = tArtist.amrQueryValueEncoded
             let encAlbum = tAlbum.amrQueryValueEncoded
-            var artUrl = ""
 
-            if hasLoc && dbId > 0 {
-                artUrl = "/api/artwork/track?id=\(dbId)&name=\(encName)&artist=\(encArtist)&album=\(encAlbum)"
+            let (historySnap, upcomingSnap) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.latestHistoryTracks, PlaybackStateStore.shared.latestUpcomingTracks)
             }
+            let allKnownQueueTracks: [TrackInfo] = {
+                var arr = customQueue
+                if let ov = activeOverlapIncomingTrack { arr.insert(ov, at: 0) }
+                arr.append(contentsOf: historySnap)
+                arr.append(contentsOf: upcomingSnap)
+                return arr
+            }()
 
-            if artUrl.isEmpty, let ovArt = activeOverlapIncomingTrack?.artworkUrl, !ovArt.isEmpty {
-                artUrl = ovArt
-            }
-            if artUrl.isEmpty && isCustom && customIndex < customQueue.count {
-                let customArt = customQueue[customIndex].artworkUrl
-                if !customArt.isEmpty {
-                    artUrl = customArt
-                }
-            }
-            if artUrl.isEmpty {
-                if let cached = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum), !cached.isEmpty {
-                    artUrl = cached
-                } else if let local = ArtworkService.shared.findLocalTrackArtwork(name: tName, artist: tArtist) {
-                    artUrl = local
-                } else {
-                    artUrl = "/api/artwork/search?name=\(encName)&artist=\(encArtist)&album=\(encAlbum)"
-                    let searchName = tName
-                    let searchArtist = tArtist
-                    let searchAlbum = tAlbum
-                    Task.detached(priority: .userInitiated) {
-                        if let fetched = await MusicKitManager.shared.searchTrackArtwork(name: searchName, artist: searchArtist, album: searchAlbum), !fetched.isEmpty {
-                            WebSocketServer.shared.broadcastStatus(includeQueue: false)
-                        }
-                    }
-                }
-            }
             var resolvedCatalogId: String? = nil
             if let mCid = matchedCatalogId, AppleSoundCheckService.isValidCatalogId(mCid) {
                 resolvedCatalogId = mCid
@@ -327,7 +334,7 @@ extension PlayerStatusEngine {
             }
             if resolvedCatalogId == nil, isCustom && customIndex < customQueue.count {
                 let curQueueTrack = customQueue[customIndex]
-                if curQueueTrack.name.caseInsensitiveCompare(tName) == .orderedSame {
+                if QueueManager.shared.isTrackMatching(expected: curQueueTrack, candidateName: tName, candidateArtist: tArtist) {
                     let cid = curQueueTrack.catalogId ?? curQueueTrack.id
                     if AppleSoundCheckService.isValidCatalogId(cid) {
                         resolvedCatalogId = cid
@@ -335,9 +342,8 @@ extension PlayerStatusEngine {
                     }
                 }
             }
-            if resolvedCatalogId == nil, let matchTrack = customQueue.first(where: {
-                $0.name.caseInsensitiveCompare(tName) == .orderedSame &&
-                $0.artist.caseInsensitiveCompare(tArtist) == .orderedSame
+            if resolvedCatalogId == nil, let matchTrack = allKnownQueueTracks.first(where: {
+                QueueManager.shared.isTrackMatching(expected: $0, candidateName: tName, candidateArtist: tArtist)
             }) {
                 let cid = matchTrack.catalogId ?? matchTrack.id
                 if AppleSoundCheckService.isValidCatalogId(cid) {
@@ -358,12 +364,75 @@ extension PlayerStatusEngine {
                 resolvedCatalogId = cachedCid
             }
 
+            let matchedKnownTrackForArt: TrackInfo? = {
+                if let cid = resolvedCatalogId {
+                    if let byCid = allKnownQueueTracks.first(where: {
+                        !$0.artworkUrl.isEmpty && (($0.catalogId == cid) || ($0.id == cid))
+                    }) {
+                        return byCid
+                    }
+                }
+                return allKnownQueueTracks.first(where: {
+                    !$0.artworkUrl.isEmpty && QueueManager.shared.isTrackMatching(expected: $0, candidateName: tName, candidateArtist: tArtist)
+                })
+            }()
+
+            var artUrl = ""
+            if hasLoc && dbId > 0 {
+                artUrl = "/api/artwork/track?id=\(dbId)&name=\(encName)&artist=\(encArtist)&album=\(encAlbum)"
+            }
+            if artUrl.isEmpty, let ovArt = activeOverlapIncomingTrack?.artworkUrl, !ovArt.isEmpty {
+                artUrl = ovArt
+            }
+            if artUrl.isEmpty && isCustom && customIndex < customQueue.count {
+                let customArt = customQueue[customIndex].artworkUrl
+                if !customArt.isEmpty {
+                    artUrl = customArt
+                }
+            }
+            if artUrl.isEmpty, let knownArt = matchedKnownTrackForArt?.artworkUrl, !knownArt.isEmpty {
+                artUrl = knownArt
+                if knownArt.hasPrefix("http") {
+                    MusicKitManager.shared.cacheTrackArtworkUrl(knownArt, name: tName, artist: tArtist, album: tAlbum, catalogId: resolvedCatalogId, persist: false)
+                }
+            }
+            if artUrl.isEmpty {
+                if let cached = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum, catalogId: resolvedCatalogId), !cached.isEmpty {
+                    artUrl = cached
+                } else if let local = ArtworkService.shared.findLocalTrackArtwork(name: tName, artist: tArtist) {
+                    artUrl = local
+                } else {
+                    let cidParam = resolvedCatalogId.map { "&cid=\($0.amrQueryValueEncoded)" } ?? ""
+                    artUrl = "/api/artwork/search?name=\(encName)&artist=\(encArtist)&album=\(encAlbum)\(cidParam)"
+                    let searchName = tName
+                    let searchArtist = tArtist
+                    let searchAlbum = tAlbum
+                    let searchCid = resolvedCatalogId
+                    Task.detached(priority: .userInitiated) {
+                        if let fetched = await MusicKitManager.shared.searchTrackArtwork(name: searchName, artist: searchArtist, album: searchAlbum, catalogId: searchCid), !fetched.isEmpty {
+                            WebSocketServer.shared.broadcastStatus(includeQueue: false)
+                        }
+                    }
+                }
+            }
+
             let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: tArtist, title: tName, catalogId: resolvedCatalogId)
-            let isLiveFormatLocked = BitPerfectLogMonitor.shared.isFormatLockedForCurrentTrack && BitPerfectLogMonitor.shared.currentIsLossless
+            let isLockedOnThisTrack = BitPerfectLogMonitor.shared.isLockedTrackMatching(
+                artist: tArtist,
+                title: tName,
+                catalogId: resolvedCatalogId
+            )
+            let isLiveLossyLocked = isLockedOnThisTrack && !BitPerfectLogMonitor.shared.currentIsLossless
+            let isLiveFormatLocked = isLockedOnThisTrack && BitPerfectLogMonitor.shared.currentIsLossless
             let isAuthoritativeLiveLossless = isLiveFormatLocked && BitPerfectLogMonitor.shared.isAuthoritativelyLocked
-            let detectedRate = BitPerfectLogMonitor.shared.currentDetectedSampleRate.map { Int($0) }
-            let detectedDepth = BitPerfectLogMonitor.shared.currentDetectedBitDepth
-            let isStreamLossless = (cachedFmt != nil) || (BitPerfectLogMonitor.shared.currentIsLossless && detectedRate != nil)
+            let detectedRate = isLockedOnThisTrack ? BitPerfectLogMonitor.shared.currentDetectedSampleRate.map { Int($0) } : nil
+            let detectedDepth = isLockedOnThisTrack ? BitPerfectLogMonitor.shared.currentDetectedBitDepth : nil
+            let isStreamLossless = !isLiveLossyLocked && ((cachedFmt != nil) || (isLockedOnThisTrack && BitPerfectLogMonitor.shared.currentIsLossless && detectedRate != nil))
+            let isAwaitingLiveStreamDecoder = (!hasLoc || isAppleMusicCatalogDownload)
+                && !isLiveLossyLocked
+                && cachedFmt == nil
+                && detectedRate == nil
+                && (!isLockedOnThisTrack || BitPerfectLogMonitor.shared.isAwaitingInitialTrackFormatLock)
             let effectiveTrackRate: Int?
             let effectiveTrackDepth: Int?
             if isAuthoritativeLiveLossless, let liveRate = detectedRate {
@@ -381,11 +450,37 @@ extension PlayerStatusEngine {
                 } else {
                     effectiveTrackDepth = nil
                 }
+            } else if isAwaitingLiveStreamDecoder {
+                let heldPipelineRate: Int? = {
+                    if AudioEngineController.shared.isActivePipelineHook,
+                       AudioEngineController.shared.currentSourceSampleRateHz >= 44_100 {
+                        return AudioEngineController.shared.currentSourceSampleRateHz
+                    }
+                    if AudioProcessTapService.shared.isCapturing,
+                       AudioProcessTapService.shared.sampleRate >= 44_100 {
+                        return AudioProcessTapService.shared.sampleRate
+                    }
+                    if !PlaybackRouter.shared.isTestingEnvironment,
+                       let defRate = CoreAudioDeviceManager.shared.getDefaultOutputDevice()?.currentSampleRate,
+                       defRate >= 44_100.0 && defRate <= 384_000.0 {
+                        return Int(defRate.rounded())
+                    }
+                    return (AudioProcessTapService.shared.sampleRate >= 44_100)
+                        ? AudioProcessTapService.shared.sampleRate
+                        : nil
+                }()
+                effectiveTrackRate = heldPipelineRate
+                effectiveTrackDepth = heldPipelineRate.map { $0 >= 48_000 ? 24 : 16 }
             } else {
-                effectiveTrackRate = 44100
+                effectiveTrackRate = detectedRate ?? 44100
                 effectiveTrackDepth = 16
             }
 
+            let trackInUserLib = hasLoc || ITLibraryReader.shared.isSongInUserLibrary(
+                persistentIDHex: persistentId.isEmpty ? nil : persistentId,
+                title: tName,
+                artist: tArtist
+            )
             trackObj = TrackInfo(
                 id: "\(dbId)",
                 numericId: dbId,
@@ -401,7 +496,8 @@ extension PlayerStatusEngine {
                 bitDepth: effectiveTrackDepth,
                 bitRate: bRate > 0 ? bRate : nil,
                 catalogId: resolvedCatalogId,
-                persistentId: persistentId.isEmpty ? nil : persistentId
+                persistentId: persistentId.isEmpty ? nil : persistentId,
+                inLibrary: trackInUserLib
             )
         }
 
@@ -410,16 +506,37 @@ extension PlayerStatusEngine {
             BitPerfectLogMonitor.shared.reportLocalTrackFormat(sampleRate: Double(sRate), bitDepth: depth, isLossless: isLocalLossless)
         }
 
+        let isLockedOnStatusTrack = BitPerfectLogMonitor.shared.isLockedTrackMatching(
+            artist: tArtist,
+            title: tName,
+            catalogId: trackObj?.catalogId
+        )
+        let matchedStatusDetectedRate: Double? = isLockedOnStatusTrack ? BitPerfectLogMonitor.shared.currentDetectedSampleRate : nil
+        let matchedStatusDetectedDepth: Int? = isLockedOnStatusTrack ? BitPerfectLogMonitor.shared.currentDetectedBitDepth : nil
         let isLosslessTrack: Bool = {
+            if isLockedOnStatusTrack && !BitPerfectLogMonitor.shared.currentIsLossless {
+                return false
+            }
             if hasLoc && !isAppleMusicCatalogDownload {
-                return isLocalLossless || (BitPerfectLogMonitor.shared.isFormatLockedForCurrentTrack && BitPerfectLogMonitor.shared.isAuthoritativelyLocked && BitPerfectLogMonitor.shared.currentIsLossless && BitPerfectLogMonitor.shared.currentDetectedSampleRate != nil)
+                return isLocalLossless || (isLockedOnStatusTrack && BitPerfectLogMonitor.shared.isAuthoritativelyLocked && BitPerfectLogMonitor.shared.currentIsLossless && matchedStatusDetectedRate != nil)
             }
             return (BitPerfectLogMonitor.shared.getCachedFormat(artist: tArtist, title: tName, catalogId: trackObj?.catalogId) != nil)
-                || (BitPerfectLogMonitor.shared.currentIsLossless && BitPerfectLogMonitor.shared.currentDetectedSampleRate != nil)
+                || (isLockedOnStatusTrack && BitPerfectLogMonitor.shared.currentIsLossless && matchedStatusDetectedRate != nil)
         }()
-        let activeSourceRate = trackObj?.sampleRate.map { Double($0) } ?? (isLosslessTrack ? BitPerfectLogMonitor.shared.currentDetectedSampleRate : 44100.0)
-        let activeSourceDepth = !isLosslessTrack ? 16 : (trackObj?.bitDepth ?? BitPerfectLogMonitor.shared.currentDetectedBitDepth)
-        if BitPerfectLogMonitor.shared.isEnabled || isAppleMusicCatalogDownload {
+        let isAwaitingLiveStreamDecoderForStatus = (!hasLoc || isAppleMusicCatalogDownload)
+            && !(isLockedOnStatusTrack && !BitPerfectLogMonitor.shared.currentIsLossless)
+            && !isLosslessTrack
+            && matchedStatusDetectedRate == nil
+            && (!isLockedOnStatusTrack || BitPerfectLogMonitor.shared.isAwaitingInitialTrackFormatLock)
+        let activeSourceRate: Double? = trackObj?.sampleRate.map { Double($0) }
+            ?? matchedStatusDetectedRate
+            ?? (isLosslessTrack ? nil : 44100.0)
+        let activeSourceDepth = (!isLosslessTrack && !isAwaitingLiveStreamDecoderForStatus)
+            ? 16
+            : (trackObj?.bitDepth ?? matchedStatusDetectedDepth)
+        let dspConfigured = AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
+        let dlnaActive = DLNADiscoveryManager.shared.hasActiveRenderer
+        if BitPerfectLogMonitor.shared.isEnabled || dspConfigured || dlnaActive || isAppleMusicCatalogDownload {
             if isLosslessTrack, let rate = activeSourceRate {
                 let depth = activeSourceDepth ?? (rate >= 48000.0 ? 24 : 16)
                 let khz = rate / 1000.0
@@ -430,7 +547,13 @@ extension PlayerStatusEngine {
                     curQuality = "Lossless (ALAC \(depth)-bit/\(khzStr)kHz)"
                 }
             } else if !hasLoc || isAppleMusicCatalogDownload {
-                curQuality = "AAC (256 kbps)"
+                if isLockedOnStatusTrack && !BitPerfectLogMonitor.shared.currentIsLossless && BitPerfectLogMonitor.shared.currentIsSpatialAtmos {
+                    curQuality = BitPerfectLogMonitor.shared.currentQualityDescription
+                } else if isAwaitingLiveStreamDecoderForStatus {
+                    curQuality = AMRLocalization.tr("Detecting Format…", "Определение формата…")
+                } else {
+                    curQuality = "AAC (256 kbps)"
+                }
             }
         }
 
@@ -555,6 +678,11 @@ extension PlayerStatusEngine {
                 return pinned.duration
             }
         }
+        let radInUserLib = ITLibraryReader.shared.isSongInUserLibrary(
+            persistentIDHex: persistentId.isEmpty ? nil : persistentId,
+            title: radName,
+            artist: radArtist
+        )
         let track = TrackInfo(
             id: "\(dbId)",
             numericId: dbId,
@@ -569,7 +697,8 @@ extension PlayerStatusEngine {
             sampleRate: radRate,
             bitDepth: radDepth,
             catalogId: radCatalogId,
-            persistentId: persistentId.isEmpty ? nil : persistentId
+            persistentId: persistentId.isEmpty ? nil : persistentId,
+            inLibrary: radInUserLib
         )
         if stateStr == "playing" {
             PlaybackStateStore.shared.withLock {
@@ -602,6 +731,138 @@ extension PlayerStatusEngine {
         return status
     }
 
+    internal func buildQueueTrackFallbackStatus(
+        qTrack: TrackInfo,
+        playerState: String,
+        position: Double = 0.0,
+        vol: Int,
+        shuf: Bool,
+        storeRepMode: String,
+        customName: String?,
+        isBuffering: Bool,
+        loadStage: String?
+    ) -> PlayerStatus {
+        let isRu = MusicKitManager.shared.isSystemLocaleRussian
+        let cleanName = qTrack.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanArtist = qTrack.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAlbum = qTrack.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonicalKey = !cleanName.isEmpty ? "\(cleanArtist.lowercased()):\(cleanName.lowercased())" : ""
+        let resolvedFavorited: Bool = {
+            if !canonicalKey.isEmpty,
+               let favOverride = PlaybackStateStore.shared.withLock({ self.lookupFavoritedOverrideLocked(for: canonicalKey) }) {
+                return favOverride
+            }
+            return qTrack.favorited
+        }()
+
+        let resolvedCid: String? = {
+            if let extracted = MusicKitManager.extractNumericCatalogId(from: qTrack),
+               AppleSoundCheckService.isValidCatalogId(extracted) {
+                return extracted
+            }
+            if !cleanName.isEmpty,
+               let cachedCid = MusicKitManager.shared.getCachedTrackCatalogId(
+                   name: cleanName,
+                   artist: cleanArtist,
+                   album: cleanAlbum
+               ),
+               AppleSoundCheckService.isValidCatalogId(cachedCid) {
+                return cachedCid
+            }
+            return qTrack.catalogId
+        }()
+
+        let encName = qTrack.name.amrQueryValueEncoded
+        let encArtist = qTrack.artist.amrQueryValueEncoded
+        let encAlbum = qTrack.album.amrQueryValueEncoded
+        var artUrl = ""
+        if qTrack.isLocal == true,
+           let dbId = qTrack.numericId,
+           dbId > 0,
+           !ITLibraryReader.isSyntheticTrackId(dbId) {
+            artUrl = "/api/artwork/track?id=\(dbId)&name=\(encName)&artist=\(encArtist)&album=\(encAlbum)"
+        }
+        if artUrl.isEmpty && !qTrack.artworkUrl.isEmpty {
+            artUrl = qTrack.artworkUrl
+        }
+        if artUrl.isEmpty && !cleanName.isEmpty {
+            if let cachedArt = MusicKitManager.shared.getCachedTrackArtwork(
+                name: cleanName,
+                artist: cleanArtist,
+                album: cleanAlbum,
+                catalogId: resolvedCid
+            ), !cachedArt.isEmpty {
+                artUrl = cachedArt
+            } else if let localArt = ArtworkService.shared.findLocalTrackArtwork(name: cleanName, artist: cleanArtist) {
+                artUrl = localArt
+            } else {
+                let cidParam = resolvedCid.map { "&cid=\($0.amrQueryValueEncoded)" } ?? ""
+                artUrl = "/api/artwork/search?name=\(encName)&artist=\(encArtist)&album=\(encAlbum)\(cidParam)"
+            }
+        }
+
+        let cachedFmt = !cleanName.isEmpty
+            ? BitPerfectLogMonitor.shared.getCachedFormat(
+                artist: cleanArtist,
+                title: cleanName,
+                catalogId: resolvedCid
+            )
+            : nil
+        let resolvedRate: Int? = cachedFmt.map { Int($0.sampleRate.rounded()) } ?? qTrack.sampleRate
+        let resolvedDepth: Int? = cachedFmt?.bitDepth ?? qTrack.bitDepth ?? resolvedRate.map { $0 >= 48_000 ? 24 : 16 }
+        let resolvedQuality: String = {
+            if let r = resolvedRate, r > 0, (cachedFmt != nil || qTrack.sampleRate != nil) {
+                let depth = resolvedDepth ?? (r >= 48_000 ? 24 : 16)
+                let khz = Double(r) / 1000.0
+                let khzStr = (khz.truncatingRemainder(dividingBy: 1) == 0)
+                    ? String(format: "%.0f", khz)
+                    : String(format: "%.1f", khz)
+                return (r > 48_000)
+                    ? "Hi-Res Lossless (ALAC \(depth)-bit/\(khzStr)kHz)"
+                    : "Lossless (ALAC \(depth)-bit/\(khzStr)kHz)"
+            }
+            if isBuffering {
+                return isRu ? "Запуск из облака…" : "Starting Cloud Stream…"
+            }
+            return "Lossless (ALAC 24-bit/48kHz)"
+        }()
+
+        var status = PlayerStatus(
+            playerState: playerState,
+            position: max(0.0, position),
+            duration: qTrack.duration,
+            volume: vol,
+            shuffle: shuf,
+            repeatMode: storeRepMode,
+            playlist: customName ?? (isRu ? "Очередь" : "Queue"),
+            isRadio: false,
+            audioQuality: resolvedQuality,
+            track: TrackInfo(
+                id: qTrack.id,
+                numericId: qTrack.numericId,
+                name: qTrack.name,
+                artist: qTrack.artist,
+                album: qTrack.album,
+                duration: qTrack.duration,
+                hasArtwork: !artUrl.isEmpty,
+                artworkUrl: artUrl,
+                favorited: resolvedFavorited,
+                isLocal: qTrack.isLocal,
+                sampleRate: resolvedRate,
+                bitDepth: resolvedDepth,
+                bitRate: qTrack.bitRate,
+                catalogId: resolvedCid,
+                persistentId: qTrack.persistentId,
+                inLibrary: qTrack.inLibrary
+            )
+        )
+        status.isBuffering = isBuffering
+        status.isStagingBuffer = false
+        status.loadingStage = loadStage
+        applyLiveAudioPipelineOverlay(to: &status, updateTapFormatIfNeeded: false)
+        return status
+    }
+
     func buildStoppedPlayerStatusLocked(
         stateStr: String,
         vol: Int,
@@ -612,56 +873,81 @@ extension PlayerStatusEngine {
         customIndex: Int,
         customName: String?
     ) -> PlayerStatus {
-        if isCustom && customIndex < customQueue.count {
-            let (isActivelyLoadingCloud, loadStage) = PlaybackStateStore.shared.withLock { () -> (Bool, String?) in
-                guard !PlaybackStateStore.shared.isUserPaused else { return (false, nil) }
+        let isClockOrGuardSwitchInFlight = AudioEngineController.shared.isHoldingTransportForHardwareClockLock
+            || CoreAudioDeviceManager.shared.isMutingGuardActive
+            || AudioEngineController.shared.isHardwareReconfigurationInFlight
+
+        if isCustom && customIndex >= 0 && customIndex < customQueue.count {
+            let (isActivelyLoadingCloud, shouldKeepPlayingAcrossSwitch, loadStage) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, String?) in
+                guard !PlaybackStateStore.shared.isUserPaused else { return (false, false, nil) }
                 let waitingCloudStart = !PlaybackStateStore.shared.currentTrackPlaybackConfirmed
                     && !PlaybackRouter.shared.isTestingEnvironment
                     && Date().timeIntervalSince(PlaybackStateStore.shared.lastCloudPlayTime ?? .distantPast) < 8.5
                 let loading = PlaybackStateStore.shared.isStagingCloudTrack
                     || PlaybackStateStore.shared.isTransitioningTrack
                     || waitingCloudStart
+                let recentLiveSwitch = (!PlaybackRouter.shared.isTestingEnvironment && (
+                    isClockOrGuardSwitchInFlight
+                    || Date().timeIntervalSince(PlaybackStateStore.shared.lastCloudPlayTime ?? .distantPast) < 2.8
+                )) || isClockOrGuardSwitchInFlight
                 let stage = loading ? (PlaybackStateStore.shared.activeLoadingStage ?? "cloud") : nil
-                return (loading, stage)
+                return (loading, loading || recentLiveSwitch, stage)
             }
-            let isRu = MusicKitManager.shared.isSystemLocaleRussian
-            let loadingQuality: String = isActivelyLoadingCloud
-                ? (isRu ? "Запуск из облака…" : "Starting Cloud Stream…")
-                : "Lossless (ALAC 24-bit/48kHz)"
-            let qTrack = customQueue[customIndex]
-            let artUrl = qTrack.artworkUrl
-            var status = PlayerStatus(
-                playerState: isActivelyLoadingCloud ? "playing" : "stopped",
-                position: 0,
-                duration: qTrack.duration,
-                volume: vol,
-                shuffle: shuf,
-                repeatMode: storeRepMode,
-                playlist: customName ?? (isRu ? "Очередь" : "Queue"),
-                isRadio: false,
-                audioQuality: loadingQuality,
-                track: TrackInfo(
-                    id: qTrack.id,
-                    numericId: qTrack.numericId,
-                    name: qTrack.name,
-                    artist: qTrack.artist,
-                    album: qTrack.album,
-                    duration: qTrack.duration,
-                    hasArtwork: !artUrl.isEmpty,
-                    artworkUrl: artUrl,
-                    favorited: false,
-                    isLocal: qTrack.isLocal
-                )
+            let status = buildQueueTrackFallbackStatus(
+                qTrack: customQueue[customIndex],
+                playerState: shouldKeepPlayingAcrossSwitch ? "playing" : "stopped",
+                position: 0.0,
+                vol: vol,
+                shuf: shuf,
+                storeRepMode: storeRepMode,
+                customName: customName,
+                isBuffering: isActivelyLoadingCloud,
+                loadStage: loadStage
             )
-            status.isBuffering = isActivelyLoadingCloud
-            status.isStagingBuffer = false
-            status.loadingStage = loadStage
-            applyLiveAudioPipelineOverlay(to: &status, updateTapFormatIfNeeded: false)
             PlaybackStateStore.shared.withLock {
                 PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), status)
             }
             return status
         }
+
+        if let preserved = PlaybackStateStore.shared.withLock({ () -> PlayerStatus? in
+            guard !PlaybackStateStore.shared.isUserPaused else { return nil }
+            let inNativeSwitch = isClockOrGuardSwitchInFlight
+                || PlaybackStateStore.shared.isTransitioningTrack
+                || (!PlaybackRouter.shared.isTestingEnvironment
+                    && Date().timeIntervalSince(PlaybackStateStore.shared.lastCloudPlayTime ?? .distantPast) < 2.8)
+            guard inNativeSwitch else { return nil }
+            if let ov = PlaybackStateStore.shared.activeOverlapTransition,
+               Date().timeIntervalSince(ov.startedAt) < 12.0 {
+                return self.buildQueueTrackFallbackStatus(
+                    qTrack: ov.incomingTrack,
+                    playerState: "playing",
+                    position: ov.initialPosition,
+                    vol: vol,
+                    shuf: shuf,
+                    storeRepMode: storeRepMode,
+                    customName: PlaybackStateStore.shared.currentOriginalPlaylistName,
+                    isBuffering: false,
+                    loadStage: nil
+                )
+            }
+            if let fb = PlaybackStateStore.shared.lastFallbackPlayerStatus,
+               fb.status.track != nil,
+               (fb.generation == PlaybackStateStore.shared.playbackGeneration || Date().timeIntervalSince(fb.timestamp) < 12.0) {
+                var copy = fb.status
+                copy.playerState = "playing"
+                return copy
+            }
+            return nil
+        }) {
+            var livePreserved = preserved
+            applyLiveAudioPipelineOverlay(to: &livePreserved, updateTapFormatIfNeeded: false)
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), livePreserved)
+            }
+            return livePreserved
+        }
+
         var status = PlayerStatus(
             playerState: stateStr,
             position: 0,

@@ -112,6 +112,16 @@ extension SettingsWindow {
             action: #selector(fileLoggingToggled(_:))
         )
 
+        fileLoggingRotationPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        fileLoggingRotationPopUp.controlSize = .small
+        fileLoggingRotationPopUp.target = self
+        fileLoggingRotationPopUp.action = #selector(fileLoggingRotationChanged(_:))
+        fileLoggingRotationPopUp.widthAnchor.constraint(equalToConstant: 265).isActive = true
+        for preset in LogRotationPreset.presets {
+            fileLoggingRotationPopUp.addItem(withTitle: preset.localizedTitle(isEn: isEn))
+            fileLoggingRotationPopUp.lastItem?.tag = preset.tag
+        }
+
         openLogFileButton = NSButton(title: isEn ? "Open Log" : "Открыть лог", target: self, action: #selector(openLogFileClicked))
         openLogFileButton.bezelStyle = .rounded
         openLogFileButton.controlSize = .small
@@ -120,11 +130,15 @@ extension SettingsWindow {
         revealLogFileButton.bezelStyle = .rounded
         revealLogFileButton.controlSize = .small
 
+        rotateLogFileButton = NSButton(title: isEn ? "Rotate Now" : "Ротировать", target: self, action: #selector(rotateLogFileClicked))
+        rotateLogFileButton.bezelStyle = .rounded
+        rotateLogFileButton.controlSize = .small
+
         clearLogFileButton = NSButton(title: isEn ? "Clear" : "Очистить", target: self, action: #selector(clearLogFileClicked))
         clearLogFileButton.bezelStyle = .rounded
         clearLogFileButton.controlSize = .small
 
-        let logActionsStack = NSStackView(views: [openLogFileButton, revealLogFileButton, clearLogFileButton])
+        let logActionsStack = NSStackView(views: [openLogFileButton, revealLogFileButton, rotateLogFileButton, clearLogFileButton])
         logActionsStack.orientation = .horizontal
         logActionsStack.alignment = .centerY
         logActionsStack.spacing = 6
@@ -160,9 +174,10 @@ extension SettingsWindow {
                     category: isEn ? "Diagnostics:" : "Диагностика:",
                     checkbox: enableFileLoggingSwitch,
                     subtitle: isEn
-                        ? "Logs server, queue, CoreAudio, and client events with automatic 5 MB rotation."
-                        : "Записывает события очереди, CoreAudio и клиентов с автоматической ротацией при 5 МБ."
+                        ? "Logs server, queue, CoreAudio, and client events with multi-generation log rotation."
+                        : "Записывает события очереди, CoreAudio и клиентов с автоматической ротацией архивов."
                 ),
+                makeMusicControlRow(category: isEn ? "Log Rotation:" : "Ротация логов:", control: fileLoggingRotationPopUp, subtitle: nil, topLabelOffset: 1),
                 makeMusicControlRow(category: isEn ? "Log File:" : "Файл журнала:", control: logActionsStack, subtitle: nil),
                 makeMusicTwoColumnRow(category: "", rightContent: fileLoggingStatusLabel, topLabelOffset: 0)
             ]
@@ -174,6 +189,13 @@ extension SettingsWindow {
     internal func refreshFileLoggingStatusLabelAsync() {
         let isLogging = DiagnosticLogger.shared.isEnabled
         enableFileLoggingSwitch.state = isLogging ? .on : .off
+        if let rotPop = fileLoggingRotationPopUp {
+            let activeTag = DiagnosticLogger.shared.activePresetTag()
+            if rotPop.indexOfItem(withTag: activeTag) != -1 {
+                rotPop.selectItem(withTag: activeTag)
+            }
+        }
+        rotateLogFileButton?.isEnabled = isLogging
         let useEnglish = isEn
         logSizeRequestGeneration &+= 1
         let gen = logSizeRequestGeneration
@@ -181,16 +203,20 @@ extension SettingsWindow {
             let logSizeStr = DiagnosticLogger.shared.logFileSizeDescription()
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.logSizeRequestGeneration == gen, self.fileLoggingStatusLabel != nil else { return }
+                let prevText = self.fileLoggingStatusLabel.stringValue
                 if DiagnosticLogger.shared.isEnabled {
                     self.fileLoggingStatusLabel.stringValue = useEnglish
-                        ? "🟢 Active • Size: \(logSizeStr) • ~/Library/Logs/AMR/amr.log"
-                        : "🟢 Активно • Размер: \(logSizeStr) • ~/Library/Logs/AMR/amr.log"
+                        ? "🟢 Active • Size: \(logSizeStr)\n~/Library/Logs/AMR/amr.log"
+                        : "🟢 Активно • Размер: \(logSizeStr)\n~/Library/Logs/AMR/amr.log"
                     self.fileLoggingStatusLabel.textColor = .systemGreen
                 } else {
                     self.fileLoggingStatusLabel.stringValue = useEnglish
                         ? "Status: File logging disabled (log size: \(logSizeStr))"
                         : "Статус: Журналирование в файл отключено (размер лога: \(logSizeStr))"
                     self.fileLoggingStatusLabel.textColor = .secondaryLabelColor
+                }
+                if self.fileLoggingStatusLabel.stringValue != prevText && self.currentTab == .advanced {
+                    self.relayoutCurrentTabHeightIfVisible()
                 }
             }
         }
@@ -221,15 +247,20 @@ extension SettingsWindow {
             let desc = CloudSettingsSyncService.shared.statusDescription(isEn: useEnglish)
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.cloudStatusRequestGeneration == gen, self.cloudSyncStatusLabel != nil else { return }
+                let prevText = self.cloudSyncStatusLabel.stringValue
+                let formattedCloudText = desc.text.replacingOccurrences(of: " • ", with: "\n")
                 if desc.hasWarning {
-                    self.cloudSyncStatusLabel.stringValue = "🟠 \(desc.text)"
+                    self.cloudSyncStatusLabel.stringValue = "🟠 \(formattedCloudText)"
                     self.cloudSyncStatusLabel.textColor = .systemOrange
                 } else if desc.isActive {
-                    self.cloudSyncStatusLabel.stringValue = "🟢 \(desc.text)"
+                    self.cloudSyncStatusLabel.stringValue = "🟢 \(formattedCloudText)"
                     self.cloudSyncStatusLabel.textColor = .systemGreen
                 } else {
-                    self.cloudSyncStatusLabel.stringValue = "⚪ \(desc.text)"
+                    self.cloudSyncStatusLabel.stringValue = "⚪ \(formattedCloudText)"
                     self.cloudSyncStatusLabel.textColor = .secondaryLabelColor
+                }
+                if self.cloudSyncStatusLabel.stringValue != prevText && self.currentTab == .advanced {
+                    self.relayoutCurrentTabHeightIfVisible()
                 }
             }
         }
@@ -260,6 +291,22 @@ extension SettingsWindow {
         refreshState()
     }
 
+    @objc internal func fileLoggingRotationChanged(_ sender: NSPopUpButton) {
+        let tag = sender.selectedTag()
+        if let preset = LogRotationPreset.presets.first(where: { $0.tag == tag }) {
+            DiagnosticLogger.shared.updateRotationPolicy(
+                maxFileSizeMB: preset.maxFileSizeMB,
+                maxBackupCount: preset.maxBackupCount
+            )
+            refreshState()
+        }
+    }
+
+    @objc internal func rotateLogFileClicked() {
+        _ = DiagnosticLogger.shared.rotateNow()
+        refreshState()
+    }
+
     @objc internal func openLogFileClicked() {
         DiagnosticLogger.shared.openLogFile()
         refreshState()
@@ -286,6 +333,7 @@ extension SettingsWindow {
     }
 
     @objc internal func chooseCloudSyncFolderClicked() {
+        guard !AppStorageProvider.isRunningUnderXCTest else { return }
         let panel = NSOpenPanel()
         panel.title = isEn ? "Choose Cloud Sync Folder" : "Выберите папку облачной синхронизации"
         panel.message = isEn
@@ -310,6 +358,7 @@ extension SettingsWindow {
         let dirURL = CloudSettingsSyncService.shared.resolvedSyncDirectoryURL()
         let fileURL = CloudSettingsSyncService.shared.resolvedSyncFileURL()
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        guard !AppStorageProvider.isRunningUnderXCTest else { return }
         if FileManager.default.fileExists(atPath: fileURL.path) {
             NSWorkspace.shared.activateFileViewerSelecting([fileURL])
         } else {
@@ -328,6 +377,7 @@ extension SettingsWindow {
     }
 
     @objc internal func exportCloudSnapshotClicked() {
+        guard !AppStorageProvider.isRunningUnderXCTest else { return }
         let panel = NSSavePanel()
         panel.title = isEn ? "Export DSP Presets & Track Normalization" : "Экспорт пресетов DSP и нормализации треков"
         panel.nameFieldStringValue = CloudSettingsSyncService.cloudFileName
@@ -361,6 +411,7 @@ extension SettingsWindow {
     }
 
     @objc internal func importCloudSnapshotClicked() {
+        guard !AppStorageProvider.isRunningUnderXCTest else { return }
         let panel = NSOpenPanel()
         panel.title = isEn ? "Import DSP Presets & Track Normalization" : "Импорт пресетов DSP и нормализации треков"
         panel.allowedContentTypes = [.json]

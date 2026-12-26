@@ -44,14 +44,42 @@
     return la === ra || la.includes(ra) || ra.includes(la);
   }
 
+  function extractStableCatalogTrackId(obj) {
+    if (!obj) return '';
+    const explicitCat = String(obj.catalog_id || obj.catalogId || '').trim();
+    if (/^(?:\d{7,}|i\.[A-Za-z0-9_-]+)$/.test(explicitCat)) return explicitCat;
+    const rawId = String(obj.id || obj.trackId || '').trim();
+    if (/^(?:\d{7,}|i\.[A-Za-z0-9_-]+)$/.test(rawId)) return rawId;
+    return '';
+  }
+
+  function extractStablePersistentHex(obj) {
+    if (!obj) return '';
+    const pid = String(obj.persistent_id || obj.persistentId || '').trim().toUpperCase();
+    return /^[0-9A-F]{8,32}$/.test(pid) ? pid : '';
+  }
+
   function tracksMatchClient(lhs, rhs) {
     if (!lhs || !rhs) return false;
-    const lhsId = String(lhs.id || lhs.track_id || lhs.trackId || lhs.numeric_id || '').trim();
-    const rhsId = String(rhs.id || rhs.track_id || rhs.trackId || rhs.numeric_id || '').trim();
-    if (lhsId && rhsId && lhsId === rhsId) return true;
+    const lhsCat = extractStableCatalogTrackId(lhs);
+    const rhsCat = extractStableCatalogTrackId(rhs);
+    if (lhsCat && rhsCat) {
+      return lhsCat === rhsCat;
+    }
+    const lhsPid = extractStablePersistentHex(lhs);
+    const rhsPid = extractStablePersistentHex(rhs);
+    if (lhsPid && rhsPid) {
+      return lhsPid === rhsPid;
+    }
+    const lhsNum = Number(lhs.numeric_id || lhs.numericId || lhs.track_id || 0);
+    const rhsNum = Number(rhs.numeric_id || rhs.numericId || rhs.track_id || 0);
+    if (lhsNum >= 5000000 && lhsNum === rhsNum) {
+      return true;
+    }
     const ln = normalizeTrackMatchText(lhs.name || lhs.trackName || '');
     const rn = normalizeTrackMatchText(rhs.name || rhs.trackName || '');
     if (!ln || ln !== rn) return false;
+    if (lhsNum > 0 && rhsNum > 0 && lhsNum === rhsNum) return true;
     const la = normalizeTrackMatchText(lhs.artist || lhs.artistName || '');
     const ra = normalizeTrackMatchText(rhs.artist || rhs.artistName || '');
     if (!la || !ra) return true;
@@ -68,9 +96,103 @@
     return fromRecent || null;
   }
 
+  const OPTIMISTIC_ADDED_TRACK_TTL_MS = 300000;
+
+  function recordOptimisticAddedTrackClient(trackObj) {
+    if (!trackObj) return;
+    const tName = String(trackObj.name || trackObj.trackName || '').trim();
+    if (!tName) return;
+    const tArtist = String(trackObj.artist || trackObj.artistName || '').trim();
+    const tAlbum = String(trackObj.album || trackObj.collectionName || '').trim();
+    const tCatId = extractStableCatalogTrackId(trackObj);
+    const tId = String(trackObj.id || trackObj.trackId || tCatId || '').trim();
+    const tNumId = Number(trackObj.numeric_id || trackObj.numericId || 0);
+    const now = Date.now();
+
+    const optimisticSong = {
+      ...trackObj,
+      id: tId || tCatId || `opt-${now}`,
+      catalog_id: tCatId || trackObj.catalog_id || trackObj.catalogId || '',
+      numeric_id: tNumId > 0 ? tNumId : undefined,
+      name: tName,
+      artist: tArtist,
+      album: tAlbum,
+      is_local: true,
+      in_library: true,
+      addedAt: now
+    };
+
+    const prevOpt = Array.isArray(state.optimisticAddedTracks) ? state.optimisticAddedTracks : [];
+    state.optimisticAddedTracks = [
+      optimisticSong,
+      ...prevOpt.filter(item => (now - (item.addedAt || 0) < OPTIMISTIC_ADDED_TRACK_TTL_MS) && !tracksMatchClient(item, optimisticSong))
+    ].slice(0, 100);
+
+    if (Array.isArray(state.librarySongs)) {
+      state.librarySongs = [
+        optimisticSong,
+        ...state.librarySongs.filter(item => !tracksMatchClient(item, optimisticSong))
+      ];
+      if (typeof renderLibrarySongs === 'function') {
+        renderLibrarySongs();
+      }
+    }
+    if (state.libraryRecent && Array.isArray(state.libraryRecent.songs)) {
+      state.libraryRecent.songs = [
+        optimisticSong,
+        ...state.libraryRecent.songs.filter(item => !tracksMatchClient(item, optimisticSong))
+      ];
+    }
+    if (state.track && tracksMatchClient(state.track, optimisticSong)) {
+      state.track.in_library = true;
+      state.track.is_local = true;
+    }
+    if (Array.isArray(state.currentPlaylistTracks)) {
+      state.currentPlaylistTracks.forEach(item => {
+        if (tracksMatchClient(item, optimisticSong)) {
+          item.in_library = true;
+          item.is_local = true;
+        }
+      });
+    }
+    if (state.currentAlbumDetail && Array.isArray(state.currentAlbumDetail.tracks)) {
+      state.currentAlbumDetail.tracks.forEach(item => {
+        if (tracksMatchClient(item, optimisticSong)) {
+          item.in_library = true;
+          item.is_local = true;
+        }
+      });
+    }
+    if (dom.stationPickerModal && !dom.stationPickerModal.classList.contains('hidden') && typeof syncStationPickerModalUI === 'function') {
+      syncStationPickerModalUI();
+    }
+  }
+
+  function removeOptimisticAddedTrackClient(probe) {
+    if (!probe) return;
+    if (Array.isArray(state.optimisticAddedTracks)) {
+      state.optimisticAddedTracks = state.optimisticAddedTracks.filter(item => !tracksMatchClient(item, probe));
+    }
+    if (state.track && tracksMatchClient(state.track, probe)) {
+      state.track.in_library = false;
+      state.track.inLibrary = false;
+      state.track.is_local = false;
+      state.track.isLocal = false;
+    }
+    if (dom.stationPickerModal && !dom.stationPickerModal.classList.contains('hidden') && typeof syncStationPickerModalUI === 'function') {
+      syncStationPickerModalUI();
+    }
+  }
+
   function isTrackInLibraryClient(trackObj) {
     if (!trackObj) return false;
-    if (trackObj.is_local || trackObj.isLocal || trackObj.in_library) return true;
+    if (trackObj.in_library || trackObj.inLibrary || trackObj.is_local || trackObj.isLocal) return true;
+    if (Array.isArray(state.optimisticAddedTracks) && state.optimisticAddedTracks.length > 0) {
+      const now = Date.now();
+      if (state.optimisticAddedTracks.some(item => (now - (item.addedAt || 0) < OPTIMISTIC_ADDED_TRACK_TTL_MS) && tracksMatchClient(item, trackObj))) {
+        return true;
+      }
+    }
     return Boolean(findMatchingLibrarySong(trackObj));
   }
 
@@ -321,6 +443,7 @@
     // Optimistic client state pruning
     if (remType === 'track') {
       const probe = { id: remId, name: remName, artist: remArtist, album: remAlbum };
+      removeOptimisticAddedTrackClient(probe);
       if (Array.isArray(state.librarySongs)) {
         state.librarySongs = state.librarySongs.filter(s => !tracksMatchClient(s, probe));
       }
@@ -329,6 +452,9 @@
       }
       if (state.track && tracksMatchClient(state.track, probe)) {
         state.track.is_local = false;
+        state.track.isLocal = false;
+        state.track.in_library = false;
+        state.track.inLibrary = false;
       }
       if (state.currentLibraryArtistDetail && Array.isArray(state.currentLibraryArtistDetail.songs)) {
         const beforeLen = state.currentLibraryArtistDetail.songs.length;
@@ -383,6 +509,9 @@
           return !albumsMatchClient(a.name, a.artist, targetAlbName, remArtist);
         });
       }
+      if (Array.isArray(state.optimisticAddedTracks) && targetAlbName) {
+        state.optimisticAddedTracks = state.optimisticAddedTracks.filter(s => !albumsMatchClient(s.album, s.artist, targetAlbName, remArtist));
+      }
       if (Array.isArray(state.librarySongs) && targetAlbName) {
         state.librarySongs = state.librarySongs.filter(s => !albumsMatchClient(s.album, s.artist, targetAlbName, remArtist));
       }
@@ -391,6 +520,9 @@
       }
       if (state.track && targetAlbName && albumsMatchClient(state.track.album, state.track.artist, targetAlbName, remArtist)) {
         state.track.is_local = false;
+        state.track.isLocal = false;
+        state.track.in_library = false;
+        state.track.inLibrary = false;
       }
       if (state.currentLibraryArtistDetail) {
         const det = state.currentLibraryArtistDetail;
@@ -439,6 +571,9 @@
         if (Array.isArray(state.libraryAlbums)) {
           state.libraryAlbums = state.libraryAlbums.filter(a => !artistMatchesClientTarget(a.artist, normArt));
         }
+        if (Array.isArray(state.optimisticAddedTracks)) {
+          state.optimisticAddedTracks = state.optimisticAddedTracks.filter(s => !artistMatchesClientTarget(s.artist, normArt));
+        }
         if (Array.isArray(state.librarySongs)) {
           state.librarySongs = state.librarySongs.filter(s => !artistMatchesClientTarget(s.artist, normArt));
         }
@@ -452,6 +587,9 @@
         }
         if (state.track && artistMatchesClientTarget(state.track.artist, normArt)) {
           state.track.is_local = false;
+          state.track.isLocal = false;
+          state.track.in_library = false;
+          state.track.inLibrary = false;
         }
         if (
           state.currentLibraryArtistDetail &&

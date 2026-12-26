@@ -30,19 +30,37 @@ public enum DSPEngineMode: String, CaseIterable, Sendable, Codable {
 
 /// Политика маршрутизации тактовых сеток 44.1 кГц и 48 кГц (`ClockGridPolicy`).
 public enum ClockGridPolicy: String, CaseIterable, Sendable, Codable {
-    /// Кратные 44.1 кГц -> 2.8224/5.6448/11.2896 МГц (DoP 176.4/352.8/705.6k);
-    /// кратные 48 кГц -> 3.0720/6.1440/12.2880 МГц (DoP 192/384/768k).
+    /// Автоматический выбор сетки DSD по типу транспорта:
+    /// - локальный CoreAudio USB/S/PDIF DoP (`0x05/0xFA`): строго стандартная сетка SACD `44.1 кГц`
+    ///   (`DoP 176.4 / 352.8 / 705.6 кГц` с 256-таповым полифазным `FP64` ASRC для треков `48/96/192 кГц`);
+    /// - сетевой UPnP Native DSD (`.dff/.dsf`, без обёртки DoP): синхронный Dual-Grid `44.1k / 48k`
+    ///   (`11.2896 / 12.288 МГц`, `22.5792 / 24.576 МГц`, `0` ASRC).
     case adaptiveDualGrid = "adaptiveDualGrid"
-    /// Сетка 48 кГц проходит FP64 полифазный ASRC в 176.4 кГц перед модуляцией строго в сетку 44.1k-DSD.
+    /// Сетка 48 кГц всегда проходит FP64 полифазный ASRC в сетку SACD 44.1k-DSD (как по USB DoP, так и по UPnP Native DSD).
     case strictSACD44k1 = "strictSACD44k1"
-    /// Сетка 44.1 кГц идёт в DSD DoP, а сетка 48 кГц идёт в ветку HQ NOS PCM (384/768 кГц).
-    case hybrid48kPCM = "hybrid48kPCM"
+    /// Принудительный синхронный Dual-Grid `44.1k / 48k` (`0` ASRC), включая нестандартные контейнеры USB DoP `192 / 384 / 768 кГц`.
+    case forceDualGridDoP = "forceDualGridDoP"
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ClockGridPolicy.adaptiveDualGrid.rawValue
+        switch raw {
+        case ClockGridPolicy.strictSACD44k1.rawValue, "strict_sacd_44k1":
+            self = .strictSACD44k1
+        case ClockGridPolicy.forceDualGridDoP.rawValue, "force_dual_grid_dop":
+            self = .forceDualGridDoP
+        case ClockGridPolicy.adaptiveDualGrid.rawValue, "adaptive_dual_grid", "hybrid48kPCM", "hybrid_48k_pcm":
+            self = .adaptiveDualGrid
+        default:
+            self = .adaptiveDualGrid
+        }
+    }
 
     public var displayName: String {
         switch self {
-        case .adaptiveDualGrid: return "Adaptive Dual-Grid (44.1k & 48k DSD)"
+        case .adaptiveDualGrid: return "Auto (DoP: SACD 44.1k • Native: Dual-Grid)"
         case .strictSACD44k1: return "Strict SACD 44.1k Grid (FP64 ASRC)"
-        case .hybrid48kPCM: return "Hybrid (44.1k DSD / 48k NOS PCM)"
+        case .forceDualGridDoP: return "Dual-Grid 44.1k & 48k (incl. 48k DoP)"
         }
     }
 }
@@ -61,7 +79,7 @@ public enum OversamplerBackendKind: String, CaseIterable, Sendable, Codable {
     public var displayName: String {
         switch self {
         case .accelerateAMX: return "AMX FP64 (64k taps)"
-        case .metalOverlapSave: return "Metal GPU df64 (Unified Memory)"
+        case .metalOverlapSave: return "Sinc-M 262k (FP64 Overlap-Save)"
         }
     }
 
@@ -75,9 +93,9 @@ public enum OversamplerBackendKind: String, CaseIterable, Sendable, Codable {
 
 /// Фазовая характеристика пре-апсемплера.
 public enum OversamplerPhaseMode: String, CaseIterable, Sendable, Codable {
-    /// Линейно-фазовый фильтр с окном Кайзера (beta = 16, подавление зеркал > 165 дБ).
+    /// Линейно-фазовый фильтр с окном Кайзера (beta = 18, подавление зеркал > 180 дБ).
     case linearPhase = "linearPhase"
-    /// Минимально-фазовый аподизирующий фильтр (без предзвона).
+    /// Минимально-фазовый аподизирующий фильтр (0% предзвона во всём каскаде).
     case minimumPhase = "minimumPhase"
 
     public static let linearPhaseKaiser: OversamplerPhaseMode = .linearPhase
@@ -85,13 +103,14 @@ public enum OversamplerPhaseMode: String, CaseIterable, Sendable, Codable {
 
     public var displayName: String {
         switch self {
-        case .linearPhase: return "Linear-Phase (Kaiser β=16)"
-        case .minimumPhase: return "Minimum-Phase Apodizing"
+        case .linearPhase: return "Linear-Phase (Kaiser β=18)"
+        case .minimumPhase: return "Minimum-Phase Apodizing (0% Pre-Ring)"
         }
     }
 }
 
-/// Число выживших путей M в дереве поиска Trellis / Viterbi (при окне решений L = 8).
+/// Уровень ширины дерева поиска Trellis / Viterbi (при окне решений L = 20 тактов DSD, горизонт 22 такта):
+/// `m1` -> 4 траектории Radix-4; `m4` -> 8 траекторий (2 выживших); `m8` -> 16 траекторий (4 выживших); `m16` -> 32 траектории (8 выживших).
 public enum TrellisOrder: Int, CaseIterable, Sendable, Codable {
     case m1  = 1
     case m4  = 4
@@ -103,27 +122,85 @@ public enum TrellisOrder: Int, CaseIterable, Sendable, Codable {
     public static let trellis8: TrellisOrder = .m8
     public static let trellis16: TrellisOrder = .m16
 
+    /// Число двухбитных траекторий Radix-4, оцениваемых на каждом шаге модулятора (`4`, `8`, `16` или `32`).
+    public var radix4BranchCount: Int {
+        switch self {
+        case .m1:  return 4
+        case .m4:  return 8
+        case .m8:  return 16
+        case .m16: return 32
+        }
+    }
+
+    /// Штатная глубина окна обратного прослеживания Витерби `L` в тактах DSD (`0` для одношагового `M=1`, `20` для `M=4..16`).
+    public var defaultTracebackDepth: Int {
+        self == .m1 ? 0 : 20
+    }
+
     public var displayName: String {
         switch self {
-        case .m1:  return "M=1 (Classic 7EC)"
-        case .m4:  return "M=4 (Light Trellis)"
-        case .m8:  return "M=8 (Reference M1)"
-        case .m16: return "M=16 (Ultra Trellis)"
+        case .m1:  return "M=1 (Classic 7EC • 4 ветви)"
+        case .m4:  return "M=4 (Light • 8 ветвей, L=20)"
+        case .m8:  return "M=8 (Reference • 16 ветвей, L=20)"
+        case .m16: return "M=16 (Ultra • 32 ветви, L=20)"
         }
     }
 }
 
-/// Режим квантователя / шейпера шума для ветки HQ NOS PCM (24/32-bit R2R).
+/// Режим мультибитного психоакустического формирователя шума Gerzon–Craven для ветки `HQ NOS PCM` (20-bit / 24-bit R2R).
 public enum NOSPCMDitherMode: String, CaseIterable, Sendable, Codable {
-    /// Треугольный TPDF-дизеринг без окраски шумовой полки.
-    case tpdf = "tpdf"
-    /// Психоакустический шейпер шума 15-го порядка LNS15.
+    /// Психоакустический шейпер шума 15-го порядка Gerzon–Craven LNS15 для референсных 24-битных R2R матриц (`-48.3 дБ` в 20 Гц – 20 кГц, `-54.5 дБ` в зоне 2–5 кГц).
     case lns15 = "lns15"
+    /// Психоакустический шейпер 15-го порядка LNS15 со строгим квантованием в старшие 20 физических бит R2R матрицы (`<< 12`, младшие 12 бит = `0`, ~176.7 дБ ДД).
+    case lns15R2R20 = "lns15_r2r20"
+    /// Деликатный шейпер 9-го порядка NS9 для 20-битных ламповых / трансформаторных NOS R2R ЦАП (`-38.3 дБ`, ультранизкая полка ВЧ `+8.3 дБ`).
+    case ns9R2R20 = "ns9_r2r20"
+    /// Треугольный TPDF-дизеринг (24-bit) без спектрального окрашивания шумовой полки.
+    case tpdf = "tpdf"
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "lns15"
+        self = NOSPCMDitherMode(rawValue: raw) ?? .lns15
+    }
+
+    /// Целевая физическая разрядность R2R-матрицы ЦАП (никогда не 32 бита, чтобы исключить недизерированное усечение младших бит по USB `S32_LE`).
+    public var preferredLadderBits: Int {
+        switch self {
+        case .lns15, .tpdf:
+            return 24
+        case .lns15R2R20, .ns9R2R20:
+            return 20
+        }
+    }
+
+    /// Порядок полинома обратной связи по ошибке квантования (`15`, `9` или `0`).
+    public var shaperOrder: Int {
+        switch self {
+        case .lns15, .lns15R2R20:
+            return 15
+        case .ns9R2R20:
+            return 9
+        case .tpdf:
+            return 0
+        }
+    }
+
+    public var shortBadgeName: String {
+        switch self {
+        case .lns15:      return "LNS15 24-bit"
+        case .lns15R2R20: return "LNS15 20-bit R2R"
+        case .ns9R2R20:   return "NS9 20-bit R2R"
+        case .tpdf:       return "TPDF 24-bit"
+        }
+    }
 
     public var displayName: String {
         switch self {
-        case .tpdf: return "TPDF Dither"
-        case .lns15: return "LNS15 Noise Shaper"
+        case .lns15:      return "LNS15 (24-bit Reference)"
+        case .lns15R2R20: return "LNS15 (20-bit R2R Ladder)"
+        case .ns9R2R20:   return "NS9 (20-bit Gentle R2R)"
+        case .tpdf:       return "TPDF (24-bit Linear)"
         }
     }
 }
@@ -144,12 +221,33 @@ public struct EngineConfiguration: Sendable, Codable, Equatable {
     /// Автоматическая защита от межсэмпловых пиков (ISP > -0.5 dBFS).
     public var ispProtectionEnabled: Bool
     public var nosDitherMode: NOSPCMDitherMode
+    /// Предыскажение ступенчатой выборки-хранения `sinc⁻¹` (`x / sin(x)`) для аналоговых NOS R2R ЦАП.
+    public var zohCompensationEnabled: Bool
     /// Длительность чанка конвейера в мс (20 или 40 мс; по умолчанию 40 мс).
     public var chunkDurationMs: Int
     /// Эксклюзивный захват USB DDC в Hog Mode + отключение системного микшера.
     public var hogModeEnabled: Bool
     /// UID целевого аудиоустройства вывода CoreAudio (nil = текущее выбранное устройство).
     public var targetDeviceUID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case mode
+        case profile
+        case dsdRate
+        case maxNOSPCMRateHz
+        case clockPolicy
+        case oversamplerBackend
+        case phaseMode
+        case trellisOrder
+        case isiRegularizerEnabled
+        case headroomDB
+        case ispProtectionEnabled
+        case nosDitherMode
+        case zohCompensationEnabled
+        case chunkDurationMs
+        case hogModeEnabled
+        case targetDeviceUID
+    }
 
     public init(
         mode: DSPEngineMode = .bitPerfectPassthrough,
@@ -164,6 +262,7 @@ public struct EngineConfiguration: Sendable, Codable, Equatable {
         headroomDB: Double = -3.5,
         ispProtectionEnabled: Bool = true,
         nosDitherMode: NOSPCMDitherMode = .lns15,
+        zohCompensationEnabled: Bool = true,
         chunkDurationMs: Int = 40,
         hogModeEnabled: Bool = true,
         targetDeviceUID: String? = nil
@@ -180,9 +279,49 @@ public struct EngineConfiguration: Sendable, Codable, Equatable {
         self.headroomDB = max(-12.0, min(0.0, headroomDB))
         self.ispProtectionEnabled = ispProtectionEnabled
         self.nosDitherMode = nosDitherMode
+        self.zohCompensationEnabled = zohCompensationEnabled
         self.chunkDurationMs = (chunkDurationMs <= 20) ? 20 : 40
         self.hogModeEnabled = hogModeEnabled
         self.targetDeviceUID = targetDeviceUID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let mode = (try? c.decodeIfPresent(DSPEngineMode.self, forKey: .mode)) ?? .bitPerfectPassthrough
+        let profile = (try? c.decodeIfPresent(SDM7Profile.self, forKey: .profile)) ?? .balanced
+        let dsdRate = (try? c.decodeIfPresent(DSDRateMultiplier.self, forKey: .dsdRate)) ?? .dsd256
+        let maxNOS = (try? c.decodeIfPresent(Int.self, forKey: .maxNOSPCMRateHz)) ?? 768_000
+        let clockPolicy = (try? c.decodeIfPresent(ClockGridPolicy.self, forKey: .clockPolicy)) ?? .strictSACD44k1
+        let backend = (try? c.decodeIfPresent(OversamplerBackendKind.self, forKey: .oversamplerBackend)) ?? .accelerateAMX
+        let phaseMode = (try? c.decodeIfPresent(OversamplerPhaseMode.self, forKey: .phaseMode)) ?? .linearPhase
+        let trellisOrder = (try? c.decodeIfPresent(TrellisOrder.self, forKey: .trellisOrder)) ?? .m8
+        let isi = (try? c.decodeIfPresent(Bool.self, forKey: .isiRegularizerEnabled)) ?? true
+        let headroom = (try? c.decodeIfPresent(Double.self, forKey: .headroomDB)) ?? -3.5
+        let isp = (try? c.decodeIfPresent(Bool.self, forKey: .ispProtectionEnabled)) ?? true
+        let dither = (try? c.decodeIfPresent(NOSPCMDitherMode.self, forKey: .nosDitherMode)) ?? .lns15
+        let zoh = (try? c.decodeIfPresent(Bool.self, forKey: .zohCompensationEnabled)) ?? true
+        let chunkMs = (try? c.decodeIfPresent(Int.self, forKey: .chunkDurationMs)) ?? 40
+        let hog = (try? c.decodeIfPresent(Bool.self, forKey: .hogModeEnabled)) ?? true
+        let targetUID = try? c.decodeIfPresent(String.self, forKey: .targetDeviceUID)
+
+        self.init(
+            mode: mode,
+            profile: profile,
+            dsdRate: dsdRate,
+            maxNOSPCMRateHz: maxNOS,
+            clockPolicy: clockPolicy,
+            oversamplerBackend: backend,
+            phaseMode: phaseMode,
+            trellisOrder: trellisOrder,
+            isiRegularizerEnabled: isi,
+            headroomDB: headroom,
+            ispProtectionEnabled: isp,
+            nosDitherMode: dither,
+            zohCompensationEnabled: zoh,
+            chunkDurationMs: chunkMs,
+            hogModeEnabled: hog,
+            targetDeviceUID: targetUID
+        )
     }
 
     /// Линейный множитель аттенюации входа (для -3.5 dB равен 0.6683439175686146).
@@ -208,6 +347,11 @@ public struct EngineTelemetry: Sendable, Codable, Equatable {
     public var ringBufferFillPercent: Double
     public var processingLoadPercent: Double
     public var outputDeviceName: String
+    public var activeTrellisOrder: Int
+    public var activeTrellisBranches: Int
+    public var configuredTrellisBranches: Int
+    public var isTrellisGovernorActive: Bool
+    public var activeNOSTargetBits: Int
 
     public init(
         isRunning: Bool = false,
@@ -223,7 +367,12 @@ public struct EngineTelemetry: Sendable, Codable, Equatable {
         underrunCount: UInt64 = 0,
         ringBufferFillPercent: Double = 0.0,
         processingLoadPercent: Double = 0.0,
-        outputDeviceName: String = ""
+        outputDeviceName: String = "",
+        activeTrellisOrder: Int = 8,
+        activeTrellisBranches: Int = 16,
+        configuredTrellisBranches: Int = 16,
+        isTrellisGovernorActive: Bool = false,
+        activeNOSTargetBits: Int = 24
     ) {
         self.isRunning = isRunning
         self.activeMode = activeMode
@@ -239,6 +388,11 @@ public struct EngineTelemetry: Sendable, Codable, Equatable {
         self.ringBufferFillPercent = ringBufferFillPercent
         self.processingLoadPercent = processingLoadPercent
         self.outputDeviceName = outputDeviceName
+        self.activeTrellisOrder = activeTrellisOrder
+        self.activeTrellisBranches = activeTrellisBranches
+        self.configuredTrellisBranches = configuredTrellisBranches
+        self.isTrellisGovernorActive = isTrellisGovernorActive
+        self.activeNOSTargetBits = activeNOSTargetBits
     }
 }
 

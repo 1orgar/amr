@@ -398,6 +398,27 @@ body.standby-landscape-open:not(.keyboard-open) .station-animated-bg {
   filter: drop-shadow(0 0 5px rgba(255, 69, 58, 0.65));
 }
 
+.standby-dac-badge.quality-convert {
+  background: rgba(192, 132, 252, 0.16);
+  border-color: rgba(192, 132, 252, 0.48);
+  color: #d8b4fe;
+}
+
+.standby-dac-badge.quality-convert .icon-dac {
+  color: #c084fc;
+  filter: drop-shadow(0 0 5px rgba(192, 132, 252, 0.65));
+}
+
+.standby-volume-section.is-amp-disabled {
+  opacity: 0.42;
+}
+
+.standby-volume-section.is-amp-disabled .standby-vol-input,
+.standby-volume-section.is-amp-disabled .standby-vol-mute-btn,
+.standby-volume-section.is-amp-disabled .standby-vol-step-btn {
+  cursor: not-allowed !important;
+}
+
 .standby-spectral-badge {
   display: inline-flex;
   align-items: center;

@@ -13,19 +13,19 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect CoreAudio Server, 64-Bit Studio DSP &amp; Pure OLED Remote for macOS.">
+  <meta name="description" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect CoreAudio Server, 64-Bit Studio DSP &amp; Pure OLED Remote for macOS.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMR — Audio &amp; Music Remote">
-  <meta property="og:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta property="og:title" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 Native / DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta property="og:image" content="/assets/og-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMR — Audio &amp; Music Remote 3.0 on Pure Black OLED">
+  <meta property="og:image:alt" content="AMR — Audio &amp; Music Remote 3.1 on Pure Black OLED">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta name="twitter:title" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 Native / DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta name="twitter:image" content="/assets/og-preview.png">
   <title>AMR — Audio &amp; Music Remote</title>
 
@@ -36,7 +36,7 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon-192.png">
   <link rel="apple-touch-icon" sizes="512x512" href="/apple-touch-icon-512.png">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/style.css?v=159bf998">
+  <link rel="stylesheet" href="/style.css?v=f715f1e6">
   <script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async></script>
 </head>
 <body>
@@ -105,7 +105,8 @@
     <section id="view-now-playing" class="view-panel player-panel active">
       <header class="player-top-header">
         <button id="btn-brand-info" class="brand-pill brand-pill-btn" type="button" title="О версии и настройки устройства" aria-label="О версии и настройки устройства">
-          <span class="brand-title">AMR <span class="brand-ver" id="brand-ver">v3.0.1</span></span>
+          <span class="brand-title">AMR <span class="brand-ver" id="brand-ver">v3.1.0</span></span>
+          <span id="brand-update-dot" class="brand-update-dot hidden" aria-hidden="true"></span>
         </button>
         <div class="top-header-right-actions">
           <button id="player-dr-badge" class="dr-pill-badge hidden" type="button" title="Динамический диапазон мастеринга (TT DR / EBU R128)">DR--</button>
@@ -115,6 +116,7 @@
               <polygon points="10 8 16 12 10 16 10 8"/>
             </svg>
             <span id="audio-quality-text">LOSSLESS</span>
+            <span id="audio-quality-dr-inline" class="quality-dr-inline hidden">DR--</span>
           </button>
           <button id="player-btn-settings" class="top-bar-icon-btn hidden" type="button" title="Режим подсветки WLED DDP" aria-label="Настройки WLED DDP">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -146,6 +148,20 @@
           </div>
           <p id="player-artist" class="track-artist">Apple Music</p>
           <p id="player-album" class="track-album"></p>
+          <div class="player-status-pills-row">
+            <button id="player-sleep-timer-pill" class="player-sleep-timer-pill hidden" type="button" title="Таймер сна">
+              <span class="sleep-timer-pill-icon" aria-hidden="true">🌙</span>
+              <span id="player-sleep-timer-text">15:00</span>
+            </button>
+            <button id="player-stop-after-pill" class="player-stop-after-pill hidden" type="button" title="Нажмите, чтобы отменить остановку после текущего трека">
+              <span class="stop-after-dot" aria-hidden="true"></span>
+              <span id="player-stop-after-text">Остановится после трека</span>
+            </button>
+          </div>
+          <button id="player-hires-bridge-pill" class="player-hires-bridge-pill hidden" type="button" title="Откройте «Настройки → Гибридный DSP» на Mac, чтобы установить драйвер AMR Hi-Res (192/384 кГц)">
+            <span class="hires-bridge-pill-dot" aria-hidden="true"></span>
+            <span id="player-hires-bridge-pill-text">Установите драйвер AMR Hi-Res на Mac</span>
+          </button>
         </div>
         <div class="track-actions-group">
           <button id="btn-favorite" class="btn-icon btn-fav" type="button" aria-label="Избранное" title="В избранное">
@@ -232,7 +248,7 @@
         </button>
       </div>
 
-      <!-- Volume Section (Visible when Lock Volume 100% is OFF) -->
+      <!-- Volume Section (Visible when Lock Volume 100% is OFF or External Amp TCP is ON) -->
       <div id="volume-section" class="volume-section hidden">
         <button id="btn-volume-mute" class="btn-icon btn-volume-mute" type="button" aria-label="Отключить звук" title="Без звука">
           <svg id="volume-icon" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -241,13 +257,15 @@
             <path id="vol-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
           </svg>
         </button>
+        <button id="btn-vol-step-down" class="btn-vol-step hidden" type="button" aria-label="Тише на 1%" title="Точный шаг громкости −1%">&minus;</button>
         <div class="volume-slider-container">
           <div class="volume-track">
-            <div id="volume-track-fill" class="volume-track-fill" style="width: 100%;"></div>
-            <div id="volume-thumb" class="volume-thumb" style="left: 100%;"></div>
+            <div id="volume-track-fill" class="volume-track-fill" style="width: 25%;"></div>
+            <div id="volume-thumb" class="volume-thumb" style="left: 25%;"></div>
           </div>
-          <input type="range" id="volume-input" class="volume-input" min="0" max="100" value="100" step="1" aria-label="Громкость">
+          <input type="range" id="volume-input" class="volume-input" min="0" max="100" value="25" step="1" aria-label="Громкость">
         </div>
+        <button id="btn-vol-step-up" class="btn-vol-step hidden" type="button" aria-label="Громче на 1%" title="Точный шаг громкости +1%">+</button>
         <span id="volume-level-text" class="volume-level-label">100%</span>
       </div>
     </section>
@@ -287,7 +305,8 @@
       <header class="mobile-top-bar">
         <button id="mobile-btn-brand-info" class="brand-pill brand-pill-btn" type="button" title="О версии и настройки устройства" aria-label="О версии и настройки устройства">
           <span class="brand-dot"></span>
-          <span class="brand-title">AMR <span class="brand-ver">v3.0.1</span></span>
+          <span class="brand-title">AMR <span class="brand-ver">v3.1.0</span></span>
+          <span id="mobile-brand-update-dot" class="brand-update-dot hidden" aria-hidden="true"></span>
         </button>
         <div class="top-header-right-actions">
           <button id="mobile-dr-badge" class="dr-pill-badge hidden" type="button" title="Динамический диапазон мастеринга (TT DR / EBU R128)">DR--</button>
@@ -297,6 +316,7 @@
               <polygon points="10 8 16 12 10 16 10 8"/>
             </svg>
             <span id="mobile-dac-text">LOSSLESS</span>
+            <span id="mobile-dac-dr-inline" class="quality-dr-inline hidden">DR--</span>
           </button>
           <button id="mobile-btn-settings" class="top-bar-icon-btn hidden" type="button" title="Режим подсветки WLED DDP" aria-label="Настройки WLED DDP">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -314,14 +334,49 @@
             <p id="queue-subtitle" class="section-subtitle">0 треков</p>
           </div>
           <div class="queue-header-actions">
-            <button id="btn-save-queue-playlist" class="btn-ghost btn-save-queue" type="button" title="Сохранить очередь в плейлист Apple Music">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
+            <button id="btn-queue-sleep-timer" class="queue-icon-pill-btn is-icon-only" type="button" title="Таймер сна" aria-label="Таймер сна">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.4 14.2A8.5 8.5 0 0 1 9.8 3.6a8.5 8.5 0 1 0 10.6 10.6Z"/>
+                <path d="M16 4h3.5L16 7.5h3.5" stroke-width="1.65"/>
               </svg>
-              <span id="btn-save-queue-text">В плейлист</span>
+              <span id="btn-queue-sleep-timer-text" class="queue-sleep-pill-text hidden">15:00</span>
             </button>
-            <button id="btn-clear-queue" class="btn-ghost" type="button">Очистить далее</button>
+            <div class="queue-options-menu-wrap">
+              <button id="btn-queue-options-menu" class="queue-icon-pill-btn is-icon-only" type="button" aria-haspopup="true" aria-expanded="false" title="Опции очереди" aria-label="Опции очереди">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                  <circle cx="5" cy="12" r="1.9"/>
+                  <circle cx="12" cy="12" r="1.9"/>
+                  <circle cx="19" cy="12" r="1.9"/>
+                </svg>
+                <span id="queue-options-armed-dot" class="queue-options-armed-dot hidden" aria-hidden="true"></span>
+              </button>
+              <div id="queue-options-popover" class="queue-options-popover hidden" role="menu">
+                <button id="btn-stop-after-current" class="queue-popover-item btn-stop-after" type="button" role="menuitem" aria-pressed="false" title="Мягко остановить воспроизведение по окончании текущего трека">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="5" width="4.5" height="14" rx="1"/>
+                    <line x1="15" y1="5" x2="15" y2="19"/>
+                    <polyline points="18.5 9 15 12 18.5 15"/>
+                  </svg>
+                  <span id="btn-stop-after-text">После трека</span>
+                </button>
+                <button id="btn-save-queue-playlist" class="queue-popover-item btn-save-queue" type="button" role="menuitem" title="Сохранить очередь в плейлист Apple Music">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  <span id="btn-save-queue-text">Сохранить как плейлист…</span>
+                </button>
+                <div class="queue-popover-divider"></div>
+                <button id="btn-clear-queue" class="queue-popover-item is-destructive" type="button" role="menuitem">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                    <path d="M10 11v6M14 11v6"/>
+                  </svg>
+                  <span>Очистить далее</span>
+                </button>
+              </div>
+            </div>
           </div>
         </header>
 
@@ -330,7 +385,6 @@
           <div id="queue-history-group" class="queue-group queue-history-group" style="display: none;">
             <div class="queue-group-header">
               <h3 class="group-title">ПРЕДЫДУЩИЕ</h3>
-              <button id="btn-toggle-queue-history" class="btn-queue-history-toggle hidden" type="button">Показать все</button>
             </div>
             <div id="queue-history-list" class="track-list">
               <!-- Rendered dynamically -->
@@ -464,53 +518,73 @@
           </div>
         </div>
 
-        <!-- Library Artist Detail Pane (Drill-down) -->
+        <!-- Library / Catalog Artist Detail Pane (Drill-down) -->
         <div id="library-artist-detail-pane" class="library-pane hidden">
           <header class="detail-header">
             <button id="btn-back-to-artists" class="btn-back" type="button">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5">
                 <polyline points="15 18 9 12 15 6"/>
               </svg>
-              <span>Артисты</span>
+              <span id="artist-detail-back-label">Артисты</span>
             </button>
           </header>
 
-          <div class="detail-hero artist-detail-hero">
+          <div class="detail-hero artist-detail-hero ios-compact-detail-hero">
             <div class="artist-detail-avatar-wrap">
-              <img id="artist-detail-artwork" class="detail-art artist-detail-art hidden" src="apple-touch-icon.svg" alt="Исполнитель">
+              <img id="artist-detail-artwork" class="detail-art artist-detail-art hidden" src="apple-touch-icon.svg" alt="Исполнитель" data-fallback-mode="next-flex">
               <div id="artist-detail-initials" class="artist-detail-initials">♪</div>
             </div>
             <div class="detail-info">
-              <span class="detail-badge">ИСПОЛНИТЕЛЬ В МЕДИАТЕКЕ</span>
+              <span id="artist-detail-badge" class="detail-badge">ИСПОЛНИТЕЛЬ В МЕДИАТЕКЕ</span>
               <h2 id="artist-detail-title" class="detail-title">Исполнитель</h2>
               <p id="artist-detail-meta" class="detail-meta">0 треков</p>
-              <div class="detail-actions">
-                <button id="btn-play-artist-library" class="btn-primary-action" type="button">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                    <polygon points="6 3 20 12 6 21 6 3"/>
-                  </svg>
-                  <span>Слушать</span>
-                </button>
-                <button id="btn-shuffle-artist-library" class="btn-secondary-action" type="button">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="16 3 21 3 21 8"/>
-                    <line x1="4" y1="20" x2="21" y2="3"/>
-                    <polyline points="21 16 21 21 16 21"/>
-                    <line x1="15" y1="15" x2="21" y2="21"/>
-                    <line x1="4" y1="4" x2="9" y2="9"/>
-                  </svg>
-                  <span>Перемешать</span>
-                </button>
-                <button id="btn-remove-artist-detail-library" class="btn-danger-ghost" type="button" title="Удалить исполнителя из медиатеки">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"/>
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                    <path d="M10 11v6M14 11v6"/>
-                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-                  </svg>
-                  <span>Удалить из медиатеки</span>
-                </button>
-              </div>
+            </div>
+            <div class="detail-primary-actions">
+              <button id="btn-play-artist-library" class="btn-primary-action" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+                  <polygon points="6 3 20 12 6 21 6 3"/>
+                </svg>
+                <span>Слушать</span>
+              </button>
+              <button id="btn-shuffle-artist-library" class="btn-secondary-action" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="16 3 21 3 21 8"/>
+                  <line x1="4" y1="20" x2="21" y2="3"/>
+                  <polyline points="21 16 21 21 16 21"/>
+                  <line x1="15" y1="15" x2="21" y2="21"/>
+                  <line x1="4" y1="4" x2="9" y2="9"/>
+                </svg>
+                <span>Перемешать</span>
+              </button>
+            </div>
+            <div class="detail-secondary-chips">
+              <button id="btn-radio-artist-detail" class="detail-quiet-chip" type="button" title="Создать радиостанцию по исполнителю">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+                  <path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
+                  <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                  <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+                <span>Радио</span>
+              </button>
+              <button id="btn-artist-toggle-source" class="detail-quiet-chip hidden" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="2" y1="12" x2="22" y2="12"/>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                </svg>
+                <span id="btn-artist-toggle-source-text">Полная дискография</span>
+              </button>
+              <button id="btn-remove-artist-detail-library" class="detail-quiet-chip is-danger" type="button" title="Удалить исполнителя из медиатеки">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6M14 11v6"/>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+                <span>Удалить из медиатеки</span>
+              </button>
             </div>
           </div>
 
@@ -530,53 +604,91 @@
             </button>
           </header>
 
-          <div class="detail-hero">
+          <div class="detail-hero ios-compact-detail-hero">
             <img id="detail-artwork" class="detail-art" src="apple-touch-icon.svg" alt="Обложка плейлиста" data-fallback-icon="apple-touch-icon.svg">
             <div class="detail-info">
               <span id="detail-badge" class="detail-badge">ПЛЕЙЛИСТ</span>
               <h2 id="detail-title" class="detail-title">Название</h2>
               <p id="detail-meta" class="detail-meta">0 треков</p>
-              <div class="detail-actions">
-                <button id="btn-play-playlist" class="btn-primary-action" type="button">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                    <polygon points="6 3 20 12 6 21 6 3"/>
-                  </svg>
-                  <span>Слушать</span>
-                </button>
-                <button id="btn-shuffle-playlist" class="btn-secondary-action" type="button">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="16 3 21 3 21 8"/>
-                    <line x1="4" y1="20" x2="21" y2="3"/>
-                    <polyline points="21 16 21 21 16 21"/>
-                    <line x1="15" y1="15" x2="21" y2="21"/>
-                    <line x1="4" y1="4" x2="9" y2="9"/>
-                  </svg>
-                  <span>Перемешать</span>
-                </button>
-                <button id="btn-add-playlist-library" class="btn-secondary-action" type="button" title="Добавить в медиатеку Apple Music">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="12" y1="5" x2="12" y2="19"/>
-                    <line x1="5" y1="12" x2="19" y2="12"/>
-                  </svg>
-                  <span id="btn-add-playlist-library-text">В медиатеку</span>
-                </button>
-                <button id="btn-remove-detail-library" class="btn-danger-ghost hidden" type="button" title="Удалить из медиатеки Apple Music">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"/>
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                    <path d="M10 11v6M14 11v6"/>
-                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-                  </svg>
-                  <span id="btn-remove-detail-library-text">Удалить из медиатеки</span>
-                </button>
-                <button id="btn-detail-booklet" class="btn-secondary-action hidden" type="button" title="Открыть цифровой буклет альбома (PDF)">
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-                  </svg>
-                  <span>Буклет PDF</span>
-                </button>
-              </div>
+            </div>
+            <div class="detail-primary-actions">
+              <button id="btn-play-playlist" class="btn-primary-action" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+                  <polygon points="6 3 20 12 6 21 6 3"/>
+                </svg>
+                <span>Слушать</span>
+              </button>
+              <button id="btn-shuffle-playlist" class="btn-secondary-action" type="button">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="16 3 21 3 21 8"/>
+                  <line x1="4" y1="20" x2="21" y2="3"/>
+                  <polyline points="21 16 21 21 16 21"/>
+                  <line x1="15" y1="15" x2="21" y2="21"/>
+                  <line x1="4" y1="4" x2="9" y2="9"/>
+                </svg>
+                <span>Перемешать</span>
+              </button>
+            </div>
+            <div class="detail-secondary-chips">
+              <button id="btn-detail-play-next" class="detail-quiet-chip" type="button" title="Вставить сразу после текущего трека">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="4 5 13 11 4 17 4 5" fill="currentColor" stroke="none"/>
+                  <line x1="15" y1="6" x2="21" y2="6"/>
+                  <line x1="15" y1="11" x2="21" y2="11"/>
+                  <line x1="15" y1="16" x2="21" y2="16"/>
+                </svg>
+                <span>Далее</span>
+              </button>
+              <button id="btn-detail-add-queue" class="detail-quiet-chip" type="button" title="Добавить все треки в конец очереди">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="3" y1="6" x2="15" y2="6"/>
+                  <line x1="3" y1="12" x2="15" y2="12"/>
+                  <line x1="3" y1="18" x2="11" y2="18"/>
+                  <line x1="18" y1="13" x2="18" y2="21"/>
+                  <line x1="14" y1="17" x2="22" y2="17"/>
+                </svg>
+                <span>В очередь</span>
+              </button>
+              <button id="btn-add-playlist-library" class="detail-quiet-chip" type="button" title="Добавить в медиатеку Apple Music">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1">
+                  <line x1="12" y1="5" x2="12" y2="19"/>
+                  <line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                <span id="btn-add-playlist-library-text">В медиатеку</span>
+              </button>
+              <button id="btn-detail-booklet" class="detail-quiet-chip is-booklet hidden" type="button" title="Открыть цифровой буклет альбома (PDF)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+                </svg>
+                <span>Буклет</span>
+              </button>
+              <button id="btn-detail-open-artist" class="detail-quiet-chip hidden" type="button" title="Перейти к исполнителю">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+                <span id="btn-detail-open-artist-text">Артист</span>
+              </button>
+              <button id="btn-detail-artist-radio" class="detail-quiet-chip hidden" type="button" title="Создать радиостанцию по исполнителю">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+                  <path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
+                  <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                  <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                </svg>
+                <span>Радио</span>
+              </button>
+              <button id="btn-remove-detail-library" class="detail-quiet-chip is-danger hidden" type="button" title="Удалить из медиатеки Apple Music">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6M14 11v6"/>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+                <span id="btn-remove-detail-library-text">Удалить из медиатеки</span>
+              </button>
             </div>
           </div>
 
@@ -597,6 +709,70 @@
         </header>
 
         <div class="scroll-pane home-scroll-pane">
+          <!-- Remote Server Software Update Available Plaque on Home -->
+          <div class="home-sw-update-banner hidden" id="home-software-update-banner" role="status" aria-live="polite">
+            <div class="sw-update-left">
+              <div class="sw-update-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <path d="M5 21h14"></path>
+                </svg>
+                <span class="sw-update-dot"></span>
+              </div>
+              <div class="sw-update-info">
+                <div class="sw-update-title-row">
+                  <span class="sw-update-title" id="home-sw-update-title">Доступна новая версия AMR</span>
+                  <span class="sw-update-badge" id="home-sw-update-badge">ОБНОВЛЕНИЕ</span>
+                </div>
+                <div class="sw-update-subtext" id="home-sw-update-subtext">Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS</div>
+                <div class="sw-update-progress-track hidden" id="home-sw-update-progress-track">
+                  <div class="sw-update-progress-fill" id="home-sw-update-progress-fill" style="width: 0%;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="sw-update-actions">
+              <button class="btn-sw-update-details" id="btn-home-sw-update-details" type="button" title="Открыть сведения о версии и обновлении">Подробнее</button>
+              <button class="btn-sw-update-install" id="btn-home-sw-update-install" type="button" title="Скачать, проверить подпись Apple и перезапустить сервер">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <path d="M5 21h14"></path>
+                </svg>
+                <span id="btn-home-sw-update-install-label">Обновить сервер</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- External Amplifier Disconnected Warning Plaque on Home -->
+          <div class="home-amp-offline-banner hidden" id="home-amp-offline-banner" role="status" aria-live="polite">
+            <div class="amp-offline-left">
+              <div class="amp-offline-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                  <line x1="12" y1="2" x2="12" y2="12"></line>
+                </svg>
+                <span class="amp-offline-dot"></span>
+              </div>
+              <div class="amp-offline-info">
+                <div class="amp-offline-title-row">
+                  <span class="amp-offline-title" id="home-amp-offline-title">Нет связи с усилителем</span>
+                  <span class="amp-offline-badge" id="home-amp-offline-badge">НЕТ СВЯЗИ</span>
+                </div>
+                <div class="amp-offline-subtext" id="home-amp-offline-subtext">Проверка подключения по TCP…</div>
+              </div>
+            </div>
+            <div class="amp-offline-actions">
+              <button class="btn-amp-reconnect" id="btn-home-amp-reconnect" type="button" title="Немедленно повторить подключение к усилителю">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span id="btn-home-amp-reconnect-label">Переподключить</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Account Status Card on Home -->
           <div class="home-account-card" id="home-account-card">
             <div class="account-card-left">
@@ -767,6 +943,12 @@
       <!-- Search View -->
       <section id="view-search" class="view-panel content-view">
         <header class="section-header search-header-wrap">
+          <button id="btn-back-search-booklet" class="btn-back hidden" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            <span>Буклет</span>
+          </button>
           <div class="search-input-box">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"/>
@@ -937,32 +1119,45 @@
             <span id="station-modal-track-sub" class="station-modal-track-sub">—</span>
           </div>
         </div>
+        <div id="station-quick-tiles-row" class="station-quick-tiles-row hidden"></div>
+        <div id="station-create-playlist-wrap" class="station-create-playlist-wrap hidden">
+          <button class="station-create-playlist-btn" id="btn-station-create-playlist" type="button">
+            <span class="station-create-playlist-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="14" y2="6"/>
+                <line x1="3" y1="12" x2="14" y2="12"/>
+                <line x1="3" y1="18" x2="10" y2="18"/>
+                <line x1="18" y1="13" x2="18" y2="21"/>
+                <line x1="14" y1="17" x2="22" y2="17"/>
+              </svg>
+            </span>
+            <span class="station-create-playlist-label">Создать плейлист с треком…</span>
+          </button>
+        </div>
         <div class="station-options-list">
-          <button id="btn-add-track-library" class="station-option-btn hidden" type="button">
+          <button id="btn-go-to-artist" class="station-option-btn" type="button">
             <div class="station-opt-icon">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
               </svg>
             </div>
             <div class="station-opt-details">
-              <span class="station-opt-primary">Добавить трек в медиатеку</span>
-              <span id="station-opt-add-lib-sub" class="station-opt-secondary">Сохранить композицию в Apple Music</span>
+              <span class="station-opt-primary">Перейти к исполнителю</span>
+              <span id="station-opt-catalog-artist-name" class="station-opt-secondary">—</span>
             </div>
           </button>
 
-          <button id="btn-remove-track-library" class="station-option-btn station-option-danger hidden" type="button">
-            <div class="station-opt-icon danger-opt-icon">
+          <button id="btn-go-to-library-artist" class="station-option-btn hidden" type="button">
+            <div class="station-opt-icon">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"/>
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                <path d="M10 11v6M14 11v6"/>
-                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
               </svg>
             </div>
             <div class="station-opt-details">
-              <span class="station-opt-primary">Удалить трек из медиатеки</span>
-              <span id="station-opt-remove-lib-sub" class="station-opt-secondary">Удалить из медиатеки Apple Music</span>
+              <span class="station-opt-primary">Перейти к артисту в медиатеке</span>
+              <span id="station-opt-lib-artist-name" class="station-opt-secondary">—</span>
             </div>
           </button>
 
@@ -978,6 +1173,48 @@
             <div class="station-opt-details">
               <span class="station-opt-primary">Перейти к альбому</span>
               <span id="station-opt-album-name" class="station-opt-secondary">—</span>
+            </div>
+          </button>
+
+          <button id="btn-modal-stop-after-current" class="station-option-btn hidden" type="button">
+            <div class="station-opt-icon stop-after-opt-icon">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="5" width="4.5" height="14" rx="1"/>
+                <line x1="15" y1="5" x2="15" y2="19"/>
+                <polyline points="19 8.5 15 12 19 15.5"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span id="station-opt-stop-after-title" class="station-opt-primary">Остановить после текущего трека</span>
+              <span id="station-opt-stop-after-sub" class="station-opt-secondary">Мягкая остановка строго по окончании песни</span>
+            </div>
+          </button>
+
+          <button id="btn-station-by-track" class="station-option-btn" type="button">
+            <div class="station-opt-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
+                <path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
+                <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span class="station-opt-primary">Создать радио по треку</span>
+              <span id="station-opt-track-name" class="station-opt-secondary">—</span>
+            </div>
+          </button>
+
+          <button id="btn-station-by-artist" class="station-option-btn" type="button">
+            <div class="station-opt-icon">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span class="station-opt-primary">Создать радио по исполнителю</span>
+              <span id="station-opt-artist-name" class="station-opt-secondary">—</span>
             </div>
           </button>
 
@@ -1023,44 +1260,78 @@
             </div>
           </button>
 
-          <button id="btn-station-by-track" class="station-option-btn" type="button">
+          <button id="btn-track-play-next" class="station-option-btn" type="button">
+            <div class="station-opt-icon queue-opt-icon">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="4 5 13 11 4 17 4 5" fill="currentColor" stroke="none"/>
+                <line x1="15" y1="6" x2="21" y2="6"/>
+                <line x1="15" y1="11" x2="21" y2="11"/>
+                <line x1="15" y1="16" x2="21" y2="16"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span class="station-opt-primary">Играть следующим</span>
+              <span id="station-opt-play-next-sub" class="station-opt-secondary">Вставить в очередь сразу после текущего трека</span>
+            </div>
+          </button>
+
+          <button id="btn-track-add-queue" class="station-option-btn" type="button">
+            <div class="station-opt-icon queue-opt-icon">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="15" y2="6"/>
+                <line x1="3" y1="12" x2="15" y2="12"/>
+                <line x1="3" y1="18" x2="11" y2="18"/>
+                <line x1="18" y1="13" x2="18" y2="21"/>
+                <line x1="14" y1="17" x2="22" y2="17"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span class="station-opt-primary">Добавить в очередь</span>
+              <span id="station-opt-add-queue-sub" class="station-opt-secondary">Поставить в конец активной очереди</span>
+            </div>
+          </button>
+
+          <button id="btn-track-remove-from-queue" class="station-option-btn station-option-danger hidden" type="button">
+            <div class="station-opt-icon danger-opt-icon">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="3" y1="6" x2="15" y2="6"/>
+                <line x1="3" y1="12" x2="15" y2="12"/>
+                <line x1="3" y1="18" x2="11" y2="18"/>
+                <line x1="15" y1="15" x2="21" y2="21"/>
+                <line x1="21" y1="15" x2="15" y2="21"/>
+              </svg>
+            </div>
+            <div class="station-opt-details">
+              <span class="station-opt-primary">Удалить из очереди</span>
+              <span id="station-opt-remove-queue-sub" class="station-opt-secondary">Убрать позицию из предстоящих треков</span>
+            </div>
+          </button>
+
+          <button id="btn-add-track-library" class="station-option-btn hidden" type="button">
             <div class="station-opt-icon">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>
-                <path d="M7.76 16.24a6 6 0 0 1 0-8.48"/>
-                <circle cx="12" cy="12" r="2" fill="currentColor"/>
-                <path d="M16.24 7.76a6 6 0 0 1 0 8.48"/>
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
             </div>
             <div class="station-opt-details">
-              <span class="station-opt-primary">Создать радио по треку</span>
-              <span id="station-opt-track-name" class="station-opt-secondary">—</span>
+              <span class="station-opt-primary">Добавить трек в медиатеку</span>
+              <span id="station-opt-add-lib-sub" class="station-opt-secondary">Сохранить композицию в Apple Music</span>
             </div>
           </button>
 
-          <button id="btn-station-by-artist" class="station-option-btn" type="button">
-            <div class="station-opt-icon">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
-                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-              </svg>
-            </div>
-            <div class="station-opt-details">
-              <span class="station-opt-primary">Создать радио по исполнителю</span>
-              <span id="station-opt-artist-name" class="station-opt-secondary">—</span>
-            </div>
-          </button>
-
-          <button id="btn-go-to-library-artist" class="station-option-btn hidden" type="button">
-            <div class="station-opt-icon">
+          <button id="btn-remove-track-library" class="station-option-btn station-option-danger hidden" type="button">
+            <div class="station-opt-icon danger-opt-icon">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                <circle cx="12" cy="7" r="4"/>
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6M14 11v6"/>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
               </svg>
             </div>
             <div class="station-opt-details">
-              <span class="station-opt-primary">Перейти к артисту в медиатеке</span>
-              <span id="station-opt-lib-artist-name" class="station-opt-secondary">—</span>
+              <span class="station-opt-primary">Удалить трек из медиатеки</span>
+              <span id="station-opt-remove-lib-sub" class="station-opt-secondary">Удалить из медиатеки Apple Music</span>
             </div>
           </button>
 
@@ -1091,11 +1362,30 @@
           <h3 class="modal-title">Тракт сигнала</h3>
           <span class="modal-tag">BIT-PERFECT DIRECT</span>
         </div>
-        <button id="btn-close-modal" class="modal-close" type="button" aria-label="Закрыть">&times;</button>
+        <div class="modal-header-actions">
+          <button id="btn-close-modal" class="modal-close" type="button" aria-label="Закрыть">&times;</button>
+        </div>
       </div>
 
-      <div class="modal-body signal-path-body">
-        <div class="signal-split-col signal-split-left">
+      <div class="signal-tab-header-bar">
+        <div class="signal-tabs-segmented" role="tablist" aria-label="Раздел тракта сигнала">
+          <button id="signal-tab-btn-path" class="signal-tab-btn active" type="button" role="tab" aria-selected="true" data-signal-tab="path">Тракт и Выход</button>
+          <button id="signal-tab-btn-dsp" class="signal-tab-btn" type="button" role="tab" aria-selected="false" data-signal-tab="dsp">DSP и Комната</button>
+          <button id="signal-tab-btn-analysis" class="signal-tab-btn" type="button" role="tab" aria-selected="false" data-signal-tab="analysis">Анализ</button>
+        </div>
+        <div id="signal-overview-pills" class="signal-overview-pills">
+          <span id="signal-pill-format" class="signal-overview-pill is-emerald">BIT-PERFECT</span>
+          <span id="signal-pill-peq" class="signal-overview-pill is-emerald hidden">AUTO-PEQ</span>
+          <span id="signal-pill-drc" class="signal-overview-pill is-amber hidden">DRC</span>
+          <span id="signal-pill-declip" class="signal-overview-pill is-amber hidden">DE-CLIP</span>
+          <span id="signal-pill-deesser" class="signal-overview-pill is-cyan hidden">DE-ESS</span>
+          <span id="signal-pill-amp" class="signal-overview-pill is-emerald hidden">AMP ON</span>
+        </div>
+      </div>
+
+      <div class="modal-body signal-path-body signal-tabbed-body">
+        <!-- TAB 1: Тракт и Выход -->
+        <div id="signal-tab-pane-path" class="signal-tab-pane" data-signal-pane="path">
           <!-- Verified Bit-Perfect Card (Top Summary Banner) -->
           <div class="signal-verified-card">
             <div class="signal-verified-icon">
@@ -1139,79 +1429,34 @@
                 <div id="signal-engine-name" class="signal-node-name">AMR CoreAudio Engine</div>
                 <div id="signal-engine-details" class="signal-node-meta">Bit-Perfect 100% Lock • Zero DSP • Bypass микшера</div>
 
-                <!-- Interactive Hybrid DSP Engine Preset Selector -->
-                <div id="signal-dsp-controls" class="signal-dsp-controls">
-                  <label id="dsp-preset-field" class="signal-dsp-field">
-                    <span class="signal-dsp-label">Пресет DSP</span>
-                    <select id="dsp-preset-select" class="top-settings-select signal-dsp-select">
-                      <option value="builtin_passthrough">Bit-Perfect Passthrough (Выкл)</option>
-                      <option value="builtin_dsd256_sacd">SACD Эталон (DSD256 • 7EC-Balanced)</option>
-                      <option value="builtin_dsd256_super_metal">Макс. сцена и воздух (DSD256 • 7EC-Super • Metal)</option>
-                      <option value="builtin_dsd128_transient">Атака и драйв (DSD128 • 7EC-Transient)</option>
-                      <option value="builtin_dsd64_spdif">Оптика / Коаксиал S/PDIF (DSD64 DoP)</option>
-                      <option value="builtin_hq_nos_r2r">Мультибит / R2R (HQ PCM NOS • LNS15)</option>
-                    </select>
-                  </label>
-                  <div id="dsp-preset-readonly-note" class="signal-dsp-readonly-note hidden"></div>
-                  <div id="dsp-preset-subtitle" class="signal-dsp-preset-subtitle">Прямая побитовая передача PCM без оверсэмплинга и модуляции</div>
-                  <div id="dsp-telemetry-pill" class="signal-dsp-telemetry hidden">
-                    <span id="dsp-telemetry-text">Hog Mode • Integer • CPU 0.0% • Буфер 50%</span>
-                  </div>
-
-                  <!-- 64-Bit Mastering De-Clipper (Loudness War Peak Restorer) -->
-                  <div id="signal-declip-controls" class="signal-drc-controls">
-                    <div class="signal-drc-header">
-                      <span id="signal-declip-label" class="signal-dsp-label">⚡️ Реставратор клиппинга (De-Clipper)</span>
-                      <span id="declip-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
-                    </div>
-                    <div id="mastering-declip-field" class="late-night-profile-bar">
-                      <select id="mastering-declip-select" class="top-settings-select signal-dsp-select" aria-label="Реставратор клиппинга (De-Clipper)">
-                        <option value="off">Выкл (100% Bit-Perfect)</option>
-                        <option value="auto">Авто — Умная защита (DR ≤ 10)</option>
-                        <option value="gentle">Деликатный (до +2.8 дБ пиков)</option>
-                        <option value="studio">Студийная реставрация (до +4.2 дБ)</option>
-                      </select>
-                    </div>
-                    <div id="mastering-declip-readonly-note" class="signal-dsp-readonly-note hidden"></div>
-                    <div id="mastering-declip-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без реконструкции срезанных верхушек волны.</div>
-                  </div>
-
-                  <!-- Weiss-Style Mastering Dynamic De-Esser -->
-                  <div id="signal-deesser-controls" class="signal-drc-controls">
-                    <div class="signal-drc-header">
-                      <span id="signal-deesser-label" class="signal-dsp-label">💎 Де-эссер (Weiss De-Esser)</span>
-                      <span id="deesser-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
-                    </div>
-                    <div id="mastering-deesser-field" class="late-night-profile-bar">
-                      <select id="mastering-deesser-select" class="top-settings-select signal-dsp-select" aria-label="Де-эссер (Weiss De-Esser)">
-                        <option value="off">Выкл (100% Bit-Perfect)</option>
-                        <option value="gentle">Деликатный — Планары / Яркий ВЧ (до -3.5 дБ)</option>
-                        <option value="vocal">Студийный Weiss — Резкий вокал (до -6.0 дБ)</option>
-                      </select>
-                    </div>
-                    <div id="mastering-deesser-readonly-note" class="signal-dsp-readonly-note hidden"></div>
-                    <div id="mastering-deesser-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без динамического подавления сибилянтов.</div>
-                  </div>
-
-                  <!-- Audiophile Late-Night Dynamic Range Control (Night Concert Mode) -->
-                  <div id="signal-late-night-controls" class="signal-drc-controls">
-                    <div class="signal-drc-header">
-                      <span class="signal-dsp-label">🌙 Ночной режим (DRC)</span>
-                      <span id="late-night-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
-                    </div>
-                    <div id="late-night-drc-field" class="late-night-profile-bar">
-                      <select id="late-night-drc-select" class="top-settings-select signal-dsp-select" aria-label="Ночной режим (DRC)">
-                        <option value="off">Выкл (100% Bit-Perfect)</option>
-                        <option value="gentle">Деликатный — Джаз / Вокал (до +6 дБ)</option>
-                        <option value="concert">Ночной концерт — Симфония / OST (до +9.5 дБ)</option>
-                      </select>
-                    </div>
-                    <div id="late-night-drc-readonly-note" class="signal-dsp-readonly-note hidden"></div>
-                    <div id="late-night-drc-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без динамической обработки сигнала.</div>
-                  </div>
+                <div id="dsp-telemetry-pill" class="signal-dsp-telemetry hidden">
+                  <span id="dsp-telemetry-text">Hog Mode • Integer • CPU 0.0% • Буфер 50%</span>
                 </div>
+
+                <button id="btn-signal-open-dsp-tab" class="signal-open-dsp-shortcut-btn" type="button">
+                  <span class="signal-open-dsp-shortcut-left">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="4" y1="21" x2="4" y2="14"/>
+                      <line x1="4" y1="10" x2="4" y2="3"/>
+                      <line x1="12" y1="21" x2="12" y2="12"/>
+                      <line x1="12" y1="8" x2="12" y2="3"/>
+                      <line x1="20" y1="21" x2="20" y2="16"/>
+                      <line x1="20" y1="12" x2="20" y2="3"/>
+                      <line x1="1" y1="14" x2="7" y2="14"/>
+                      <line x1="9" y1="8" x2="15" y2="8"/>
+                      <line x1="17" y1="16" x2="23" y2="16"/>
+                    </svg>
+                    <span class="signal-open-dsp-shortcut-title">DSP, A/B и Room Auto-PEQ</span>
+                  </span>
+                  <span class="signal-open-dsp-shortcut-right">
+                    <span id="signal-open-dsp-preset-label" class="signal-open-dsp-preset-pill">Bit-Perfect</span>
+                    <span class="signal-open-dsp-chevron" aria-hidden="true">›</span>
+                  </span>
+                </button>
               </div>
             </div>
+
+            <div id="signal-custom-before-dac" class="signal-custom-slot"></div>
 
             <div class="signal-connector">
               <div class="signal-connector-line"></div>
@@ -1237,6 +1482,8 @@
               </button>
             </div>
 
+            <div id="signal-custom-after-dac" class="signal-custom-slot"></div>
+
             <div id="signal-connector-amp" class="signal-connector hidden">
               <div class="signal-connector-line"></div>
             </div>
@@ -1247,197 +1494,424 @@
               <div class="signal-node-main">
                 <div class="signal-node-top">
                   <span class="signal-node-badge">УСИЛИТЕЛЬ</span>
-                  <span id="signal-amp-volume-badge" class="signal-node-format">50%</span>
+                  <div class="signal-node-badges-right">
+                    <span id="signal-amp-status-pill" class="signal-node-format highlight-green">ОНЛАЙН</span>
+                    <span id="signal-amp-volume-badge" class="signal-node-format">50%</span>
+                  </div>
                 </div>
                 <div id="signal-amp-name" class="signal-node-name">Rotel</div>
                 <div id="signal-amp-details" class="signal-node-meta">Управление громкостью по TCP • Лимит до 80%</div>
+              </div>
+              <div class="signal-node-actions">
+                <button id="btn-signal-amp-reconnect" class="btn-signal-action hidden" type="button" title="Немедленно повторить подключение к усилителю">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10"/>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                  </svg>
+                  <span id="signal-amp-reconnect-label">Связь</span>
+                </button>
+                <button id="btn-signal-amp-power" class="btn-signal-action" type="button" title="Питание усилителя (Вкл / Standby)">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+                    <line x1="12" y1="2" x2="12" y2="12"/>
+                  </svg>
+                  <span id="signal-amp-power-label">ВКЛ</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="signal-custom-after-amp" class="signal-custom-slot"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: DSP и Комната -->
+        <div id="signal-tab-pane-dsp" class="signal-tab-pane hidden" data-signal-pane="dsp">
+          <div class="signal-dsp-tab-grid">
+            <div class="signal-dsp-col-left">
+              <!-- Card 1: 64-Bit DSP Preset + Progressive Disclosure Mastering & DRC -->
+              <div class="signal-spectral-card signal-dsp-main-card">
+                <div class="signal-spectral-top">
+                  <span class="signal-node-badge">64-БИТ DSP, МАСТЕРИНГ И DRC</span>
+                  <span id="signal-dsp-card-mode-badge" class="spectral-verdict-badge authentic">BIT-PERFECT</span>
+                </div>
+
+                <!-- Interactive Hybrid DSP Engine Preset Selector -->
+                <div id="signal-dsp-controls" class="signal-dsp-controls">
+                  <label id="dsp-preset-field" class="signal-dsp-field">
+                    <span class="signal-dsp-label">Пресет DSP</span>
+                    <select id="dsp-preset-select" class="top-settings-select signal-dsp-select">
+                      <option value="builtin_passthrough">Bit-Perfect Passthrough (Выкл)</option>
+                      <option value="builtin_dsd256_sacd">SACD Эталон (DSD256 • 7EC-Balanced)</option>
+                      <option value="builtin_dsd256_super_metal">Макс. сцена и воздух (DSD256 • 7EC-Super • Metal)</option>
+                      <option value="builtin_dsd128_transient">Атака и драйв (DSD128 • 7EC-Transient)</option>
+                      <option value="builtin_dsd64_spdif">Оптика / Коаксиал S/PDIF (DSD64 DoP)</option>
+                      <option value="builtin_hq_nos_r2r">Мультибит / R2R (HQ PCM NOS • LNS15)</option>
+                    </select>
+                  </label>
+                  <div id="dsp-preset-readonly-note" class="signal-dsp-readonly-note hidden"></div>
+                  <div id="dsp-preset-subtitle" class="signal-dsp-preset-subtitle">Прямая побитовая передача PCM без оверсэмплинга и модуляции</div>
+                  <div id="dsp-hires-bridge-banner" class="signal-hires-bridge-banner hidden" role="status" aria-live="polite">
+                    <div class="signal-hires-bridge-icon" aria-hidden="true">⚠️</div>
+                    <div class="signal-hires-bridge-body">
+                      <div id="dsp-hires-bridge-title" class="signal-hires-bridge-title">Требуется драйвер AMR Hi-Res (192/384 кГц)</div>
+                      <div id="dsp-hires-bridge-desc" class="signal-hires-bridge-desc">Для захвата 176.4 / 192 кГц без урезания до 96 кГц в Hog Mode откройте «Настройки → Гибридный DSP» на Mac и нажмите «Установить драйвер…».</div>
+                    </div>
+                  </div>
+
+                  <!-- Progressive Disclosure: Mastering & Late-Night DRC -->
+                  <div id="signal-mastering-disclosure" class="signal-disclosure-box">
+                    <button id="btn-toggle-mastering-drc" class="signal-disclosure-header" type="button" aria-expanded="false">
+                      <span class="signal-disclosure-title">Мастеринг и Ночной режим (DRC)</span>
+                      <span class="signal-disclosure-right">
+                        <span id="signal-mastering-summary-pill" class="signal-drc-badge">100% Bit-Perfect</span>
+                        <svg class="signal-disclosure-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="6 9 12 15 18 9"/>
+                        </svg>
+                      </span>
+                    </button>
+                    <div id="signal-mastering-disclosure-body" class="signal-disclosure-body hidden">
+                      <!-- 64-Bit Mastering De-Clipper (Loudness War Peak Restorer) -->
+                      <div id="signal-declip-controls" class="signal-drc-controls">
+                        <div class="signal-drc-header">
+                          <span id="signal-declip-label" class="signal-dsp-label">⚡️ Реставратор клиппинга (De-Clipper)</span>
+                          <span id="declip-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
+                        </div>
+                        <div id="mastering-declip-field" class="late-night-profile-bar">
+                          <select id="mastering-declip-select" class="top-settings-select signal-dsp-select" aria-label="Реставратор клиппинга (De-Clipper)">
+                            <option value="off">Выкл (100% Bit-Perfect)</option>
+                            <option value="auto">Авто — Умная защита (DR ≤ 10)</option>
+                            <option value="gentle">Деликатный (до +2.8 дБ пиков)</option>
+                            <option value="studio">Студийная реставрация (до +4.2 дБ)</option>
+                          </select>
+                        </div>
+                        <div id="mastering-declip-readonly-note" class="signal-dsp-readonly-note hidden"></div>
+                        <div id="mastering-declip-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без реконструкции срезанных верхушек волны.</div>
+                      </div>
+
+                      <!-- Weiss-Style Mastering Dynamic De-Esser -->
+                      <div id="signal-deesser-controls" class="signal-drc-controls">
+                        <div class="signal-drc-header">
+                          <span id="signal-deesser-label" class="signal-dsp-label">💎 Де-эссер (Weiss De-Esser)</span>
+                          <span id="deesser-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
+                        </div>
+                        <div id="mastering-deesser-field" class="late-night-profile-bar">
+                          <select id="mastering-deesser-select" class="top-settings-select signal-dsp-select" aria-label="Де-эссер (Weiss De-Esser)">
+                            <option value="off">Выкл (100% Bit-Perfect)</option>
+                            <option value="gentle">Деликатный — Планары / Яркий ВЧ (до -3.5 дБ)</option>
+                            <option value="vocal">Студийный Weiss — Резкий вокал (до -6.0 дБ)</option>
+                          </select>
+                        </div>
+                        <div id="mastering-deesser-readonly-note" class="signal-dsp-readonly-note hidden"></div>
+                        <div id="mastering-deesser-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без динамического подавления сибилянтов.</div>
+                      </div>
+
+                      <!-- Audiophile Late-Night Dynamic Range Control (Night Concert Mode) -->
+                      <div id="signal-late-night-controls" class="signal-drc-controls">
+                        <div class="signal-drc-header">
+                          <span class="signal-dsp-label">🌙 Ночной режим (DRC)</span>
+                          <span id="late-night-gain-badge" class="signal-drc-badge">100% Bit-Perfect</span>
+                        </div>
+                        <div id="late-night-drc-field" class="late-night-profile-bar">
+                          <select id="late-night-drc-select" class="top-settings-select signal-dsp-select" aria-label="Ночной режим (DRC)">
+                            <option value="off">Выкл (100% Bit-Perfect)</option>
+                            <option value="gentle">Деликатный — Джаз / Вокал (до +6 дБ)</option>
+                            <option value="concert">Ночной концерт — Симфония / OST (до +9.5 дБ)</option>
+                          </select>
+                        </div>
+                        <div id="late-night-drc-readonly-note" class="signal-dsp-readonly-note hidden"></div>
+                        <div id="late-night-drc-subtitle" class="signal-dsp-preset-subtitle">Прямой 100% Bit-Perfect тракт без динамической обработки сигнала.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Card 2: Instant A/B & Blind DSP Comparison -->
+              <div id="dsp-ab-compare-card" class="signal-spectral-card dsp-ab-compare-card">
+                <button id="btn-toggle-dsp-ab" class="signal-disclosure-header is-card-top" type="button" aria-expanded="false">
+                  <span class="signal-node-badge">МГНОВЕННОЕ СРАВНЕНИЕ A / B</span>
+                  <span class="signal-disclosure-right">
+                    <span id="dsp-ab-blind-pill" class="signal-overview-pill is-amber hidden">Слепой ВКЛ</span>
+                    <svg class="signal-disclosure-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                  </span>
+                </button>
+                <div id="dsp-ab-compare-body" class="dsp-ab-compare-body hidden">
+                  <div class="dsp-ab-toolbar">
+                    <span class="dsp-ab-sub">Переключайте пресеты на лету для оценки тембра и сцены</span>
+                    <button id="btn-dsp-blind-toggle" class="dsp-blind-toggle-btn" type="button" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                        <line x1="1" y1="1" x2="23" y2="23"/>
+                      </svg>
+                      <span id="btn-dsp-blind-toggle-text">Слепой тест</span>
+                    </button>
+                  </div>
+
+                  <div class="dsp-ab-tiles-row">
+                    <button id="btn-dsp-ab-slot-a" class="dsp-ab-tile is-slot-a" type="button">
+                      <span id="dsp-ab-tile-a-badge" class="dsp-ab-tile-badge">A</span>
+                      <span id="dsp-ab-tile-a-label" class="dsp-ab-tile-label">HQ NOS</span>
+                    </button>
+                    <button id="btn-dsp-ab-slot-b" class="dsp-ab-tile is-slot-b" type="button">
+                      <span id="dsp-ab-tile-b-badge" class="dsp-ab-tile-badge">B</span>
+                      <span id="dsp-ab-tile-b-label" class="dsp-ab-tile-label">DSD256</span>
+                    </button>
+                    <button id="btn-dsp-ab-bypass" class="dsp-ab-tile is-bypass" type="button">
+                      <span class="dsp-ab-tile-badge">0 dB</span>
+                      <span class="dsp-ab-tile-label">Байпас</span>
+                    </button>
+                  </div>
+
+                  <div id="dsp-ab-pickers-wrap" class="dsp-ab-pickers-wrap">
+                    <label class="dsp-ab-picker-row">
+                      <span class="dsp-ab-picker-tag is-a">A:</span>
+                      <select id="dsp-ab-select-a" class="top-settings-select dsp-ab-select" aria-label="Пресет слота A"></select>
+                    </label>
+                    <label class="dsp-ab-picker-row">
+                      <span class="dsp-ab-picker-tag is-b">B:</span>
+                      <select id="dsp-ab-select-b" class="top-settings-select dsp-ab-select" aria-label="Пресет слота B"></select>
+                    </label>
+                  </div>
+
+                  <div id="dsp-ab-blind-wrap" class="dsp-ab-blind-wrap hidden">
+                    <p id="dsp-ab-blind-hint" class="dsp-ab-blind-hint">Пресеты A и B случайно перемешаны и скрыты. Переключайтесь вслепую и нажмите «Раскрыть» для проверки.</p>
+                    <div class="dsp-ab-blind-actions">
+                      <button id="btn-dsp-blind-reveal" class="dsp-blind-reveal-btn" type="button">Раскрыть</button>
+                      <span id="dsp-ab-reveal-result" class="dsp-ab-reveal-result hidden"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="signal-dsp-col-right">
+              <!-- Quick Room Frequency Response Measurement (iPhone / iPad Mic + Auto-PEQ 64-bit + Cloud Sync) -->
+              <div id="signal-room-eq-card" class="signal-spectral-card signal-room-eq-card">
+                <div class="signal-spectral-header">
+                  <div class="signal-spectral-top">
+                    <span class="signal-node-badge">АЧХ КОМНАТЫ • AUTO-PEQ 64-BIT • CLOUD</span>
+                    <span id="room-eq-status-badge" class="spectral-verdict-badge neutral">ВЫКЛ</span>
+                  </div>
+                  <div class="room-eq-profile-bar">
+                    <button id="btn-room-eq-toggle" class="room-eq-toggle-btn" type="button" aria-pressed="false" title="Включить или выключить коррекцию комнаты">Выкл</button>
+                    <select id="room-profile-select" class="top-settings-select room-profile-select" aria-label="Профиль АЧХ комнаты">
+                      <option value="">Нет профилей замера</option>
+                    </select>
+                    <button id="btn-delete-room-profile" class="room-eq-icon-btn hidden" type="button" title="Удалить выбранный профиль АЧХ" aria-label="Удалить профиль АЧХ">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                        <path d="M10 11v6M14 11v6"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="room-eq-chart-wrap" class="room-eq-chart-wrap">
+                  <svg id="room-eq-svg" class="room-eq-svg" viewBox="0 0 360 112" preserveAspectRatio="none" aria-label="График АЧХ комнаты">
+                    <line x1="0" y1="18" x2="360" y2="18" class="room-eq-grid-line"/>
+                    <line x1="0" y1="56" x2="360" y2="56" class="room-eq-grid-zero"/>
+                    <line x1="0" y1="94" x2="360" y2="94" class="room-eq-grid-line"/>
+                    <line x1="84" y1="0" x2="84" y2="112" class="room-eq-grid-vline"/>
+                    <line x1="204" y1="0" x2="204" y2="112" class="room-eq-grid-vline"/>
+                    <line x1="324" y1="0" x2="324" y2="112" class="room-eq-grid-vline"/>
+                    <polyline id="room-eq-line-target" class="room-eq-line-target" points="0,56 360,56"/>
+                    <polyline id="room-eq-line-measured" class="room-eq-line-measured" points=""/>
+                    <polyline id="room-eq-line-corrected" class="room-eq-line-corrected" points=""/>
+                  </svg>
+                  <div class="room-eq-legend">
+                    <span class="room-eq-legend-item"><i class="dot target"></i>Целевая</span>
+                    <span class="room-eq-legend-item"><i class="dot measured"></i>Замер микрофона</span>
+                    <span class="room-eq-legend-item"><i class="dot corrected"></i>Auto-PEQ</span>
+                  </div>
+                  <div class="spectral-rta-axis">
+                    <span>20 Гц</span>
+                    <span>100 Гц</span>
+                    <span>1 кГц</span>
+                    <span>10 кГц</span>
+                    <span>20 кГц</span>
+                  </div>
+                </div>
+
+                <div id="room-eq-bands-list" class="room-eq-bands-list hidden"></div>
+
+                <!-- Collapsible Room PEQ A / B / Flat Bypass Comparison -->
+                <div id="room-peq-ab-section" class="signal-disclosure-box room-peq-ab-box hidden">
+                  <button id="btn-toggle-room-ab" class="signal-disclosure-header" type="button" aria-expanded="false">
+                    <span class="signal-disclosure-title">Сравнить PEQ A / B / Байпас</span>
+                    <svg class="signal-disclosure-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                  </button>
+                  <div id="room-peq-ab-body" class="room-peq-ab-body hidden">
+                    <div class="room-peq-ab-buttons">
+                      <button id="btn-room-ab-slot-a" class="room-peq-ab-btn is-peq-a" type="button">
+                        <span class="room-peq-ab-tag">PEQ A</span>
+                        <span id="room-ab-label-a" class="room-peq-ab-name">Профиль 1</span>
+                      </button>
+                      <button id="btn-room-ab-slot-b" class="room-peq-ab-btn is-peq-b hidden" type="button">
+                        <span class="room-peq-ab-tag">PEQ B</span>
+                        <span id="room-ab-label-b" class="room-peq-ab-name">Профиль 2</span>
+                      </button>
+                      <button id="btn-room-ab-flat" class="room-peq-ab-btn is-peq-flat" type="button">
+                        <span class="room-peq-ab-tag">FLAT</span>
+                        <span class="room-peq-ab-name">Байпас</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="room-mic-source-row" class="signal-dsp-row room-mic-source-row">
+                  <label class="signal-dsp-label" for="room-mic-source-select">Микрофон замера</label>
+                  <select id="room-mic-source-select" class="signal-dsp-select">
+                    <option value="mac_default">Микрофон Mac / Continuity</option>
+                  </select>
+                </div>
+
+                <div id="room-measure-progress-wrap" class="room-measure-progress-wrap hidden">
+                  <div class="room-measure-progress-bar">
+                    <div id="room-measure-progress-fill" class="room-measure-progress-fill"></div>
+                  </div>
+                  <div id="room-measure-status-text" class="room-measure-status-text">Калибровочный розовый шум...</div>
+                </div>
+
+                <div id="room-measure-actions" class="room-measure-actions">
+                  <button id="btn-start-room-measure" class="btn-room-measure-primary" type="button">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                      <line x1="12" y1="19" x2="12" y2="23"/>
+                      <line x1="8" y1="23" x2="16" y2="23"/>
+                    </svg>
+                    <span id="btn-start-room-measure-label">Быстрый замер микрофоном</span>
+                  </button>
+                  <button id="btn-toggle-pink-noise" class="btn-room-measure-secondary" type="button" title="Включить или остановить калибровочный розовый шум (-14 dBFS)">
+                    <span id="btn-toggle-pink-noise-label">Розовый шум</span>
+                  </button>
+                  <button id="btn-upload-room-audio" class="btn-room-measure-secondary" type="button" title="Загрузить запись микрофона из Диктофона iOS (.m4a) или REW (.wav)">
+                    <span>Файл (.m4a/.wav)</span>
+                  </button>
+                  <button id="btn-stop-room-measure" class="btn-room-measure-stop hidden" type="button">Стоп</button>
+                  <input type="file" id="room-mic-file-input" accept="audio/*,.m4a,.wav,.caf,.aiff,.aac,.flac,.mp3" class="hidden">
+                </div>
+
+                <div id="room-measure-locked-note" class="signal-dsp-readonly-note hidden">
+                  Быстрое измерение АЧХ комнаты отключено для этого устройства в системных настройках Mac.
+                </div>
+
+                <div id="room-eq-desc" class="signal-spectral-desc">
+                  Сядьте в точку прослушивания с iPhone / iPad: Mac подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="signal-split-col signal-split-right">
-          <!-- Quick Room Frequency Response Measurement (iPhone / iPad Mic + Auto-PEQ 64-bit + Cloud Sync) -->
-          <div id="signal-room-eq-card" class="signal-spectral-card signal-room-eq-card">
-            <div class="signal-spectral-header">
-              <div class="signal-spectral-top">
-                <span class="signal-node-badge">АЧХ КОМНАТЫ • AUTO-PEQ 64-BIT • CLOUD</span>
-                <span id="room-eq-status-badge" class="spectral-verdict-badge neutral">ВЫКЛ</span>
+        <!-- TAB 3: Анализ -->
+        <div id="signal-tab-pane-analysis" class="signal-tab-pane hidden" data-signal-pane="analysis">
+          <div class="signal-analysis-tab-grid">
+            <!-- Spectral Integrity & Upsampling Detector (Accelerate vDSP FFT RTA) -->
+            <div id="signal-spectral-card" class="signal-spectral-card">
+              <div class="signal-spectral-header">
+                <div class="signal-spectral-top">
+                  <span class="signal-node-badge">СПЕКТРАЛЬНЫЙ ВЕРИФИКАТОР • vDSP FFT</span>
+                  <span id="spectral-verdict-badge" class="spectral-verdict-badge authentic">TRUE HI-RES</span>
+                </div>
+                <div id="spectral-verdict-title" class="signal-spectral-title">Verified True Hi-Res</div>
               </div>
-              <div class="room-eq-profile-bar">
-                <button id="btn-room-eq-toggle" class="room-eq-toggle-btn" type="button" aria-pressed="false" title="Включить или выключить коррекцию комнаты">Выкл</button>
-                <select id="room-profile-select" class="top-settings-select room-profile-select" aria-label="Профиль АЧХ комнаты">
-                  <option value="">Нет профилей замера</option>
-                </select>
-                <button id="btn-delete-room-profile" class="room-eq-icon-btn hidden" type="button" title="Удалить выбранный профиль АЧХ" aria-label="Удалить профиль АЧХ">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"/>
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                    <path d="M10 11v6M14 11v6"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
 
-            <div id="room-eq-chart-wrap" class="room-eq-chart-wrap">
-              <svg id="room-eq-svg" class="room-eq-svg" viewBox="0 0 360 112" preserveAspectRatio="none" aria-label="График АЧХ комнаты">
-                <line x1="0" y1="18" x2="360" y2="18" class="room-eq-grid-line"/>
-                <line x1="0" y1="56" x2="360" y2="56" class="room-eq-grid-zero"/>
-                <line x1="0" y1="94" x2="360" y2="94" class="room-eq-grid-line"/>
-                <line x1="84" y1="0" x2="84" y2="112" class="room-eq-grid-vline"/>
-                <line x1="204" y1="0" x2="204" y2="112" class="room-eq-grid-vline"/>
-                <line x1="324" y1="0" x2="324" y2="112" class="room-eq-grid-vline"/>
-                <polyline id="room-eq-line-target" class="room-eq-line-target" points="0,56 360,56"/>
-                <polyline id="room-eq-line-measured" class="room-eq-line-measured" points=""/>
-                <polyline id="room-eq-line-corrected" class="room-eq-line-corrected" points=""/>
-              </svg>
-              <div class="room-eq-legend">
-                <span class="room-eq-legend-item"><i class="dot target"></i>Целевая</span>
-                <span class="room-eq-legend-item"><i class="dot measured"></i>Замер микрофона</span>
-                <span class="room-eq-legend-item"><i class="dot corrected"></i>Auto-PEQ</span>
+              <div class="spectral-rta-wrap">
+                <div id="spectral-rta-bars" class="spectral-rta-bars" aria-label="RTA спектр аудиосигнала"></div>
+                <div id="spectral-cutoff-marker" class="spectral-cutoff-marker">
+                  <span id="spectral-cutoff-marker-label" class="spectral-cutoff-marker-label">22.05 кГц CD</span>
+                </div>
               </div>
               <div class="spectral-rta-axis">
                 <span>20 Гц</span>
-                <span>100 Гц</span>
                 <span>1 кГц</span>
                 <span>10 кГц</span>
-                <span>20 кГц</span>
+                <span id="spectral-axis-ref">22.05 кГц</span>
+                <span id="spectral-axis-nyquist">48.0 кГц</span>
+              </div>
+
+              <div class="spectral-metrics-grid">
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Полоса ВЧ</span>
+                  <span id="spectral-metric-cutoff" class="spectral-metric-val">44.2 кГц</span>
+                </div>
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Ультразвук (&gt;22k)</span>
+                  <span id="spectral-metric-ultra" class="spectral-metric-val">-48 dBFS</span>
+                </div>
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Разрядность LSB</span>
+                  <span id="spectral-metric-bits" class="spectral-metric-val">24-бит (Честный)</span>
+                </div>
+              </div>
+
+              <div id="spectral-verdict-desc" class="signal-spectral-desc">
+                Подлинный студийный Hi-Res мастер: зафиксирована живая ультразвуковая составляющая и активность всех 24 бит.
               </div>
             </div>
 
-            <div id="room-eq-bands-list" class="room-eq-bands-list hidden"></div>
+            <!-- Loudness War Detector (TT DR Meter) + EBU R128 (LUFS & 4x True Peak) + Stereo Phase Correlation Meter -->
+            <div id="signal-mastering-card" class="signal-spectral-card signal-mastering-card">
+              <div class="signal-spectral-header">
+                <div class="signal-spectral-top">
+                  <span class="signal-node-badge">МАСТЕРИНГ И ДИНАМИКА • EBU R128 / TT DR</span>
+                  <span id="mastering-dr-badge" class="spectral-verdict-badge neutral">DR АНАЛИЗ...</span>
+                </div>
+                <div id="mastering-verdict-title" class="signal-spectral-title">Анализ динамического диапазона...</div>
+              </div>
 
-            <div id="room-measure-progress-wrap" class="room-measure-progress-wrap hidden">
-              <div class="room-measure-progress-bar">
-                <div id="room-measure-progress-fill" class="room-measure-progress-fill"></div>
+              <div class="spectral-metrics-grid mastering-metrics-grid">
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Integrated</span>
+                  <span id="mastering-lufs-int" class="spectral-metric-val">— LUFS</span>
+                </div>
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Short-Term (3s)</span>
+                  <span id="mastering-lufs-st" class="spectral-metric-val">— LUFS</span>
+                </div>
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">True Peak (4x)</span>
+                  <span id="mastering-true-peak" class="spectral-metric-val">— dBTP</span>
+                </div>
+                <div class="spectral-metric-pill">
+                  <span class="spectral-metric-label">Диапазон LRA</span>
+                  <span id="mastering-lra" class="spectral-metric-val">— LU</span>
+                </div>
               </div>
-              <div id="room-measure-status-text" class="room-measure-status-text">Калибровочный розовый шум...</div>
-            </div>
 
-            <div id="room-measure-actions" class="room-measure-actions">
-              <button id="btn-start-room-measure" class="btn-room-measure-primary" type="button">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                  <line x1="12" y1="19" x2="12" y2="23"/>
-                  <line x1="8" y1="23" x2="16" y2="23"/>
-                </svg>
-                <span id="btn-start-room-measure-label">Быстрый замер микрофоном</span>
-              </button>
-              <button id="btn-upload-room-audio" class="btn-room-measure-secondary" type="button" title="Нативная запись микрофоном iPhone / iPad (работает по LAN HTTP без HTTPS)">
-                <span>Запись iOS</span>
-              </button>
-              <button id="btn-stop-room-measure" class="btn-room-measure-stop hidden" type="button">Стоп</button>
-              <input type="file" id="room-mic-file-input" accept="audio/*" capture class="hidden">
-            </div>
+              <div class="phase-meter-section">
+                <div class="phase-meter-header">
+                  <span class="phase-meter-label">Фазовый коррелометр стереопанорамы</span>
+                  <span id="phase-meter-val" class="phase-meter-readout">+1.00</span>
+                </div>
+                <div class="phase-corr-track" aria-label="Фазовая корреляция стереосигнала от -1 до +1">
+                  <div class="phase-corr-neg-zone"></div>
+                  <div class="phase-corr-zero-tick"></div>
+                  <div id="phase-meter-fill" class="phase-corr-fill positive" style="left: 50%; width: 50%;"></div>
+                  <div id="phase-meter-dot" class="phase-corr-dot" style="left: 100%;"></div>
+                </div>
+                <div class="phase-corr-axis">
+                  <span>-1.0 Противофаза</span>
+                  <span>0.0 Стерео</span>
+                  <span>+1.0 Моно</span>
+                </div>
+                <div class="phase-stereo-subrow">
+                  <span>Ширина M/S: <strong id="stereo-width-val">0%</strong></span>
+                  <span>Баланс L/R: <strong id="stereo-balance-val">0.0 дБ</strong></span>
+                  <span id="isp-clips-badge" class="isp-clips-pill hidden">ISP &gt;0 dBTP: 0</span>
+                </div>
+              </div>
 
-            <div id="room-measure-locked-note" class="signal-dsp-readonly-note hidden">
-              Быстрое измерение АЧХ комнаты отключено для этого устройства в системных настройках Mac.
-            </div>
-
-            <div id="room-eq-desc" class="signal-spectral-desc">
-              Сядьте в точку прослушивания с iPhone / iPad: Mac подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.
-            </div>
-          </div>
-
-          <!-- Spectral Integrity & Upsampling Detector (Accelerate vDSP FFT RTA) -->
-          <div id="signal-spectral-card" class="signal-spectral-card">
-            <div class="signal-spectral-header">
-              <div class="signal-spectral-top">
-                <span class="signal-node-badge">СПЕКТРАЛЬНЫЙ ВЕРИФИКАТОР • vDSP FFT</span>
-                <span id="spectral-verdict-badge" class="spectral-verdict-badge authentic">TRUE HI-RES</span>
+              <div id="mastering-verdict-desc" class="signal-spectral-desc">
+                Накопление 3-секундных блоков PCM для расчёта официального индекса TT Dynamic Range и громкости ITU-R BS.1770-4.
               </div>
-              <div id="spectral-verdict-title" class="signal-spectral-title">Verified True Hi-Res</div>
-            </div>
-
-            <div class="spectral-rta-wrap">
-              <div id="spectral-rta-bars" class="spectral-rta-bars" aria-label="RTA спектр аудиосигнала"></div>
-              <div id="spectral-cutoff-marker" class="spectral-cutoff-marker">
-                <span id="spectral-cutoff-marker-label" class="spectral-cutoff-marker-label">22.05 кГц CD</span>
-              </div>
-            </div>
-            <div class="spectral-rta-axis">
-              <span>20 Гц</span>
-              <span>1 кГц</span>
-              <span>10 кГц</span>
-              <span id="spectral-axis-ref">22.05 кГц</span>
-              <span id="spectral-axis-nyquist">48.0 кГц</span>
-            </div>
-
-            <div class="spectral-metrics-grid">
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Полоса ВЧ</span>
-                <span id="spectral-metric-cutoff" class="spectral-metric-val">44.2 кГц</span>
-              </div>
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Ультразвук (&gt;22k)</span>
-                <span id="spectral-metric-ultra" class="spectral-metric-val">-48 dBFS</span>
-              </div>
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Разрядность LSB</span>
-                <span id="spectral-metric-bits" class="spectral-metric-val">24-бит (Честный)</span>
-              </div>
-            </div>
-
-            <div id="spectral-verdict-desc" class="signal-spectral-desc">
-              Подлинный студийный Hi-Res мастер: зафиксирована живая ультразвуковая составляющая и активность всех 24 бит.
-            </div>
-          </div>
-
-          <!-- Loudness War Detector (TT DR Meter) + EBU R128 (LUFS & 4x True Peak) + Stereo Phase Correlation Meter -->
-          <div id="signal-mastering-card" class="signal-spectral-card signal-mastering-card">
-            <div class="signal-spectral-header">
-              <div class="signal-spectral-top">
-                <span class="signal-node-badge">МАСТЕРИНГ И ДИНАМИКА • EBU R128 / TT DR</span>
-                <span id="mastering-dr-badge" class="spectral-verdict-badge neutral">DR АНАЛИЗ...</span>
-              </div>
-              <div id="mastering-verdict-title" class="signal-spectral-title">Анализ динамического диапазона...</div>
-            </div>
-
-            <div class="spectral-metrics-grid mastering-metrics-grid">
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Integrated</span>
-                <span id="mastering-lufs-int" class="spectral-metric-val">— LUFS</span>
-              </div>
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Short-Term (3s)</span>
-                <span id="mastering-lufs-st" class="spectral-metric-val">— LUFS</span>
-              </div>
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">True Peak (4x)</span>
-                <span id="mastering-true-peak" class="spectral-metric-val">— dBTP</span>
-              </div>
-              <div class="spectral-metric-pill">
-                <span class="spectral-metric-label">Диапазон LRA</span>
-                <span id="mastering-lra" class="spectral-metric-val">— LU</span>
-              </div>
-            </div>
-
-            <div class="phase-meter-section">
-              <div class="phase-meter-header">
-                <span class="phase-meter-label">Фазовый коррелометр стереопанорамы</span>
-                <span id="phase-meter-val" class="phase-meter-readout">+1.00</span>
-              </div>
-              <div class="phase-corr-track" aria-label="Фазовая корреляция стереосигнала от -1 до +1">
-                <div class="phase-corr-neg-zone"></div>
-                <div class="phase-corr-zero-tick"></div>
-                <div id="phase-meter-fill" class="phase-corr-fill positive" style="left: 50%; width: 50%;"></div>
-                <div id="phase-meter-dot" class="phase-corr-dot" style="left: 100%;"></div>
-              </div>
-              <div class="phase-corr-axis">
-                <span>-1.0 Противофаза</span>
-                <span>0.0 Стерео</span>
-                <span>+1.0 Моно</span>
-              </div>
-              <div class="phase-stereo-subrow">
-                <span>Ширина M/S: <strong id="stereo-width-val">0%</strong></span>
-                <span>Баланс L/R: <strong id="stereo-balance-val">0.0 дБ</strong></span>
-                <span id="isp-clips-badge" class="isp-clips-pill hidden">ISP &gt;0 dBTP: 0</span>
-              </div>
-            </div>
-
-            <div id="mastering-verdict-desc" class="signal-spectral-desc">
-              Накопление 3-секундных блоков PCM для расчёта официального индекса TT Dynamic Range и громкости ITU-R BS.1770-4.
             </div>
           </div>
         </div>
@@ -1540,6 +2014,94 @@
     </div>
   </div>
 
+  <!-- Sleep Timer Modal (Countdown, End of Track/Album, 30s Volume Fade-Out & Amp Standby) -->
+  <div id="sleep-timer-modal" class="modal-backdrop hidden" aria-hidden="true" role="dialog" aria-label="Таймер сна">
+    <div class="modal-card sleep-timer-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 class="modal-title">Таймер сна</h3>
+          <span class="modal-tag">AUTO STANDBY</span>
+        </div>
+        <button id="btn-close-sleep-timer" class="modal-close" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+
+      <div class="modal-body sleep-timer-modal-body">
+        <div id="sleep-timer-active-banner" class="sleep-timer-active-banner hidden">
+          <div class="sleep-timer-active-left">
+            <span class="sleep-timer-active-kicker">ТАЙМЕР СНА АКТИВЕН</span>
+            <span id="sleep-timer-active-readout" class="sleep-timer-active-readout">15:00</span>
+          </div>
+          <button id="btn-sleep-timer-cancel" class="sleep-timer-cancel-btn" type="button">Отмена</button>
+        </div>
+
+        <div class="sleep-timer-section">
+          <span class="sleep-timer-section-label">ДЛИТЕЛЬНОСТЬ ТАЙМЕРА</span>
+          <div class="sleep-timer-presets-grid">
+            <button type="button" class="sleep-timer-preset-tile" data-sleep-minutes="15">
+              <span class="sleep-preset-num">15</span>
+              <span class="sleep-preset-unit">мин</span>
+            </button>
+            <button type="button" class="sleep-timer-preset-tile" data-sleep-minutes="30">
+              <span class="sleep-preset-num">30</span>
+              <span class="sleep-preset-unit">мин</span>
+            </button>
+            <button type="button" class="sleep-timer-preset-tile" data-sleep-minutes="45">
+              <span class="sleep-preset-num">45</span>
+              <span class="sleep-preset-unit">мин</span>
+            </button>
+            <button type="button" class="sleep-timer-preset-tile" data-sleep-minutes="60">
+              <span class="sleep-preset-num">60</span>
+              <span class="sleep-preset-unit">мин</span>
+            </button>
+          </div>
+
+          <div class="sleep-timer-context-options">
+            <button id="btn-sleep-end-of-track" class="sleep-context-option-btn" type="button">
+              <div class="sleep-context-option-texts">
+                <span class="sleep-context-option-title">После текущего трека</span>
+                <span id="sleep-end-of-track-sub" class="sleep-context-option-sub">Мягкая остановка строго по окончании песни</span>
+              </div>
+              <span id="sleep-end-of-track-check" class="sleep-context-check hidden">✓</span>
+            </button>
+            <button id="btn-sleep-end-of-album" class="sleep-context-option-btn" type="button">
+              <div class="sleep-context-option-texts">
+                <span class="sleep-context-option-title">После текущего альбома</span>
+                <span id="sleep-end-of-album-sub" class="sleep-context-option-sub">Остановить при переходе к другому альбому</span>
+              </div>
+              <span id="sleep-end-of-album-check" class="sleep-context-check hidden">✓</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sleep-timer-section">
+          <span class="sleep-timer-section-label">ПРИ ЗАВЕРШЕНИИ</span>
+          <div class="sleep-timer-toggles-card">
+            <div class="sleep-toggle-row">
+              <div class="sleep-toggle-texts">
+                <span class="sleep-toggle-title">Плавное затухание громкости (30 с)</span>
+                <span class="sleep-toggle-sub">Бережно убавляет уровень на последних 30 секундах и возвращает исходную громкость после паузы</span>
+              </div>
+              <label class="ios-switch" aria-label="Плавное затухание громкости (30 с)">
+                <input type="checkbox" id="sleep-fade-out-checkbox" checked>
+                <span class="ios-switch-slider"></span>
+              </label>
+            </div>
+            <div id="sleep-amp-standby-row" class="sleep-toggle-row hidden">
+              <div class="sleep-toggle-texts">
+                <span class="sleep-toggle-title">Перевести усилитель в Standby</span>
+                <span id="sleep-amp-standby-sub" class="sleep-toggle-sub">Автоматически отключить питание усилителя по TCP после остановки</span>
+              </div>
+              <label class="ios-switch" aria-label="Перевести усилитель в Standby">
+                <input type="checkbox" id="sleep-amp-standby-checkbox">
+                <span class="ios-switch-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Fullscreen StandBy / TV Mode Overlay -->
   <div id="standby-tv-overlay" class="standby-tv-overlay hidden" aria-hidden="true">
     <div id="standby-ambient-bg" class="standby-ambient-bg"></div>
@@ -1583,7 +2145,7 @@
           </svg>
           <span>Медиатека</span>
         </button>
-        <button id="standby-btn-wled-toggle" class="standby-action-btn hidden" type="button" title="Настройки WLED DDP">
+        <button id="standby-btn-display-settings" class="standby-action-btn" type="button" title="Настройки экрана и подсветки" aria-label="Настройки экрана и подсветки">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"/>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -1710,6 +2272,7 @@
               <path id="standby-vol-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
             </svg>
           </button>
+          <button id="standby-btn-vol-down" class="standby-vol-step-btn hidden" type="button" aria-label="Тише на 1%" title="Точный шаг громкости −1%">&minus;</button>
           <div class="standby-vol-slider-wrap">
             <div id="standby-vol-loupe" class="standby-vol-loupe" aria-hidden="true">
               <span id="standby-vol-loupe-text">50%</span>
@@ -1720,6 +2283,7 @@
             <div id="standby-vol-thumb" class="standby-vol-thumb" style="left: 50%;"></div>
             <input id="standby-volume-input" class="standby-vol-input" type="range" min="0" max="100" value="50" aria-label="Громкость">
           </div>
+          <button id="standby-btn-vol-up" class="standby-vol-step-btn hidden" type="button" aria-label="Громче на 1%" title="Точный шаг громкости +1%">+</button>
           <span id="standby-volume-text" class="standby-volume-text">100%</span>
         </div>
       </div>
@@ -1733,6 +2297,14 @@
           <span id="standby-queue-subtitle" class="standby-library-subtitle">Предыдущие, текущий трек и следующие композиции</span>
         </div>
         <div class="standby-queue-header-actions">
+          <button id="btn-standby-stop-after-current" class="standby-library-pill-btn standby-stop-after-btn" type="button" aria-pressed="false" title="Остановить по окончании текущего трека">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="5" width="4.5" height="14" rx="1"/>
+              <line x1="15" y1="5" x2="15" y2="19"/>
+              <polyline points="18.5 9 15 12 18.5 15"/>
+            </svg>
+            <span id="btn-standby-stop-after-text">После трека</span>
+          </button>
           <button id="btn-standby-queue-clear" class="standby-library-pill-btn standby-queue-clear-btn hidden" type="button" title="Очистить предстоящие треки">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"/>
@@ -1755,7 +2327,6 @@
                 <h3 class="tv-queue-section-title">РАНЕЕ</h3>
                 <span id="standby-queue-history-count" class="tv-queue-section-count">0</span>
               </div>
-              <button id="btn-standby-queue-history-toggle" class="tv-queue-expand-btn hidden" type="button">Показать все</button>
             </div>
             <div id="standby-queue-history-list" class="tv-queue-list"></div>
           </section>
@@ -1838,7 +2409,7 @@
       <div class="modal-header">
         <div class="modal-title-wrap">
           <h3 class="modal-title">Система и Устройство</h3>
-          <span class="modal-tag">AMR v3.0.1</span>
+          <span id="amr-info-modal-tag" class="modal-tag">AMR v3.1.0</span>
         </div>
         <button id="btn-close-amr-info" class="modal-close" type="button" aria-label="Закрыть">&times;</button>
       </div>
@@ -1852,7 +2423,7 @@
             </svg>
           </div>
           <div class="signal-verified-info">
-            <div class="signal-verified-title">AMR — Audio &amp; Music Remote v3.0.1</div>
+            <div id="amr-info-verified-title" class="signal-verified-title">AMR — Audio &amp; Music Remote v3.1.0</div>
             <div class="signal-verified-desc">Авторизованный клиент • Bit-Perfect CoreAudio • vDSP FFT</div>
           </div>
         </div>
@@ -1897,6 +2468,30 @@
             <div class="signal-connector-line"></div>
           </div>
 
+          <!-- Node 1b: Remote Server Software Update (GitHub Releases Headless OTA) -->
+          <div class="signal-node">
+            <div id="amr-sw-update-node-dot" class="signal-node-dot active"></div>
+            <div class="signal-node-main">
+              <div class="signal-node-top">
+                <span class="signal-node-badge">ОБНОВЛЕНИЕ СЕРВЕРА</span>
+                <span id="amr-sw-update-badge" class="signal-node-format highlight-green">АКТУАЛЬНО</span>
+              </div>
+              <div id="amr-sw-update-title" class="signal-node-name">Установлена актуальная версия v3.1.0</div>
+              <div id="amr-sw-update-meta" class="signal-node-meta">Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS</div>
+              <div id="amr-sw-update-progress-track" class="sw-update-progress-track hidden">
+                <div id="amr-sw-update-progress-fill" class="sw-update-progress-fill" style="width: 0%;"></div>
+              </div>
+              <div class="amr-share-actions-row amr-sw-update-actions-row">
+                <button id="btn-amr-check-updates" class="amr-share-sub-btn" type="button">Проверить обновления</button>
+                <button id="btn-amr-install-update" class="amr-update-primary-btn hidden" type="button">Обновить и перезапустить</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="signal-connector">
+            <div class="signal-connector-line"></div>
+          </div>
+
           <!-- Node 2: Client Device Identity -->
           <div class="signal-node">
             <div class="signal-node-dot active"></div>
@@ -1932,50 +2527,92 @@
               <span class="ios-switch-slider"></span>
             </label>
           </div>
+
+          <div class="signal-connector">
+            <div class="signal-connector-line"></div>
+          </div>
+
+          <!-- Node 4: Client-Local Volume Fine-Step Buttons (− / +) -->
+          <div class="signal-node">
+            <div id="amr-vol-step-node-dot" class="signal-node-dot"></div>
+            <div class="signal-node-main">
+              <div class="signal-node-top">
+                <span class="signal-node-badge">ИНТЕРФЕЙС ГРОМКОСТИ</span>
+                <span id="amr-vol-step-state-badge" class="signal-node-format">СКРЫТО</span>
+              </div>
+              <div class="signal-node-name">Кнопки громкости «− / +»</div>
+              <div class="signal-node-meta">Локальная настройка этого устройства: кнопки точного шага ±1% по бокам слайдера громкости</div>
+            </div>
+            <label class="ios-switch amr-node-switch" aria-label="Кнопки громкости − / +">
+              <input type="checkbox" id="amr-vol-step-buttons-checkbox">
+              <span class="ios-switch-slider"></span>
+            </label>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Top Bar / TV Mode Settings Popover (WLED DDP Mode Selector) -->
-  <div id="top-settings-popover" class="top-settings-popover hidden" aria-hidden="true" role="dialog" aria-label="Режим работы WLED DDP">
+  <!-- Top Bar / TV Mode Settings Popover (Display, OLED Burn-In Shield & WLED DRGB) -->
+  <div id="top-settings-popover" class="top-settings-popover hidden" aria-hidden="true" role="dialog" aria-label="Настройки экрана и подсветки">
     <div class="top-settings-header">
       <div class="top-settings-title-group">
-        <span class="top-settings-badge">UDP 4048 · DDP</span>
-        <h4 class="top-settings-title">WLED Подсветка</h4>
+        <span id="top-settings-badge" class="top-settings-badge">STANDBY · OLED</span>
+        <h4 id="top-settings-title" class="top-settings-title">Экран и Подсветка</h4>
       </div>
       <button id="btn-close-top-settings" class="top-settings-close" type="button" aria-label="Закрыть">&times;</button>
     </div>
     <div class="top-settings-body">
-      <div class="top-settings-field">
-        <label class="top-settings-label" for="wled-mode-select">Режим работы</label>
-        <select id="wled-mode-select" class="top-settings-select">
-          <option value="off">Без подсветки</option>
-          <option value="vu_center">Симметричный пульс (раскрытие от центра)</option>
-          <option value="shockwave">Ударная волна (кольца бита от центра)</option>
-          <option value="harmonic">Гармонический резонанс (волны цвета от центра)</option>
-          <option value="supernova">Сверхновая (ядро бита и корона от центра)</option>
-          <option value="prism_center">Призма от центра (перелив оттенков обложки)</option>
-          <option value="duet_wings">Встречный импульс (бас в центре · верх с краёв)</option>
-          <option value="spectrum">Спектральный эквалайзер (Бас · Вокал · Верх)</option>
-          <option value="breathing">Синусоида ритма (контрастная волна от центра)</option>
-          <option value="ambilight">Живой Ambilight (16 зон + пульс музыки)</option>
-          <option value="static">Статичная палитра обложки</option>
-        </select>
+      <div id="standby-display-settings-group" class="standby-display-settings-group">
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="standby-visual-mode-select">Фон StandBy / TV</label>
+          <select id="standby-visual-mode-select" class="top-settings-select">
+            <option value="rta">32-полосный RTA спектр</option>
+            <option value="minimal">Минимализм OLED</option>
+          </select>
+        </div>
+        <div class="top-settings-switch-row">
+          <div class="top-settings-switch-texts">
+            <span class="top-settings-switch-title">Сдвиг пикселей и автозатемнение</span>
+            <span class="top-settings-switch-sub">Tandem OLED Shield (орбита ±4 px и dim через 5 мин)</span>
+          </div>
+          <label class="ios-switch" aria-label="Сдвиг пикселей и автозатемнение">
+            <input type="checkbox" id="standby-oled-shield-checkbox" checked>
+            <span class="ios-switch-slider"></span>
+          </label>
+        </div>
       </div>
-      <div class="top-settings-field">
-        <label class="top-settings-label" for="wled-idle-timeout-select">Автоотключение на паузе</label>
-        <select id="wled-idle-timeout-select" class="top-settings-select">
-          <option value="0">Никогда (оставлять приглушённый фон)</option>
-          <option value="15">Через 15 секунд</option>
-          <option value="30">Через 30 секунд</option>
-          <option value="60">Через 1 минуту</option>
-          <option value="120">Через 2 минуты</option>
-          <option value="300" selected>Через 5 минут</option>
-          <option value="600">Через 10 минут</option>
-          <option value="900">Через 15 минут</option>
-          <option value="1800">Через 30 минут</option>
-        </select>
+      <div id="wled-settings-fields-group" class="wled-settings-fields-group">
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="wled-mode-select">Режим работы WLED DDP</label>
+          <select id="wled-mode-select" class="top-settings-select">
+            <option value="off">Без подсветки</option>
+            <option value="vu_center">Симметричный пульс (раскрытие от центра)</option>
+            <option value="shockwave">Ударная волна (кольца бита от центра)</option>
+            <option value="harmonic">Гармонический резонанс (волны цвета от центра)</option>
+            <option value="supernova">Сверхновая (ядро бита и корона от центра)</option>
+            <option value="prism_center">Призма от центра (перелив оттенков обложки)</option>
+            <option value="duet_wings">Встречный импульс (бас в центре · верх с краёв)</option>
+            <option value="spectrum">Спектральный эквалайзер (Бас · Вокал · Верх)</option>
+            <option value="breathing">Синусоида ритма (контрастная волна от центра)</option>
+            <option value="ambilight">Живой Ambilight (16 зон + пульс музыки)</option>
+            <option value="static">Статичная палитра обложки</option>
+          </select>
+        </div>
+        <div class="top-settings-field">
+          <label class="top-settings-label" for="wled-idle-timeout-select">Автоотключение на паузе</label>
+          <select id="wled-idle-timeout-select" class="top-settings-select">
+            <option value="0">Никогда (оставлять приглушённый фон)</option>
+            <option value="15">Через 15 секунд</option>
+            <option value="30">Через 30 секунд</option>
+            <option value="60">Через 1 минуту</option>
+            <option value="120">Через 2 минуты</option>
+            <option value="300" selected>Через 5 минут</option>
+            <option value="600">Через 10 минут</option>
+            <option value="900">Через 15 минут</option>
+            <option value="1800">Через 30 минут</option>
+          </select>
+        </div>
       </div>
     </div>
   </div>
@@ -2017,6 +2654,24 @@
     </div>
   </div>
 
+  <!-- Pure OLED New Playlist Modal (Save Queue or Create Playlist with Track) -->
+  <div id="new-playlist-modal" class="modal-backdrop confirm-modal-backdrop hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Новый плейлист">
+    <div class="modal-card confirm-modal-card new-playlist-modal-card">
+      <h3 id="new-playlist-modal-title" class="confirm-modal-title">Новый плейлист</h3>
+      <p id="new-playlist-modal-desc" class="confirm-modal-desc">Введите название плейлиста для сохранения в медиатеке Apple Music.</p>
+      <div class="new-playlist-input-wrap">
+        <input id="new-playlist-name-input" class="new-playlist-name-input" type="text" maxlength="80" placeholder="Название плейлиста" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="confirm-modal-actions">
+        <button id="btn-new-playlist-cancel" class="btn-secondary-action confirm-btn-cancel" type="button">Отмена</button>
+        <button id="btn-new-playlist-save" class="btn-primary-action confirm-btn-ok" type="button">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating OLED Context Menu (Right-Click / Long-Press on Tracks, Albums & Playlists) -->
+  <div id="amr-context-menu" class="amr-context-menu hidden" role="menu" aria-hidden="true"></div>
+
   <!-- Busy / Action Loading Overlay -->
   <div id="busy-overlay" class="busy-overlay hidden" aria-hidden="true" role="status">
     <div class="busy-card">
@@ -2025,6 +2680,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=1e416df5"></script>
+  <script src="/app.js?v=975418ef"></script>
 </body>
 </html>

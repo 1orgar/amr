@@ -5,7 +5,9 @@
     activeLayer: 'a', // 'a' or 'b'
     currentPaletteKey: '',
     lastRequestedPaletteUrl: '',
+    lastRequestedPaletteTrackSig: '',
     serverPaletteAppliedForUrl: '',
+    serverPaletteAppliedForTrackSig: '',
     offscreenCanvas: null,
     offscreenCtx: null,
 
@@ -243,16 +245,23 @@
       ];
     },
 
-    updateFromImage(img, artUrl) {
+    updateFromImage(img, artUrl, trackSig = '') {
       if (!dom.ambientBackdrop) return;
       if (!artUrl || artUrl === 'apple-touch-icon.svg') {
         this.clear();
         return;
       }
 
-      // Request Apple Neural Engine Vision Saliency palette at most ONCE per artwork URL
-      if (state.aiCuratorEnabled && this.lastRequestedPaletteUrl !== artUrl) {
+      const alreadyRequestedForSameTrack = Boolean(
+        trackSig &&
+        this.lastRequestedPaletteTrackSig === trackSig &&
+        this.lastRequestedPaletteUrl
+      );
+
+      // Request Apple Neural Engine Vision Saliency palette at most ONCE per track / artwork URL
+      if (state.aiCuratorEnabled && this.lastRequestedPaletteUrl !== artUrl && !alreadyRequestedForSameTrack) {
         this.lastRequestedPaletteUrl = artUrl;
+        this.lastRequestedPaletteTrackSig = trackSig || '';
         send({
           action: 'get_artwork_palette',
           params: {
@@ -262,8 +271,11 @@
         });
       }
 
-      // Do not overwrite an already-applied Vision ANE palette for this exact cover URL
-      if (this.serverPaletteAppliedForUrl === artUrl) {
+      // Do not overwrite an already-applied Vision ANE palette for this exact cover URL or same track
+      if (
+        this.serverPaletteAppliedForUrl === artUrl ||
+        (trackSig && this.serverPaletteAppliedForTrackSig === trackSig)
+      ) {
         return;
       }
 
@@ -358,6 +370,7 @@
       ];
       const serverKey = 'vision|' + tunedBlobs.join('|');
       this.serverPaletteAppliedForUrl = this.lastRequestedPaletteUrl || currentLoadedArtworkUrl || '';
+      this.serverPaletteAppliedForTrackSig = this.lastRequestedPaletteTrackSig || currentLoadedArtworkTrackSig || '';
       if (serverKey === this.currentPaletteKey) return;
       this.currentPaletteKey = serverKey;
 
@@ -388,14 +401,21 @@
       if (dom.ambientLayerB) dom.ambientLayerB.classList.remove('visible');
       this.currentPaletteKey = '';
       this.lastRequestedPaletteUrl = '';
+      this.lastRequestedPaletteTrackSig = '';
       this.serverPaletteAppliedForUrl = '';
+      this.serverPaletteAppliedForTrackSig = '';
     }
   };
 
   let currentLoadedArtworkUrl = '';
-  function setPlayerArtwork(artUrl) {
+  let currentLoadedArtworkTrackSig = '';
+  function setPlayerArtwork(artUrl, trackSig = '') {
     artUrl = artUrl ? appendDeviceIdToUrl(artUrl) : 'apple-touch-icon.svg';
+    const cleanSig = String(trackSig || '');
     if (dom.playerArtwork.dataset.targetSrc === artUrl) {
+      if (cleanSig && artUrl !== 'apple-touch-icon.svg') {
+        currentLoadedArtworkTrackSig = cleanSig;
+      }
       return;
     }
     dom.playerArtwork.dataset.targetSrc = artUrl;
@@ -404,6 +424,7 @@
       dom.playerArtwork.src = artUrl;
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = artUrl;
+      currentLoadedArtworkTrackSig = '';
       if (dom.miniArt) {
         dom.miniArt.src = artUrl;
         dom.miniArt.style.opacity = '1';
@@ -412,8 +433,16 @@
       return;
     }
 
-    // Immediately dim/fade the artwork elements so the old track's image NEVER lingers
-    if (currentLoadedArtworkUrl && currentLoadedArtworkUrl !== artUrl) {
+    const isSameTrackArtworkUpgrade = Boolean(
+      cleanSig &&
+      currentLoadedArtworkTrackSig === cleanSig &&
+      currentLoadedArtworkUrl &&
+      currentLoadedArtworkUrl !== 'apple-touch-icon.svg'
+    );
+
+    // Immediately dim/fade ONLY when switching to a different track so the old song's cover never lingers,
+    // while keeping the active song's cover seamlessly visible (opacity 1) across same-track URL upgrades!
+    if (currentLoadedArtworkUrl && currentLoadedArtworkUrl !== artUrl && !isSameTrackArtworkUpgrade) {
       dom.playerArtwork.style.opacity = '0';
       if (dom.miniArt) dom.miniArt.style.opacity = '0.3';
     }
@@ -423,18 +452,26 @@
       dom.playerArtwork.src = artUrl;
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = artUrl;
+      currentLoadedArtworkTrackSig = cleanSig;
       if (dom.miniArt) {
         dom.miniArt.src = artUrl;
         dom.miniArt.style.opacity = '1';
       }
-      AmbientBackgroundManager.updateFromImage(loadedImg, artUrl);
+      AmbientBackgroundManager.updateFromImage(loadedImg, artUrl, cleanSig);
     };
 
     const applyFallbackIcon = () => {
       if (dom.playerArtwork.dataset.targetSrc !== artUrl) return;
+      if (isSameTrackArtworkUpgrade && currentLoadedArtworkUrl && currentLoadedArtworkUrl !== 'apple-touch-icon.svg') {
+        dom.playerArtwork.dataset.targetSrc = currentLoadedArtworkUrl;
+        dom.playerArtwork.style.opacity = '1';
+        if (dom.miniArt) dom.miniArt.style.opacity = '1';
+        return;
+      }
       dom.playerArtwork.src = 'apple-touch-icon.svg';
       dom.playerArtwork.style.opacity = '1';
       currentLoadedArtworkUrl = 'apple-touch-icon.svg';
+      currentLoadedArtworkTrackSig = '';
       if (dom.miniArt) {
         dom.miniArt.src = 'apple-touch-icon.svg';
         dom.miniArt.style.opacity = '1';

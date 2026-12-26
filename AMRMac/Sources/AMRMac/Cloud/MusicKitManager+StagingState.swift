@@ -249,95 +249,8 @@ extension MusicKitManager {
         }
     }
 
-    internal func discoverExistingCloudTemporaryPlaylistIdsSync(includeQueuePlaylist: Bool, timeout: TimeInterval = 2.8) -> [String] {
-        guard !PlaybackRouter.shared.isTestingEnvironment,
-              let devToken = getDeveloperToken(),
-              let uToken = getUserToken(), !uToken.isEmpty,
-              let url = Self.makeAppleMusicAPIURL(
-                  path: "/v1/me/library/playlists",
-                  queryItems: [URLQueryItem(name: "limit", value: "100")]
-              ) else {
-            return []
-        }
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.setValue("Bearer \(devToken)", forHTTPHeaderField: "Authorization")
-        req.setValue(uToken, forHTTPHeaderField: "Music-User-Token")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-
-        let sema = DispatchSemaphore(value: 0)
-        let boxLock = NSLock()
-        var matchedIds: [String] = []
-        let task = session.dataTask(with: req) { data, resp, _ in
-            defer { sema.signal() }
-            guard let d = data,
-                  let http = resp as? HTTPURLResponse, http.statusCode == 200,
-                  let json = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let arr = json["data"] as? [[String: Any]] else { return }
-            var found: [String] = []
-            for item in arr {
-                guard let pid = item["id"] as? String, Self.isValidResourceIdentifier(pid),
-                      let attrs = item["attributes"] as? [String: Any],
-                      let pName = attrs["name"] as? String else { continue }
-                let isLegacyBuffer = pName.caseInsensitiveCompare(Self.stagingPlaylistName) == .orderedSame
-                let isLegacyQueue = includeQueuePlaylist && pName.caseInsensitiveCompare("Очередь AMR") == .orderedSame
-                if isLegacyBuffer || isLegacyQueue {
-                    found.append(pid)
-                }
-            }
-            if !found.isEmpty {
-                boxLock.lock()
-                matchedIds = found
-                boxLock.unlock()
-            }
-        }
-        task.resume()
-        if sema.wait(timeout: .now() + timeout + 0.2) == .timedOut {
-            task.cancel()
-        }
-        boxLock.lock()
-        defer { boxLock.unlock() }
-        return matchedIds
-    }
-
-    internal func deleteCloudPlaylistSync(playlistId: String, timeout: TimeInterval = 3.0) -> Bool {
-        let clean = playlistId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isValidResourceIdentifier(clean),
-              let devToken = getDeveloperToken(),
-              let uToken = getUserToken(), !uToken.isEmpty,
-              let url = Self.makeAppleMusicAPIURL(path: "/v1/me/library/playlists/\(clean)") else {
-            return false
-        }
-        var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.httpMethod = "DELETE"
-        req.setValue("Bearer \(devToken)", forHTTPHeaderField: "Authorization")
-        req.setValue(uToken, forHTTPHeaderField: "Music-User-Token")
-
-        let sema = DispatchSemaphore(value: 0)
-        let boxLock = NSLock()
-        var confirmedGone = false
-        let task = session.dataTask(with: req) { _, resp, _ in
-            if let http = resp as? HTTPURLResponse,
-               (http.statusCode == 200 || http.statusCode == 204 || http.statusCode == 404) {
-                boxLock.lock()
-                confirmedGone = true
-                boxLock.unlock()
-            }
-            sema.signal()
-        }
-        task.resume()
-        if sema.wait(timeout: .now() + timeout + 0.2) == .timedOut {
-            task.cancel()
-        }
-        boxLock.lock()
-        let ok = confirmedGone
-        boxLock.unlock()
-        if ok {
-            removePersistedStagingPlaylistId(clean)
-        }
-        return ok
-    }
-
-    /// Purges all legacy temporary playback playlists from memory, `Music.app`, and Apple Music Cloud Library.
+    /// Resets in-memory & persisted legacy temporary staging state without touching `Music.app` or Apple Music Cloud API
+    /// (since `SystemMusicPlayerBridge` performs `0 library writes` and creates no temporary playlists).
     public func cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: Bool = false, synchronous: Bool = false) {
         if !keepingActiveQueue {
             let isIdle = PlaybackStateStore.shared.withLock {
@@ -353,122 +266,17 @@ extension MusicKitManager {
             }
         }
 
-        let (reusableStageId, tempQueueId, persistedIds): (String?, String?, [String]) = withLock {
-            let sId = activeStagingCloudPlaylistId
-            let qId = lastTemporaryCloudPlaylistId
+        withLock {
             activeStagingCloudPlaylistId = nil
             activeStagingCloudPlaylistTrackCount = 0
             if !keepingActiveQueue {
                 lastTemporaryCloudPlaylistId = nil
             }
-            if PlaybackRouter.shared.isTestingEnvironment {
-                return (sId, qId, [])
-            }
-            var stored = Set(Self.storageDefaults.stringArray(forKey: Self.stagingCloudPlaylistIdsKey) ?? [])
-            if let r1 = Self.storageDefaults.string(forKey: Self.reusableStagingCloudPlaylistIdKey), !r1.isEmpty {
-                stored.insert(r1)
-            }
-            if let r2 = AppStorageProvider.shared.string(forKey: Self.reusableStagingCloudPlaylistIdKey), !r2.isEmpty {
-                stored.insert(r2)
-            }
-            for item in (AppStorageProvider.shared.stringArray(forKey: Self.stagingCloudPlaylistIdsKey) ?? []) where !item.isEmpty {
-                stored.insert(item)
-            }
+            guard !PlaybackRouter.shared.isTestingEnvironment else { return }
             Self.storageDefaults.removeObject(forKey: Self.reusableStagingCloudPlaylistIdKey)
             Self.storageDefaults.removeObject(forKey: Self.stagingCloudPlaylistIdsKey)
             AppStorageProvider.shared.removeObject(forKey: Self.reusableStagingCloudPlaylistIdKey)
             AppStorageProvider.shared.removeObject(forKey: Self.stagingCloudPlaylistIdsKey)
-            return (sId, qId, Array(stored))
-        }
-
-        if PlaybackRouter.shared.isTestingEnvironment {
-            return
-        }
-
-        var cloudIdsToDelete = Set<String>()
-        if let sId = reusableStageId, Self.isValidResourceIdentifier(sId) {
-            cloudIdsToDelete.insert(sId)
-        }
-        if !keepingActiveQueue, let qId = tempQueueId, Self.isValidResourceIdentifier(qId) {
-            cloudIdsToDelete.insert(qId)
-        }
-        for pid in persistedIds where Self.isValidResourceIdentifier(pid) {
-            cloudIdsToDelete.insert(pid)
-        }
-        let knownIdsSnapshot = cloudIdsToDelete
-        let allowQueueDelete = !keepingActiveQueue
-
-        let workBlock: @Sendable () -> Void = { [weak self] in
-            guard let self = self else { return }
-            Self.stagingPlaylistOpsLock.withLock {
-                let activeNow: (isCustomOrStaging: Bool, currentPlId: String?) = {
-                    let isAct = PlaybackStateStore.shared.withLock {
-                        PlaybackStateStore.shared.isCustomQueuePlayback || PlaybackStateStore.shared.isStagingCloudTrack
-                    }
-                    let curId = self.withLock { self.activeStagingCloudPlaylistId ?? self.lastTemporaryCloudPlaylistId }
-                    return (isAct, curId)
-                }()
-                let shouldDeleteQueuePlInMusic = allowQueueDelete && (synchronous || !activeNow.isCustomOrStaging)
-                if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty {
-                    let deleteQueueClause = shouldDeleteQueuePlInMusic ? """
-                                    if (not isActivelyPlaying) or (curPlName is not "Очередь AMR") then
-                                        repeat with qp in (get every user playlist whose name is "Очередь AMR")
-                                            try
-                                                delete qp
-                                            end try
-                                        end repeat
-                                    end if
-                    """ : ""
-                    _ = AppleScriptExecutor.shared.execute("""
-                    tell application "Music"
-                        try
-                            with timeout of 2.5 seconds
-                                set curPlName to ""
-                                set isActivelyPlaying to false
-                                try
-                                    if player state is playing then set isActivelyPlaying to true
-                                    if player state is not stopped and (exists current playlist) then
-                                        set curPlName to (name of current playlist as string)
-                                    end if
-                                end try
-                    \(deleteQueueClause)
-                                repeat with bp in (get every user playlist whose name is "\(Self.stagingPlaylistName)")
-                                    try
-                                        delete bp
-                                    end try
-                                end repeat
-                            end timeout
-                        end try
-                    end tell
-                    """, maxWait: 2.9, reportTimeout: false)
-                }
-
-                var finalCloudIds = knownIdsSnapshot
-                if shouldDeleteQueuePlInMusic {
-                    let discovered = self.discoverExistingCloudTemporaryPlaylistIdsSync(
-                        includeQueuePlaylist: true,
-                        timeout: synchronous ? 1.2 : 2.8
-                    )
-                    for did in discovered where Self.isValidResourceIdentifier(did) {
-                        finalCloudIds.insert(did)
-                    }
-                }
-                if !synchronous, let liveId = activeNow.currentPlId, !liveId.isEmpty {
-                    finalCloudIds.remove(liveId)
-                }
-                if !finalCloudIds.isEmpty {
-                    let timeoutPerCall: TimeInterval = synchronous ? 0.9 : 3.0
-                    for cid in finalCloudIds {
-                        _ = self.deleteCloudPlaylistSync(playlistId: cid, timeout: timeoutPerCall)
-                    }
-                }
-            }
-        }
-
-        if synchronous {
-            workBlock()
-        } else {
-            DispatchQueue.global(qos: .utility).async(execute: workBlock)
         }
     }
 }

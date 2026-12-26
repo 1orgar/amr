@@ -21,6 +21,46 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     private var didRegisterNotifications = false
     private var cachedSystemPlayer: NSObject?
     private var cachedDescriptorClass: AnyClass?
+    private var mockSystemPlayerForTesting: NSObject?
+    private var mockDescriptorClassForTesting: AnyClass?
+    private var mockWaitBudgetSecondsForTesting: TimeInterval?
+    private var activePlayConfirmationsInFlight: Int = 0
+
+    /// Indicates whether `SystemMusicPlayerBridge` is actively dispatching a `MPMusicPlayerStoreQueueDescriptor`
+    /// and awaiting `"playing"` confirmation from `Music.app` (`attemptStartAndConfirm`).
+    public var isActivelyWaitingForPlayConfirmation: Bool {
+        bridgeLock.lock()
+        defer { bridgeLock.unlock() }
+        return activePlayConfirmationsInFlight > 0
+    }
+
+    internal var hasMockSystemPlayerForTesting: Bool {
+        bridgeLock.lock()
+        defer { bridgeLock.unlock() }
+        return mockSystemPlayerForTesting != nil && mockDescriptorClassForTesting != nil
+    }
+
+    internal func configureMockSystemPlayerForTesting(
+        player: NSObject?,
+        descriptorClass: AnyClass?,
+        waitBudgetSeconds: TimeInterval? = nil
+    ) {
+        bridgeLock.lock()
+        mockSystemPlayerForTesting = player
+        mockDescriptorClassForTesting = descriptorClass
+        mockWaitBudgetSecondsForTesting = waitBudgetSeconds
+        bridgeLock.unlock()
+    }
+
+    internal func simulatePlayerInfoNotificationForTesting(state: String, name: String, artist: String) {
+        notifCondition.lock()
+        lastPlayerInfoState = state
+        lastPlayerInfoName = name
+        lastPlayerInfoArtist = artist
+        lastPlayerInfoAt = Date()
+        notifCondition.broadcast()
+        notifCondition.unlock()
+    }
 
     private let notifCondition = NSCondition()
     private let notifQueue: OperationQueue = {
@@ -83,6 +123,12 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
         defer { bridgeLock.unlock() }
 
         registerNotificationObserverIfNeededLocked()
+        if let mockP = mockSystemPlayerForTesting, let mockD: AnyClass = mockDescriptorClassForTesting {
+            return (mockP, mockD)
+        }
+        if AppStorageProvider.isRunningUnderXCTest {
+            return nil
+        }
         if let p = cachedSystemPlayer, let d = cachedDescriptorClass {
             return (p, d)
         }
@@ -125,10 +171,13 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     /// authorization is established immediately during initial setup.
     @discardableResult
     public func warmupPermissionAtLaunch() -> Bool {
-        guard !PlaybackRouter.shared.isTestingEnvironment,
-              !AppStorageProvider.isRunningUnderXCTest,
-              PlaybackRouter.shared.urlOpener == nil else {
-            return false
+        let hasMock = hasMockSystemPlayerForTesting
+        if !hasMock {
+            guard !PlaybackRouter.shared.isTestingEnvironment,
+                  !AppStorageProvider.isRunningUnderXCTest,
+                  PlaybackRouter.shared.urlOpener == nil else {
+                return false
+            }
         }
         guard let (player, _) = ensureSystemPlayerLoaded() else {
             return false
@@ -145,10 +194,15 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     /// Stops `Music.app` playback directly over XPC (`0` AppleEvents, `< 1 ms`).
     @discardableResult
     public func stop() -> Bool {
-        guard !PlaybackRouter.shared.isTestingEnvironment, PlaybackRouter.shared.urlOpener == nil else {
-            return false
+        let hasMock = hasMockSystemPlayerForTesting
+        if !hasMock {
+            guard !PlaybackRouter.shared.isTestingEnvironment,
+                  !AppStorageProvider.isRunningUnderXCTest,
+                  PlaybackRouter.shared.urlOpener == nil else {
+                return false
+            }
         }
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty,
+        guard (hasMock || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty),
               let (player, _) = ensureSystemPlayerLoaded() else {
             return false
         }
@@ -160,10 +214,15 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     /// so active Apple Music catalog / subscription playlist sessions honor Repeat Off / One / All immediately.
     @discardableResult
     public func setRepeatMode(_ mode: String) -> Bool {
-        guard !PlaybackRouter.shared.isTestingEnvironment, PlaybackRouter.shared.urlOpener == nil else {
-            return false
+        let hasMock = hasMockSystemPlayerForTesting
+        if !hasMock {
+            guard !PlaybackRouter.shared.isTestingEnvironment,
+                  !AppStorageProvider.isRunningUnderXCTest,
+                  PlaybackRouter.shared.urlOpener == nil else {
+                return false
+            }
         }
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty,
+        guard (hasMock || !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty),
               let (player, _) = ensureSystemPlayerLoaded() else {
             return false
         }
@@ -252,9 +311,28 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
               let setDescMethod = class_getInstanceMethod(playerClass, setDescSel) else {
             return false
         }
+        let cleanN = trackName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanA = trackArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonicalKey = !cleanN.isEmpty ? "\(cleanA.lowercased()):\(cleanN.lowercased())" : nil
+        let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: cleanA, title: cleanN, catalogId: startStoreId)
+
         BitPerfectLogMonitor.shared.beginExplicitTrackSwitch()
         let setDescFn = unsafeBitCast(method_getImplementation(setDescMethod), to: SetObjFn.self)
         setDescFn(player, setDescSel, descriptor)
+
+        // Если формат входящего трека уже известен из персистентного кэша (например `WINNER` = `96.0 кГц / 24-бит`),
+        // запускаем переключение `AMRHiResBridge`, предпривязку `.muted` `Process Tap` и реклок USB ЦАП (`705.6 -> 768.0 кГц`)
+        // ПАРАЛЛЕЛЬНО с `prepareToPlayWithCompletionHandler:` ДО вызова `play`, чтобы `0` кадров интро не ушло в старую сетку!
+        if !PlaybackRouter.shared.isTestingEnvironment,
+           let expectedSR = cachedFmt?.sampleRate,
+           expectedSR >= 44_100.0,
+           (AudioEngineController.shared.isActivePipelineHook || DLNADiscoveryManager.shared.hasActiveRenderer) {
+            AudioProcessTapService.shared.setFormat(
+                sampleRate: Int(expectedSR.rounded()),
+                bitDepth: cachedFmt?.bitDepth,
+                notifyEngineOnRateChange: true
+            )
+        }
 
         // MPMusicPlayerShuffleModeOff = 1; MPMusicPlayerRepeatModeNone = 1, MPMusicPlayerRepeatModeOne = 2
         invokeSetInt(player, selectorName: "setShuffleMode:", value: 1)
@@ -289,17 +367,13 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
             }
         }
 
-        let cleanN = trackName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanA = trackArtist.trimmingCharacters(in: .whitespacesAndNewlines)
-        let canonicalKey = !cleanN.isEmpty ? "\(cleanA.lowercased()):\(cleanN.lowercased())" : nil
-        let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: cleanA, title: cleanN, catalogId: startStoreId)
-        BitPerfectLogMonitor.shared.endExplicitTrackSwitch(
+        invokeVoid(player, selectorName: "play")
+        BitPerfectLogMonitor.shared.preLockExpectedTrackDuringExplicitSwitch(
             trackKey: canonicalKey,
             catalogId: startStoreId,
             expectedSampleRate: cachedFmt?.sampleRate,
             expectedBitDepth: cachedFmt?.bitDepth
         )
-        invokeVoid(player, selectorName: "play")
         return true
     }
 
@@ -312,8 +386,13 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
         artist: String,
         expectedGeneration: UInt64
     ) -> Bool {
-        guard !PlaybackRouter.shared.isTestingEnvironment, PlaybackRouter.shared.urlOpener == nil else {
-            return false
+        let hasMock = hasMockSystemPlayerForTesting
+        if !hasMock {
+            guard !PlaybackRouter.shared.isTestingEnvironment,
+                  !AppStorageProvider.isRunningUnderXCTest,
+                  PlaybackRouter.shared.urlOpener == nil else {
+                return false
+            }
         }
         MusicAppProvider.shared.ensureMusicAppRunning()
         guard let (player, descriptorClass) = ensureSystemPlayerLoaded() else {
@@ -555,7 +634,19 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
         }
 
         func attemptStartAndConfirm(storeIds: [String], primaryId: String, expectedProbe: TrackInfo, waitSeconds: TimeInterval) -> Bool {
+            bridgeLock.lock()
+            activePlayConfirmationsInFlight += 1
+            bridgeLock.unlock()
+            defer {
+                bridgeLock.lock()
+                activePlayConfirmationsInFlight = max(0, activePlayConfirmationsInFlight - 1)
+                bridgeLock.unlock()
+            }
             let dispatchStartedAt = Date()
+            let cleanN = expectedProbe.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanA = expectedProbe.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            let canonicalKey = !cleanN.isEmpty ? "\(cleanA.lowercased()):\(cleanN.lowercased())" : nil
+            let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: cleanA, title: cleanN, catalogId: primaryId)
             guard dispatchStoreQueueToMusicApp(
                 player: player,
                 descriptorClass: descriptorClass,
@@ -568,14 +659,27 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
             ) else {
                 return false
             }
+            defer {
+                BitPerfectLogMonitor.shared.endExplicitTrackSwitch(
+                    trackKey: canonicalKey,
+                    catalogId: primaryId,
+                    expectedSampleRate: cachedFmt?.sampleRate,
+                    expectedBitDepth: cachedFmt?.bitDepth
+                )
+            }
             return waitForTrackConfirmation(since: dispatchStartedAt, expectedProbe: expectedProbe, waitSeconds: waitSeconds)
         }
 
+        let customWait: TimeInterval? = {
+            bridgeLock.lock()
+            defer { bridgeLock.unlock() }
+            return mockWaitBudgetSecondsForTesting
+        }()
         let probe = TrackInfo(id: targetCid, numericId: nil, name: cleanName, artist: cleanArtist, album: "", duration: 0, catalogId: targetCid)
         let primaryQueueIds = [targetCid] + upcomingVerifiedIds
         let t0 = Date()
         let primaryStartedAt = Date()
-        if attemptStartAndConfirm(storeIds: primaryQueueIds, primaryId: targetCid, expectedProbe: probe, waitSeconds: 4.2) {
+        if attemptStartAndConfirm(storeIds: primaryQueueIds, primaryId: targetCid, expectedProbe: probe, waitSeconds: customWait ?? 4.2) {
             PlaybackStateStore.shared.withLock {
                 if PlaybackStateStore.shared.playbackGeneration == expectedGeneration {
                     PlaybackStateStore.shared.nativeQueuedUpcomingCatalogIds = upcomingVerifiedIds
@@ -620,7 +724,7 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
                 catalogId: alt.id
             )
             invokeVoid(player, selectorName: "stop")
-            if attemptStartAndConfirm(storeIds: [alt.id] + upcomingVerifiedIds, primaryId: alt.id, expectedProbe: altProbe, waitSeconds: 4.4) {
+            if attemptStartAndConfirm(storeIds: [alt.id] + upcomingVerifiedIds, primaryId: alt.id, expectedProbe: altProbe, waitSeconds: customWait ?? 4.4) {
                 MusicKitManager.shared.markUnstageableCatalogId(originalCid)
                 MusicKitManager.shared.recordPreferredAlternateCatalogSong(for: originalCid, alternate: alt)
                 PlaybackStateStore.shared.withLock {
@@ -638,7 +742,7 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
         }
 
         // Give slow CDN streams one extra 2.4s grace check if no alternate existed (`anifi — SPECIALZ`)
-        if alternates.isEmpty && waitForTrackConfirmation(since: primaryStartedAt, expectedProbe: probe, waitSeconds: 2.4) {
+        if alternates.isEmpty && waitForTrackConfirmation(since: primaryStartedAt, expectedProbe: probe, waitSeconds: customWait ?? 2.4) {
             PlaybackStateStore.shared.withLock {
                 if PlaybackStateStore.shared.playbackGeneration == expectedGeneration {
                     PlaybackStateStore.shared.nativeQueuedUpcomingCatalogIds = upcomingVerifiedIds

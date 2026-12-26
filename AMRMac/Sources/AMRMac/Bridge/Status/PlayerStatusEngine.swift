@@ -72,6 +72,7 @@ public final class PlayerStatusEngine: @unchecked Sendable {
 
     let statusLock = NSRecursiveLock()
     var lastCanonicalTrackKey: String?
+    var lastObservedCanonicalRawPos: Double = 0.0
     var cachedStaticMetadata: StaticTrackMetadata?
     var favoritedOverrides: [String: (isFavorited: Bool, updatedAt: TimeInterval)] = [:]
     var lastPulsePosition: Double = 0.0
@@ -79,6 +80,7 @@ public final class PlayerStatusEngine: @unchecked Sendable {
     var streamTrackKey: String = ""
     var streamTrackZeroPosSince: Date? = nil
     var streamTrackHasAdvanced: Bool = false
+    internal var mockLivePlayerStatusProviderForTesting: (() -> PlayerStatus?)? = nil
 
     public var lastPollUsedLightweightPulse: Bool {
         statusLock.lock()
@@ -89,18 +91,14 @@ public final class PlayerStatusEngine: @unchecked Sendable {
     public var cachedCurrentPlaylistName: String? {
         statusLock.lock()
         defer { statusLock.unlock() }
-        return PlaybackStateStore.shared.withLock {
-            cachedStaticMetadata?.currentPlaylistName
-        }
+        return cachedStaticMetadata?.currentPlaylistName
     }
 
     public var cachedLiveTrackTitleAndArtist: (name: String, artist: String)? {
         statusLock.lock()
         defer { statusLock.unlock() }
-        return PlaybackStateStore.shared.withLock {
-            guard let meta = cachedStaticMetadata else { return nil }
-            return (name: meta.name, artist: meta.artist)
-        }
+        guard let meta = cachedStaticMetadata else { return nil }
+        return (name: meta.name, artist: meta.artist)
     }
 
     func lookupFavoritedOverrideLocked(for key: String) -> Bool? {

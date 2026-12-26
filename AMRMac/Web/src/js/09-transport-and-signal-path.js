@@ -192,7 +192,8 @@
     const up = quality.toUpperCase();
     const isCdnStall = Boolean(state.isStreamStalled) || up.includes('ОЖИДАНИЕ CDN');
     const isBufferingStream = !isCdnStall && (Boolean(state.isBuffering) || up.includes('ЗАПУСК ИЗ ОБЛАКА') || up.includes('STARTING CLOUD STREAM') || up.includes('БУФЕРИЗАЦИЯ') || up.includes('ОПРЕДЕЛЕНИЕ'));
-    const isLossy = up.includes('AAC') || up.includes('MP3');
+    const isSpatialAtmos = up.includes('ATMOS') || up.includes('DOLBY') || up.includes('SPATIAL');
+    const isLossy = up.includes('AAC') || up.includes('MP3') || isSpatialAtmos;
     const devRateHz = state.audioDeviceSampleRate || 44100;
     const rateKhz = (devRateHz / 1000).toFixed(1).replace(/\.0$/, '');
     const outBitDepth = isLossy ? 16 : (state.audioDeviceBitDepth || (devRateHz >= 48000 ? 24 : 16));
@@ -202,6 +203,8 @@
       formatBadge = IS_EN ? 'CDN Timeout' : 'Таймаут CDN';
     } else if (isBufferingStream) {
       formatBadge = IS_EN ? 'Buffering…' : 'Буферизация…';
+    } else if (isSpatialAtmos) {
+      formatBadge = 'Dolby Atmos';
     } else if (up.includes('192') || up.includes('HI-RES')) {
       formatBadge = 'ALAC Hi-Res';
     } else if (isLossy) {
@@ -225,12 +228,33 @@
       || (t && (t.bit_rate || t.bitRate) ? Number(t.bit_rate || t.bitRate) : null)
       || (isLossy ? 256 : null);
 
-    const activeDev = (state.audioDevices || []).find(d => d.name === state.audioDeviceName || d.isDefault || d.is_default);
+    const activeDev = (state.audioDevices || []).find(d => state.audioDeviceName && d.name === state.audioDeviceName)
+      || (state.audioDevices || []).find(d => d.isDefault || d.is_default);
     const isNetworkRenderer = Boolean(
       state.isDlnaActive ||
-      (activeDev && (activeDev.type === 'dlna' || activeDev.isNetwork || activeDev.is_network || activeDev.protocol === 'dlna' || activeDev.protocol === 'bluos'))
+      (activeDev && (
+        activeDev.type === 'dlna' ||
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
     );
-    const isLocalDspActive = !isNetworkRenderer && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm');
+    const isNetworkDspCapable = Boolean(
+      state.isUpnpNativeDsd ||
+      state.isSdmLink ||
+      state.dspActiveOutputTransport === 'upnp_native_dsd' ||
+      (activeDev && (activeDev.protocol === 'upnp_native_dsd' || activeDev.supportsNOS || activeDev.supports_nos || activeDev.supportsDSDDoP || activeDev.supports_dsd_dop))
+    );
+    const rawUpnpCont = String(state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || '').toLowerCase();
+    const isUpnpNativeDsd = Boolean(
+      isNetworkDspCapable &&
+      rawUpnpCont !== 'dop_s32_le' &&
+      rawUpnpCont !== 's32_le' &&
+      (state.isUpnpNativeDsd || (activeDev && (activeDev.supportsNativeDSD || activeDev.supports_native_dsd)))
+    );
+    const isLocalDspActive = (!isNetworkRenderer || isNetworkDspCapable) && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm');
     const srcRateVal = sourceRateHz || 44100;
     const srcBitsVal = sourceBitDepth || (isLossy ? 16 : (srcRateVal >= 48000 ? 24 : 16));
     const srcBitratePerCh = srcRateVal * srcBitsVal;
@@ -239,7 +263,14 @@
     const dsdMult = outDspRateHz >= 2822400
       ? Math.round(outDspRateHz / ((outDspRateHz % 48000 === 0) ? 48000 : 44100))
       : (badgeDsdMatch ? Number(badgeDsdMatch[1]) : (Number(state.dspRate) || 256));
-    const dsdBaseGrid = (srcRateVal % 48000 === 0 && state.dspClockPolicy !== 'strict_sacd_44k1') ? 48000 : 44100;
+    const policyNorm = String(state.dspClockPolicy || 'adaptiveDualGrid');
+    const policyLower = policyNorm.toLowerCase();
+    const uses48kDsdGrid = (srcRateVal % 48000 === 0) && (
+      policyLower === 'forcedualgriddop' ||
+      policyLower === 'force_dual_grid_dop' ||
+      ((policyLower === 'adaptivedualgrid' || policyLower === 'adaptive_dual_grid') && isUpnpNativeDsd)
+    );
+    const dsdBaseGrid = uses48kDsdGrid ? 48000 : 44100;
     const dsdClockHz = outDspRateHz >= 2822400 ? outDspRateHz : (dsdMult * dsdBaseGrid);
     const dsdFallbackToPcm = state.dspMode === 'sdm_dop' && outDspRateHz > 0 && outDspRateHz < 2822400;
     const isInsufficientDsd = Boolean(
@@ -274,28 +305,71 @@
     const saEnabled = sa.is_enabled !== false && sa.isEnabled !== false && sa.verdict !== 'disabled';
     const saVerdict = saEnabled ? (sa.verdict || 'analyzing') : '';
     const analyzedFrames = Number(sa.analyzed_frames_count !== undefined ? sa.analyzed_frames_count : (sa.analyzedFramesCount || 0));
-    const isPendingValidation = !saEnabled || !saVerdict || saVerdict === 'analyzing' || (state.playerState !== 'playing' && analyzedFrames === 0);
+    const isPendingValidation = Boolean(
+      saEnabled && (!saVerdict || saVerdict === 'analyzing' || (state.playerState !== 'playing' && analyzedFrames === 0))
+    );
     const isSpectralFake = !isPendingValidation && (saVerdict === 'upsampled' || saVerdict === 'lossy_transcode' || saVerdict === 'lossy_upscaled');
     const isSpectralZeroPad = !isPendingValidation && saVerdict === 'zero_padded';
 
-    // Color the play icon (.icon-dac) inside quality badges according to quality match / mismatch,
-    // or reset to gray (no color class) when a new track starts / while analyzing
+    // Detect active Lossy -> Lossless/Hi-Res and Lossless -> Hi-Res conversions immediately
+    const isLossyToLosslessOrHiRes = Boolean(
+      isLossy && (
+        isLocalDspActive ||
+        devRateHz > (sourceRateHz || 44100) + 500 ||
+        (Number(state.audioDeviceBitDepth) > 16 && !ratesMatch)
+      )
+    );
+    const isDspLosslessToHiRes = Boolean(
+      !isLossy && isLocalDspActive && srcRateVal <= 48500 && !isInsufficientDsd
+    );
+    const isCoreAudioLosslessToHiRes = Boolean(
+      !isLossy && !isLocalDspActive && srcRateVal <= 48500 && devRateHz > 48500
+    );
+
+    // Color the play icon (.icon-dac) inside quality badges according to quality match, active conversion, or spectral mismatch
     const sbDacBadge = document.getElementById('standby-dac-badge');
     const qualityBadges = [dom.audioQualityBadge, dom.mobileDacBadge, dom.desktopDacBadge, sbDacBadge].filter(Boolean);
+    const srcKhzShort = (srcRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+    const outSummaryLabel = isLocalDspActive
+      ? (state.dspMode === 'sdm_dop' ? `DSD${dsdMult}` : `NOS ${((Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600)) / 1000).toFixed(1).replace(/\.0$/, '')} ${IS_EN ? 'kHz' : 'кГц'}`)
+      : `${outBitDepth}-${IS_EN ? 'bit' : 'бит'} / ${rateKhz} ${IS_EN ? 'kHz' : 'кГц'}`;
+
     qualityBadges.forEach(badge => {
-      badge.classList.remove('quality-ok', 'quality-warn', 'quality-bad');
+      badge.classList.remove('quality-ok', 'quality-warn', 'quality-bad', 'quality-convert');
       if (isCdnStall) {
         badge.classList.add('quality-warn');
         badge.title = IS_EN
           ? 'Music.app receives 0 bytes from Apple Music CDN (aod.itunes.apple.com) — check DNS (1.1.1.1 / 8.8.8.8) or network route'
           : 'Music.app не получает аудиопоток с CDN Apple Music (aod.itunes.apple.com) — проверьте DNS (1.1.1.1 / 8.8.8.8) или маршрут сети';
       } else if (!isBufferingStream) {
-        badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
-        if (!isPendingValidation) {
-          const badgeQualityClass = isSpectralFake
-            ? 'quality-bad'
-            : ((isSpectralZeroPad || (!isLossy && !isHardwareMatched)) ? 'quality-warn' : 'quality-ok');
-          badge.classList.add(badgeQualityClass);
+        if (isSpectralFake) {
+          badge.classList.add('quality-bad');
+          badge.title = IS_EN
+            ? 'Spectral alert: lossy transcode or fake Hi-Res container detected'
+            : 'Спектральное предупреждение: обнаружен транскод из Lossy или апсемплинг в Hi-Res';
+        } else if (isLossyToLosslessOrHiRes) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN
+            ? `Lossy → Lossless/Hi-Res conversion (${formatBadge} → ${outSummaryLabel})`
+            : `Конвертация Lossy → Lossless/Hi-Res (${formatBadge} → ${outSummaryLabel})`;
+        } else if (isCoreAudioLosslessToHiRes) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN
+            ? `Lossless → Hi-Res conversion (${srcBitsVal}/${srcKhzShort} → ${outSummaryLabel})`
+            : `Конвертация Lossless → Hi-Res (${srcBitsVal}/${srcKhzShort} кГц → ${outSummaryLabel})`;
+        } else if (isSpectralZeroPad || (!isLossy && !isHardwareMatched)) {
+          badge.classList.add('quality-warn');
+          badge.title = IS_EN ? 'Sample rate / bit-depth conversion active' : 'Активно преобразование частоты или разрядности';
+        } else if (isDspLosslessToHiRes) {
+          badge.classList.add('quality-convert');
+          badge.title = IS_EN
+            ? `Lossless → Hi-Res 64-bit DSP conversion (${srcBitsVal}/${srcKhzShort} kHz → ${outSummaryLabel})`
+            : `Конвертация Lossless → Hi-Res 64-бит DSP (${srcBitsVal}-бит/${srcKhzShort} кГц → ${outSummaryLabel})`;
+        } else if (!isPendingValidation) {
+          badge.classList.add('quality-ok');
+          badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
+        } else {
+          badge.title = IS_EN ? 'Stream & DAC Signal Path' : 'Параметры потока и ЦАП';
         }
       } else {
         badge.title = IS_EN ? 'Buffering Apple Music stream…' : 'Буферизация потока Apple Music…';
@@ -349,6 +423,31 @@
     const bitUnit = IS_EN ? 'bit' : 'бит';
     const khzUnit = IS_EN ? 'kHz' : 'кГц';
 
+    const trellisBranchesFromOrder = (ord) => (ord === 1 ? 4 : (ord === 4 ? 8 : (ord === 16 ? 32 : 16)));
+    const ruBranchesWord = (n) => {
+      const mod100 = Math.abs(Math.round(n)) % 100;
+      const mod10 = mod100 % 10;
+      if (mod100 >= 11 && mod100 <= 19) return 'ветвей';
+      if (mod10 === 1) return 'ветвь';
+      if (mod10 >= 2 && mod10 <= 4) return 'ветви';
+      return 'ветвей';
+    };
+    const activeTrellisOrder = Number(state.dspTrellisOrder) || 8;
+    const activeTrellisBranches = Number(state.dspTrellisBranches) || trellisBranchesFromOrder(activeTrellisOrder);
+    const configuredTrellisBranches = Number(state.dspConfiguredTrellisBranches) || trellisBranchesFromOrder(Number(state.dspConfiguredTrellisOrder) || activeTrellisOrder);
+    const isTrellisGovStepped = Boolean(state.dspTrellisGovernorActive) && configuredTrellisBranches > activeTrellisBranches;
+    const activeBranchesLabel = IS_EN
+      ? `${activeTrellisBranches} branches`
+      : `${activeTrellisBranches} ${ruBranchesWord(activeTrellisBranches)}`;
+    const pillBranchesLabel = isTrellisGovStepped
+      ? (IS_EN ? `${activeTrellisBranches}/${configuredTrellisBranches} branches` : `${activeTrellisBranches}/${configuredTrellisBranches} ветвей`)
+      : activeBranchesLabel;
+    const detailBranchesLabel = isTrellisGovStepped
+      ? (IS_EN
+        ? `${activeTrellisBranches} of ${configuredTrellisBranches} branches (Auto)`
+        : `${activeTrellisBranches} из ${configuredTrellisBranches} ветвей (Авто)`)
+      : activeBranchesLabel;
+
     const signalNodeSourceEl = document.getElementById('signal-node-source');
     if (signalNodeSourceEl) {
       signalNodeSourceEl.classList.toggle('dsp-origin-highlight', Boolean(isLocalDspActive));
@@ -356,9 +455,11 @@
 
     if (dom.signalSourceBadge) {
       if (!isCdnStall && !isBufferingStream && isLocalDspActive) {
-        dom.signalSourceBadge.textContent = isLossy
-          ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
-          : `ALAC ${srcBitsVal}/${srcKhzFormatted}`;
+        dom.signalSourceBadge.textContent = isSpatialAtmos
+          ? 'Dolby Atmos'
+          : (isLossy
+            ? `${up.includes('MP3') ? 'MP3' : 'AAC'} ${sourceBitRateKbps || 256} ${kbpsUnit}`
+            : `ALAC ${srcBitsVal}/${srcKhzFormatted}`);
       } else {
         dom.signalSourceBadge.textContent = formatBadge;
       }
@@ -377,12 +478,16 @@
           span.textContent = text;
           return span;
         };
-        const codecLabel = isLossy
-          ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
-          : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS');
+        const codecLabel = isSpatialAtmos
+          ? 'DOLBY ATMOS (DOWNMIX)'
+          : (isLossy
+            ? (up.includes('MP3') ? 'MP3 LOSSY' : 'AAC LOSSY')
+            : (srcRateVal > 48000 ? 'ALAC HI-RES' : 'ALAC LOSSLESS'));
         originSpecsEl.appendChild(makePill(isLossy ? 'lossy' : 'lossless', codecLabel));
         originSpecsEl.appendChild(makePill('res', `${srcBitsVal}-${bitUnit} / ${srcKhzFormatted} ${khzUnit}`));
-        if (isLossy) {
+        if (isSpatialAtmos) {
+          originSpecsEl.appendChild(makePill('bitrate', `E-AC-3 ~${sourceBitRateKbps || 768} ${kbpsUnit}`));
+        } else if (isLossy) {
           originSpecsEl.appendChild(makePill('bitrate', `${sourceBitRateKbps || 256} ${kbpsUnit}`));
         } else if (sourceBitRateKbps && sourceBitRateKbps > 320) {
           originSpecsEl.appendChild(makePill('bitrate', `${formatKbps(sourceBitRateKbps)} ${kbpsUnit} (PCM ${formatKbps(pcmKbps)})`));
@@ -391,7 +496,7 @@
         }
         if (isLocalDspActive) {
           if (state.dspMode === 'sdm_dop') {
-            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult}`));
+            originSpecsEl.appendChild(makePill('dsp-arrow', `→ DSD${dsdMult} • ${pillBranchesLabel}`));
           } else {
             const nosRate = Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
             const mult = Math.max(1, Math.round(nosRate / srcRateVal));
@@ -411,48 +516,121 @@
           ? 'Buffering Apple Music stream (waiting for decoder start)…'
           : 'Буферизация потока Apple Music (ожидание старта декодера)…';
       } else if (isLocalDspActive) {
-        dom.signalSourceDetails.textContent = isLossy
+        dom.signalSourceDetails.textContent = isSpatialAtmos
           ? (IS_EN
-            ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
-            : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
-          : (IS_EN
-            ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
-            : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`);
+            ? `Dolby Atmos E-AC-3 object stream → 48 kHz stereo downmix → 64-bit FP64 DSP engine`
+            : `Поток Dolby Atmos (E-AC-3) → даунмикс в стерео 48 кГц → подача в 64-битный движок DSP`)
+          : (isLossy
+            ? (IS_EN
+              ? `Original lossy stream (${sourceBitRateKbps || 256} kbps) → 64-bit FP64 DSP engine`
+              : `Исходный сжатый поток (${sourceBitRateKbps || 256} кбит/с) → подача в 64-битный движок DSP`)
+            : (IS_EN
+              ? `Original lossless master (${srcBitsVal}-bit / ${srcKhzFormatted} kHz) → 64-bit FP64 DSP engine`
+              : `Исходный Lossless-мастер (${srcBitsVal}-бит / ${srcKhzFormatted} кГц) → подача в 64-битный движок DSP`));
       } else {
-        dom.signalSourceDetails.textContent = isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality;
+        dom.signalSourceDetails.textContent = isSpatialAtmos
+          ? (IS_EN ? 'Dolby Atmos (E-AC-3) → 48 kHz stereo downmix' : 'Dolby Atmos (E-AC-3) → стерео-даунмикс 48 кГц')
+          : (isLossy ? 'AAC 256 kbps → Декодирование в PCM 16-бит / 44.1 кГц' : quality);
       }
     }
     if (dom.signalDacRate) {
       dom.signalDacRate.textContent = `${rateKhz} кГц`;
     }
 
+    const isSdmLink = Boolean(
+      state.isSdmLink ||
+      (activeDev && (activeDev.isSDMLink || activeDev.is_sdm_link))
+    );
+    const sdmModeLabel = (String(state.sdmLinkTransport || (activeDev && (activeDev.sdmLinkTransport || activeDev.sdm_link_transport)) || 'udp-iso').toLowerCase() === 'tcp')
+      ? 'TCP'
+      : 'UDP-ISO';
+    const sdmWireLabel = String(
+      state.sdmLinkWireFormat || state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || 'dsd_u32_be'
+    ).toUpperCase();
+    const topo = state.signalPathTopology || {};
+    const dacOverrideName = String(topo.dac_name_override || '').trim();
+    const dacConnOverride = String(topo.dac_connection_label || '').trim();
+    const isBuiltInMacAudio = Boolean(
+      !isNetworkRenderer &&
+      !dacOverrideName &&
+      ((activeDev && activeDev.transportType === 'builtin') || state.dspActiveOutputTransport === 'builtin')
+    );
     const dacBadge = document.querySelector('#signal-node-dac .signal-node-badge');
     if (dacBadge) {
-      if (isNetworkRenderer) {
+      if (isSdmLink) {
+        dacBadge.textContent = `SDM-LINK ${sdmModeLabel}`;
+      } else if (isUpnpNativeDsd) {
+        dacBadge.textContent = IS_EN ? 'NETWORK DSD ENDPOINT' : 'СЕТЕВОЙ DSD ЭНДПОИНТ';
+      } else if (isNetworkRenderer) {
         const isBluOS = (activeDev && activeDev.protocol === 'bluos') || (state.audioDeviceName && state.audioDeviceName.includes('Bluesound'));
-        dacBadge.textContent = isBluOS ? 'СЕТЕВОЙ СТРИМЕР' : 'СЕТЕВОЙ ЦАП';
+        dacBadge.textContent = isBluOS
+          ? (IS_EN ? 'NETWORK STREAMER' : 'СЕТЕВОЙ СТРИМЕР')
+          : (IS_EN ? 'NETWORK DAC' : 'СЕТЕВОЙ ЦАП');
+      } else if (isBuiltInMacAudio) {
+        dacBadge.textContent = IS_EN ? 'BUILT-IN MAC AUDIO' : 'ВСТРОЕННЫЙ АУДИОВЫХОД';
       } else {
-        dacBadge.textContent = 'ВЫХОДНОЙ ЦАП';
+        dacBadge.textContent = IS_EN ? 'OUTPUT DAC' : 'ВЫХОДНОЙ ЦАП';
       }
     }
+    const rawCoreAudioName = state.audioDeviceName || 'Аудиовыход macOS';
     if (dom.signalDacName) {
-      dom.signalDacName.textContent = state.audioDeviceName || 'Аудиовыход macOS';
+      dom.signalDacName.textContent = dacOverrideName || rawCoreAudioName;
     }
+    const upnpContainerExt = String(
+      state.upnpDsdContainer || (activeDev && (activeDev.preferredDSDContainer || activeDev.preferred_dsd_container)) || 'dff'
+    ).toLowerCase();
     if (dom.signalDacDetails) {
-      if (isNetworkRenderer) {
+      let baseDacDetail = '';
+      if (isUpnpNativeDsd && isLocalDspActive) {
+        if (state.dspMode === 'sdm_dop') {
+          const dsdMhz = (dsdClockHz / 1000000).toFixed(2);
+          if (isSdmLink) {
+            baseDacDetail = IS_EN
+              ? `SDM-Link ${sdmModeLabel} Native DSD (${sdmWireLabel} • 1-bit / ${dsdMhz} MHz) • Direct ALSA DMA`
+              : `SDM-Link ${sdmModeLabel} Native DSD (${sdmWireLabel} • 1-бит / ${dsdMhz} МГц) • Прямой ALSA DMA`;
+          } else {
+            baseDacDetail = IS_EN
+              ? `UPnP Native DSD (.${upnpContainerExt} • 1-bit / ${dsdMhz} MHz) • AMR NAA / MPD`
+              : `UPnP Native DSD (.${upnpContainerExt} • 1-бит / ${dsdMhz} МГц) • AMR NAA / MPD`;
+          }
+        } else {
+          const nosRateVal = Number(state.dspOutputSampleRate || state.dspDoPCarrierRate || 705600);
+          const nosKhzVal = (nosRateVal / 1000).toFixed(1).replace(/\.0$/, '');
+          if (isSdmLink) {
+            baseDacDetail = IS_EN
+              ? `SDM-Link ${sdmModeLabel} HQ NOS PCM (${sdmWireLabel} / ${nosKhzVal} kHz) • Direct ALSA DMA`
+              : `SDM-Link ${sdmModeLabel} HQ NOS PCM (${sdmWireLabel} / ${nosKhzVal} кГц) • Прямой ALSA DMA`;
+          } else {
+            baseDacDetail = IS_EN
+              ? `UPnP HQ NOS PCM (24-bit WAV / ${nosKhzVal} kHz) • AMR NAA / MPD`
+              : `UPnP HQ NOS PCM (24-бит WAV / ${nosKhzVal} кГц) • AMR NAA / MPD`;
+          }
+        }
+      } else if (isNetworkRenderer) {
         const isBluOS = (activeDev && activeDev.protocol === 'bluos') || (state.audioDeviceName && state.audioDeviceName.includes('Bluesound'));
-        if (isLossy) {
+        if (isSdmLink) {
+          baseDacDetail = IS_EN
+            ? `SDM-Link ${sdmModeLabel} Bit-Perfect PCM • ${outBitDepth}-bit / ${rateKhz} kHz • Direct ALSA DMA`
+            : `SDM-Link ${sdmModeLabel} Bit-Perfect PCM • ${outBitDepth}-бит / ${rateKhz} кГц • Прямой ALSA DMA`;
+        } else if (isLossy) {
           const protoName = isBluOS ? 'BluOS PCM Stream' : 'DLNA / UPnP';
-          dom.signalDacDetails.textContent = `Сетевой PCM стриминг (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
+          baseDacDetail = `Сетевой PCM стриминг (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
         } else {
           const isHiRes = devRateHz > 48000;
-          const protoName = isBluOS ? (isHiRes ? 'BluOS Hi-Res Stream' : 'BluOS Lossless Stream') : 'DLNA / UPnP';
+          const protoName = isBluOS ? (isHiRes ? 'BluOS Hi-Res Stream' : 'BluOS Lossless Stream') : (isUpnpNativeDsd ? 'UPnP Native DSD Ready' : 'DLNA / UPnP');
           const streamLabel = isHiRes ? 'Сетевой Hi-Res стриминг' : 'Сетевой Lossless стриминг';
-          dom.signalDacDetails.textContent = `${streamLabel} (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
+          baseDacDetail = `${streamLabel} (${protoName}) • ${outBitDepth}-бит / ${rateKhz} кГц`;
         }
       } else {
-        dom.signalDacDetails.textContent = `Прямое подключение macOS CoreAudio HAL (${outBitDepth}-бит / ${rateKhz} кГц)`;
+        baseDacDetail = `Прямое подключение macOS CoreAudio HAL (${outBitDepth}-бит / ${rateKhz} кГц)`;
       }
+      const connPrefix = dacConnOverride
+        ? (IS_EN ? `Input: ${dacConnOverride} • ` : `Вход: ${dacConnOverride} • `)
+        : '';
+      const hwSuffix = (dacOverrideName && state.audioDeviceName && dacOverrideName.toLowerCase() !== state.audioDeviceName.toLowerCase())
+        ? `\nCoreAudio: ${state.audioDeviceName}`
+        : '';
+      dom.signalDacDetails.textContent = `${connPrefix}${baseDacDetail}${hwSuffix}`;
     }
     const signalEngineBadge = document.getElementById('signal-engine-badge');
     const signalEngineName = document.getElementById('signal-engine-name');
@@ -462,10 +640,10 @@
 
     const dspPresetSubEl = document.getElementById('dsp-preset-subtitle');
     if (dspPresetSubEl) {
-      if (isNetworkRenderer) {
+      if (isNetworkRenderer && !isUpnpNativeDsd) {
         dspPresetSubEl.textContent = IS_EN
-          ? 'External network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
-          : 'Активен внешний сетевой плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
+          ? 'PCM-only network streamer active: Bit-Perfect PCM (DSD/NOS presets unavailable)'
+          : 'Активен PCM-плеер BluOS / DLNA: передаётся Bit-Perfect PCM (DSD/NOS не поддерживаются)';
       } else if (state.dspActivePresetSubtitle) {
         dspPresetSubEl.textContent = translateTextToEn(state.dspActivePresetSubtitle);
       }
@@ -498,12 +676,17 @@
     syncMasteringRestorationBadgesOnly();
     syncLateNightBadgeOnly();
 
-    if (!isNetworkRenderer && (state.dspMode === 'sdm_dop' || state.dspMode === 'hq_nos_pcm')) {
+    if (isLocalDspActive) {
       const isDSD = (state.dspMode === 'sdm_dop');
-      const mhz = ((state.dspOutputSampleRate || 11289600) / 1000000).toFixed(2);
-      const dopKhz = ((state.dspDoPCarrierRate || 705600) / 1000).toFixed(1).replace(/\.0$/, '');
+      const mhz = ((dsdClockHz || state.dspOutputSampleRate || 11289600) / 1000000).toFixed(2);
+      const nosOrDopRateHz = isUpnpNativeDsd && !isDSD
+        ? (state.dspOutputSampleRate || 705600)
+        : (state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600);
+      const dopKhz = (nosOrDopRateHz / 1000).toFixed(1).replace(/\.0$/, '');
       if (signalEngineBadge) {
-        signalEngineBadge.textContent = isDSD ? `${mhz} МГц · 1-Bit` : `${dopKhz} кГц · NOS`;
+        signalEngineBadge.textContent = isDSD
+          ? (isUpnpNativeDsd ? `${mhz} МГц · Native` : `${mhz} МГц · 1-Bit`)
+          : `${dopKhz} кГц · NOS`;
       }
       if (signalEngineName) {
         const presetLabel = (state.dspActivePresetName && state.dspActivePresetId !== 'unsaved_custom')
@@ -512,23 +695,46 @@
         signalEngineName.textContent = translateTextToEn(presetLabel);
       }
       if (signalEngineMeta) {
-        const kernLabel = (state.dspOversamplerBackend === 'metalOverlapSave') ? 'Metal GPU df64' : 'AMX FP64';
+        const kernLabel = (state.dspOversamplerBackend === 'metalOverlapSave') ? 'Sinc-M 262k FP64' : 'AMX 64k FP64';
         const phaseLabel = (state.dspPhaseMode === 'minimumPhase') ? 'Min-Phase' : 'Lin-Phase';
+        const trellisMeta = (activeTrellisOrder === 1)
+          ? `Trellis M=1 • ${detailBranchesLabel}`
+          : `Trellis M=${activeTrellisOrder} • ${detailBranchesLabel}, L=20`;
+        const nosModeKey = String(state.dspNosDitherMode || 'lns15');
+        const nosBits = Number(state.dspNosTargetBits)
+          || ((nosModeKey === 'lns15_r2r20' || nosModeKey === 'ns9_r2r20') ? 20 : 24);
+        const nosShaperText = (nosModeKey === 'tpdf')
+          ? 'Linear TPDF Dither'
+          : ((nosModeKey === 'ns9_r2r20') ? 'Gerzon-Craven NS9 (-38 dB)' : 'Gerzon-Craven LNS15 (-48 dB)');
+        const zohTag = (state.dspZohCompensation !== false) ? ' • ZOH sinc⁻¹' : '';
+        const ladderTag = (nosBits === 20) ? ' R2R' : '';
+        const dsdTransportTail = isUpnpNativeDsd
+          ? `UPnP Native DSD (.${upnpContainerExt} • ${mhz} ${IS_EN ? 'MHz' : 'МГц'})`
+          : `DoP (${dopKhz} ${khzUnit})`;
         const baseMeta = isDSD
-          ? `${kernLabel} (${phaseLabel}) → Trellis M=${state.dspTrellisOrder || 8} (${state.dspProfile || '7EC-Balanced'}) → DoP (${dopKhz} кГц)`
-          : `${kernLabel} (${phaseLabel}) → 15-Order LNS15 Shaper (${dopKhz} кГц / 24-бит)`;
+          ? `${kernLabel} (${phaseLabel}) → ${trellisMeta} (${state.dspProfile || '7EC-Balanced'}) → ${dsdTransportTail}`
+          : `${kernLabel} (${phaseLabel}${zohTag}) → ${nosShaperText} (${dopKhz} ${khzUnit} / ${nosBits}-${bitUnit}${ladderTag})`;
         signalEngineMeta.textContent = `${baseMeta}${allPreDspSuffixes}`;
       }
       if (dom.signalDacRate) {
-        dom.signalDacRate.textContent = isDSD ? `DoP ${dopKhz} кГц` : `${dopKhz} кГц`;
+        dom.signalDacRate.textContent = isDSD
+          ? (isUpnpNativeDsd ? `Native DSD${dsdMult}` : `DoP ${dopKhz} ${khzUnit}`)
+          : `${dopKhz} ${khzUnit}`;
       }
       if (dspTelemPill && dspTelemText) {
         dspTelemPill.classList.remove('hidden');
         const hogTxt = state.dspIsHogMode ? 'Hog Mode' : 'Shared';
         const intTxt = state.dspIsIntegerMode ? 'Integer' : 'Float';
+        const branchSeg = isDSD ? ` • ${detailBranchesLabel}` : '';
         const cpuTxt = Number(state.dspCpuLoadPercent || 0).toFixed(1);
         const bufTxt = Math.round(Number(state.dspRingBufferFillPercent || 0));
-        dspTelemText.textContent = `🟢 ${hogTxt} • ${intTxt} • CPU ${cpuTxt}% • Буфер ${bufTxt}%`;
+        if (isUpnpNativeDsd) {
+          dspTelemText.textContent = isDSD
+            ? `🟢 UPnP Native DSD${dsdMult} (.${upnpContainerExt})${branchSeg} • CPU ${cpuTxt}%`
+            : `🟢 UPnP HQ NOS (${dopKhz} ${khzUnit} WAV) • CPU ${cpuTxt}%`;
+        } else {
+          dspTelemText.textContent = `🟢 ${hogTxt} • ${intTxt}${branchSeg} • CPU ${cpuTxt}% • ${IS_EN ? 'Buffer' : 'Буфер'} ${bufTxt}%`;
+        }
       }
     } else {
       if (signalEngineBadge) signalEngineBadge.textContent = '0.0 dB FS';
@@ -558,16 +764,21 @@
     const signalVerifiedCard = document.querySelector('#quality-modal .signal-verified-card');
     const signalVerifiedTitle = document.querySelector('#quality-modal .signal-verified-title');
     const signalVerifiedDesc = document.querySelector('#quality-modal .signal-verified-desc');
-    const shouldHideDspBanner = isLocalDspActive && !isInsufficientDsd && !isSpectralFake && !isSpectralZeroPad;
+    const shouldHideDspBanner = isLocalDspActive && !isSpatialAtmos && !isInsufficientDsd && !isSpectralFake && !isSpectralZeroPad;
     const hasTopWarning = isLocalDspActive
-      ? (isInsufficientDsd || isSpectralFake || isSpectralZeroPad)
-      : (!isVerified || isSpectralFake || isSpectralZeroPad);
+      ? (isSpatialAtmos || isInsufficientDsd || isSpectralFake || isSpectralZeroPad)
+      : (!isVerified || isSpatialAtmos || isSpectralFake || isSpectralZeroPad);
     if (signalVerifiedCard) {
       signalVerifiedCard.classList.toggle('hidden', shouldHideDspBanner);
       signalVerifiedCard.classList.toggle('warning', hasTopWarning);
     }
     if (!shouldHideDspBanner && signalVerifiedTitle && signalVerifiedDesc) {
-      if (saVerdict === 'lossy_upscaled') {
+      if (isSpatialAtmos) {
+        signalVerifiedTitle.textContent = IS_EN ? 'Dolby Atmos Downmix (48 kHz)' : 'Даунмикс Dolby Atmos (48 кГц)';
+        signalVerifiedDesc.textContent = IS_EN
+          ? 'Playing a lossy Dolby Atmos (E-AC-3) stream downmixed to 48 kHz (e.g. from an offline Spatial download). Remove the Spatial download or play the stereo ALAC master for Bit-Perfect output.'
+          : 'Воспроизводится сжатый поток Dolby Atmos (E-AC-3) с даунмиксом в 48 кГц (например, из старой офлайн-загрузки). Для чистого Bit-Perfect стерео удалите Spatial-загрузку в Music.app.';
+      } else if (saVerdict === 'lossy_upscaled') {
         signalVerifiedTitle.textContent = 'Обнаружен апскейл Lossy (128 → 256 kbps)';
         signalVerifiedDesc.textContent = sa.verdict_description || sa.verdictDescription || 'Спектр жестко обрезан ниже 16.5 кГц — низкобитрейтный исходник (MP3/AAC 128 kbps) перекодирован в AAC 256 kbps.';
       } else if (saVerdict === 'lossy_transcode') {
@@ -626,8 +837,276 @@
         }
       }
     }
+    renderCustomSignalPathNodes({
+      isLocalDspActive,
+      isUpnpNativeDsd,
+      dsdMult,
+      outBitDepth,
+      rateKhz,
+      khzUnit,
+      bitUnit
+    });
     syncSignalPathAmpNode();
+    syncHiResBridgeRequirementBannerUI();
+    if (typeof syncSignalPathTabsAndOverviewUI === 'function') {
+      syncSignalPathTabsAndOverviewUI({
+        isLocalDspActive,
+        isUpnpNativeDsd,
+        dsdMult,
+        dsdClockHz,
+        outBitDepth,
+        rateKhz,
+        khzUnit,
+        bitUnit,
+        isVerified,
+        isLossy,
+        isDeClipActive,
+        isDeEsserActive,
+        isDrcActive,
+        hasRoomEq: Boolean(roomEqSuffix)
+      });
+    }
     renderSpectralAnalysisUI();
+  }
+
+  const SIGNAL_TOPO_ROLE_META = {
+    ddc: {
+      badgeRu: 'DDC КОНВЕРТЕР',
+      badgeEn: 'DDC CONVERTER',
+      shortRu: 'DDC',
+      shortEn: 'DDC',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'USB → I²S'
+    },
+    reclocker: {
+      badgeRu: 'МАСТЕР-КЛОК / РЕКЛОКЕР',
+      badgeEn: 'MASTER CLOCK / RECLOCKER',
+      shortRu: 'Клок',
+      shortEn: 'Clock',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'USB 2.0 • OCXO'
+    },
+    streamer: {
+      badgeRu: 'ЦИФРОВОЙ ТРАНСПОРТ',
+      badgeEn: 'DIGITAL BRIDGE',
+      shortRu: 'Транспорт',
+      shortEn: 'Bridge',
+      defaultPlacement: 'before_dac',
+      defaultConn: 'Ethernet → USB'
+    },
+    dac: {
+      badgeRu: 'ВНЕШНИЙ ЦАП',
+      badgeEn: 'EXTERNAL DAC',
+      shortRu: 'ЦАП',
+      shortEn: 'DAC',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'I²S LVDS'
+    },
+    preamp: {
+      badgeRu: 'ПРЕДУСИЛИТЕЛЬ',
+      badgeEn: 'PREAMPLIFIER',
+      shortRu: 'Пред',
+      shortEn: 'Preamp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR Balanced'
+    },
+    power_amp: {
+      badgeRu: 'УСИЛИТЕЛЬ МОЩНОСТИ',
+      badgeEn: 'POWER AMPLIFIER',
+      shortRu: 'Мощник',
+      shortEn: 'Power Amp',
+      defaultPlacement: 'after_amp',
+      defaultConn: 'XLR Balanced'
+    },
+    integrated_amp: {
+      badgeRu: 'ИНТЕГРАЛЬНЫЙ УСИЛИТЕЛЬ',
+      badgeEn: 'INTEGRATED AMPLIFIER',
+      shortRu: 'Усилитель',
+      shortEn: 'Amp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR / RCA'
+    },
+    headphone_amp: {
+      badgeRu: 'УСИЛИТЕЛЬ НАУШНИКОВ',
+      badgeEn: 'HEADPHONE AMPLIFIER',
+      shortRu: 'Усил. наушн.',
+      shortEn: 'Head-Amp',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR Balanced'
+    },
+    speakers: {
+      badgeRu: 'АКУСТИКА / НАУШНИКИ',
+      badgeEn: 'OUTPUT TRANSDUCERS',
+      shortRu: 'Акустика',
+      shortEn: 'Speakers',
+      defaultPlacement: 'after_amp',
+      defaultConn: 'Speaker Cable'
+    },
+    custom: {
+      badgeRu: 'УСТРОЙСТВО ТРАКТА',
+      badgeEn: 'SIGNAL STAGE',
+      shortRu: 'Узел',
+      shortEn: 'Stage',
+      defaultPlacement: 'after_dac',
+      defaultConn: 'XLR / RCA'
+    }
+  };
+
+  function getSignalStageRoleMeta(role) {
+    return SIGNAL_TOPO_ROLE_META[String(role || '').toLowerCase()] || SIGNAL_TOPO_ROLE_META.custom;
+  }
+
+  let lastRenderedCustomSignalKey = '';
+
+  function renderCustomSignalPathNodes(ctx) {
+    const slotBefore = dom.signalCustomBeforeDac || document.getElementById('signal-custom-before-dac');
+    const slotAfterDac = dom.signalCustomAfterDac || document.getElementById('signal-custom-after-dac');
+    const slotAfterAmp = dom.signalCustomAfterAmp || document.getElementById('signal-custom-after-amp');
+    if (!slotBefore && !slotAfterDac && !slotAfterAmp) return;
+
+    const topo = state.signalPathTopology || {};
+    const allNodes = Array.isArray(topo.nodes) ? topo.nodes : [];
+    const enabledNodes = allNodes.filter((n) => n && n.enabled !== false && String(n.name || '').trim());
+
+    const liveRateLabel = ctx.isLocalDspActive
+      ? (state.dspMode === 'sdm_dop'
+        ? (ctx.isUpnpNativeDsd ? `Native DSD${ctx.dsdMult}` : `DoP DSD${ctx.dsdMult}`)
+        : `${((Number(state.dspDoPCarrierRate || state.dspOutputSampleRate || 705600)) / 1000).toFixed(1).replace(/\.0$/, '')} ${ctx.khzUnit} NOS`)
+      : `${ctx.outBitDepth}-${ctx.bitUnit} / ${ctx.rateKhz} ${ctx.khzUnit}`;
+
+    const cacheKey = `${IS_EN ? 'en' : 'ru'}|${liveRateLabel}|${JSON.stringify(enabledNodes)}`;
+    if (cacheKey === lastRenderedCustomSignalKey) {
+      return;
+    }
+    lastRenderedCustomSignalKey = cacheKey;
+
+    [slotBefore, slotAfterDac, slotAfterAmp].forEach((slot) => {
+      if (slot) slot.innerHTML = '';
+    });
+    if (enabledNodes.length === 0) return;
+
+    const buildStageFragment = (node) => {
+      const frag = document.createDocumentFragment();
+      const connEl = document.createElement('div');
+      connEl.className = 'signal-connector';
+      connEl.innerHTML = '<div class="signal-connector-line"></div>';
+      frag.appendChild(connEl);
+
+      const meta = getSignalStageRoleMeta(node.role);
+      const placement = String(node.placement || meta.defaultPlacement);
+      const isDigitalBefore = placement === 'before_dac';
+      const connText = String(node.connection || meta.defaultConn).trim();
+      const customNote = String(node.details || '').trim();
+      const defaultDesc = isDigitalBefore
+        ? (IS_EN ? `Digital stage • ${liveRateLabel}` : `Цифровой каскад • ${liveRateLabel}`)
+        : (node.role === 'dac'
+          ? (IS_EN ? `D/A Conversion • ${liveRateLabel}` : `Цифро-аналоговое преобразование • ${liveRateLabel}`)
+          : (IS_EN ? 'Analog signal stage' : 'Аналоговый каскад тракта'));
+
+      const card = document.createElement('div');
+      card.className = 'signal-node is-custom-stage';
+      card.innerHTML = `
+        <div class="signal-node-dot ${isDigitalBefore ? 'visual-stage' : 'visual-analog'}"></div>
+        <div class="signal-node-main">
+          <div class="signal-node-top">
+            <span class="signal-node-badge">${escapeHtml(IS_EN ? meta.badgeEn : meta.badgeRu)}</span>
+            <span class="signal-node-format">${escapeHtml(connText)}</span>
+          </div>
+          <div class="signal-node-name" data-dynamic-text="true">${escapeHtml(String(node.name).trim())}</div>
+          <div class="signal-node-meta">${escapeHtml(customNote ? `${defaultDesc} • ${customNote}` : defaultDesc)}</div>
+        </div>
+      `;
+      frag.appendChild(card);
+      return frag;
+    };
+
+    enabledNodes.forEach((node) => {
+      const meta = getSignalStageRoleMeta(node.role);
+      const placement = String(node.placement || meta.defaultPlacement);
+      const targetSlot = placement === 'before_dac'
+        ? slotBefore
+        : (placement === 'after_amp' ? slotAfterAmp : slotAfterDac);
+      if (targetSlot) {
+        targetSlot.appendChild(buildStageFragment(node));
+      }
+    });
+  }
+
+  function handleSignalPathTopologyMessage(data) {
+    if (!data || typeof data !== 'object') return;
+    const rawNodes = Array.isArray(data.nodes) ? data.nodes : [];
+    state.signalPathTopology = {
+      device_uid: String(data.device_uid || '').trim(),
+      device_name: String(data.device_name || '').trim(),
+      nodes: rawNodes.map((n) => ({
+        id: String((n && n.id) || `stage-${Math.random().toString(36).slice(2, 9)}`),
+        role: String((n && n.role) || 'custom'),
+        name: String((n && n.name) || '').trim(),
+        connection: String((n && n.connection) || '').trim(),
+        details: String((n && n.details) || '').trim(),
+        placement: String((n && n.placement) || 'after_dac'),
+        enabled: !n || n.enabled !== false
+      })).filter((n) => Boolean(n.name)),
+      dac_name_override: String(data.dac_name_override || '').trim(),
+      dac_connection_label: String(data.dac_connection_label || '').trim(),
+      amp_role: String(data.amp_role || 'integrated_amp').trim().toLowerCase(),
+      amp_name_override: String(data.amp_name_override || '').trim(),
+      amp_connection_label: String(data.amp_connection_label || '').trim()
+    };
+    state.signalPathTopologyLoaded = true;
+    lastRenderedCustomSignalKey = '';
+    updateSignalPathDetails();
+  }
+
+  function syncHiResBridgeRequirementBannerUI() {
+    const activeDev = (state.audioDevices || []).find(
+      (d) => d && (d.name === state.audioDeviceName || d.isDefault || d.is_default)
+    );
+    const isNetworkRenderer = Boolean(
+      state.isDlnaActive ||
+      (activeDev && (
+        activeDev.type === 'dlna' ||
+        activeDev.isNetwork ||
+        activeDev.is_network ||
+        activeDev.protocol === 'dlna' ||
+        activeDev.protocol === 'bluos' ||
+        activeDev.protocol === 'upnp_native_dsd'
+      ))
+    );
+    const selectedOrActiveMode = (state.dspSelectedMode && state.dspSelectedMode !== 'passthrough')
+      ? state.dspSelectedMode
+      : (state.dspMode || 'passthrough');
+    const isNosOrDsdSelected = !isNetworkRenderer && (selectedOrActiveMode === 'sdm_dop' || selectedOrActiveMode === 'hq_nos_pcm');
+    const needsDriverInstall = isNosOrDsdSelected && (state.hiresBridgeInstalled === false);
+
+    const bannerEl = dom.dspHiResBridgeBanner || document.getElementById('dsp-hires-bridge-banner');
+    const bannerTitleEl = dom.dspHiResBridgeTitle || document.getElementById('dsp-hires-bridge-title');
+    const bannerDescEl = dom.dspHiResBridgeDesc || document.getElementById('dsp-hires-bridge-desc');
+    if (bannerEl) {
+      bannerEl.classList.toggle('hidden', !needsDriverInstall);
+      if (needsDriverInstall) {
+        if (bannerTitleEl) {
+          const rawTitle = selectedOrActiveMode === 'sdm_dop'
+            ? 'Для DSD (DoP) требуется драйвер AMR Hi-Res (192/384 кГц)'
+            : 'Для HQ NOS PCM требуется драйвер AMR Hi-Res (192/384 кГц)';
+          bannerTitleEl.textContent = translateTextToEn(rawTitle);
+        }
+        if (bannerDescEl) {
+          bannerDescEl.textContent = translateTextToEn(
+            'Для захвата 176.4 / 192 кГц без урезания до 96 кГц в Hog Mode откройте «Настройки → Гибридный DSP» на Mac и нажмите «Установить драйвер…».'
+          );
+        }
+      }
+    }
+
+    const pillEl = dom.playerHiResBridgePill || document.getElementById('player-hires-bridge-pill');
+    const pillTextEl = dom.playerHiResBridgePillText || document.getElementById('player-hires-bridge-pill-text');
+    if (pillEl) {
+      pillEl.classList.toggle('hidden', !needsDriverInstall);
+      if (needsDriverInstall && pillTextEl) {
+        pillTextEl.textContent = translateTextToEn('Установите драйвер AMR Hi-Res на Mac');
+      }
+    }
   }
 
   let spectralPollTimer = null;

@@ -27,11 +27,13 @@ extension ExternalAmpTCPController {
         }
 
         let postAdj = MasteringRestorationService.shared.postFilterNormalizationAdjustment()
+        var loggedManualTarget: (vol: Int, base: Int, offset: Int)?
         let stateChanged: Bool = lock.withLock {
             let prevVol = _currentVolume
             let prevMute = _isMuted
             _currentVolume = clamped
             hasSyncedVolumeWithAmp = true
+            pendingUncommandedSpike = nil
             if preserveBaseVolume {
                 lastAutoNormPreviousVolume = prevVol
                 lastAutoNormTargetVolume = clamped
@@ -56,6 +58,9 @@ extension ExternalAmpTCPController {
                 AppStorageProvider.shared.set(_baseListeningVolume, forKey: kBaseVolumeKey)
                 AppStorageProvider.shared.set(clamped, forKey: kLastSentAmpVolumeKey)
                 lastUserCommandTime = Date()
+                if prevVol != clamped {
+                    loggedManualTarget = (clamped, _baseListeningVolume, appliedVolumeOffset)
+                }
             }
             if clamped > 0 {
                 _isMuted = false
@@ -63,11 +68,15 @@ extension ExternalAmpTCPController {
             return prevVol != clamped || (clamped > 0 && prevMute)
         }
 
+        if let info = loggedManualTarget {
+            NSLog("[ExternalAmpTCP] 🔊 Manual volume -> %d (base=%d, offset=%+d)", info.vol, info.base, info.offset)
+        }
+
         if !preserveBaseVolume {
             AudioDuckingController.shared.notifyManualVolumeChange(clamped)
         }
 
-        sendVolumeCommand(clamped, profile: prof)
+        sendVolumeCommand(clamped, profile: prof, fastReconnect: !preserveBaseVolume)
 
         if stateChanged {
             notifyStateChanged()
@@ -140,7 +149,7 @@ extension ExternalAmpTCPController {
         }
 
         if let v = volumeToSend {
-            sendVolumeCommand(v.vol, profile: v.profile)
+            sendVolumeCommand(v.vol, profile: v.profile, fastReconnect: false)
         }
         if shouldNotify {
             notifyStateChanged()
@@ -207,7 +216,7 @@ extension ExternalAmpTCPController {
         }
 
         if let v = volumeToSend {
-            sendVolumeCommand(v.vol, profile: v.profile)
+            sendVolumeCommand(v.vol, profile: v.profile, fastReconnect: false)
         }
         if shouldNotify {
             notifyStateChanged()
@@ -259,7 +268,7 @@ extension ExternalAmpTCPController {
         }
 
         if let v = volumeToSend {
-            sendVolumeCommand(v.vol, profile: v.profile)
+            sendVolumeCommand(v.vol, profile: v.profile, fastReconnect: false)
         }
         if shouldNotify {
             notifyStateChanged()

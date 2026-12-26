@@ -81,7 +81,14 @@ extension LibraryService {
         )
     }
 
-    public func addToLibraryAsync(id: String? = nil, trackId: Int? = nil, name: String?, artist: String?, url: String?) async -> Bool {
+    public func addToLibraryAsync(
+        id: String? = nil,
+        trackId: Int? = nil,
+        name: String?,
+        artist: String?,
+        album: String? = nil,
+        url: String?
+    ) async -> Bool {
         let cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var resolvedId = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -105,7 +112,16 @@ extension LibraryService {
                     name: cleanName,
                     artist: cleanArtist
                 )
+                recordOptimisticallyAddedSong(
+                    id: resolvedId,
+                    trackId: trackId,
+                    name: cleanName,
+                    artist: cleanArtist,
+                    album: album,
+                    url: url
+                )
                 invalidateLibrarySongsCache()
+                MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                 return true
             }
         }
@@ -114,11 +130,19 @@ extension LibraryService {
             trackId: trackId,
             name: name,
             artist: artist,
+            album: album,
             url: url
         )
     }
 
-    public func addToLibrary(id: String?, trackId: Int? = nil, name: String?, artist: String?, url: String?) -> Bool {
+    public func addToLibrary(
+        id: String?,
+        trackId: Int? = nil,
+        name: String?,
+        artist: String?,
+        album: String? = nil,
+        url: String?
+    ) -> Bool {
         let cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanUrl = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -198,7 +222,9 @@ extension LibraryService {
                     name: cleanName,
                     artist: cleanArtist
                 )
+                recordOptimisticallyAddedSong(id: cleanIdStr, trackId: tid, name: cleanName, artist: cleanArtist, album: album, url: cleanUrl)
                 invalidateLibrarySongsCache()
+                MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                 return true
             }
         }
@@ -220,7 +246,16 @@ extension LibraryService {
                                 name: cleanName,
                                 artist: cleanArtist
                             )
+                            LibraryService.shared.recordOptimisticallyAddedSong(
+                                id: searchedCid,
+                                trackId: localDbId,
+                                name: cleanName,
+                                artist: cleanArtist,
+                                album: album,
+                                url: cleanUrl
+                            )
                             LibraryService.shared.invalidateLibrarySongsCache()
+                            MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                         }
                     }
                 }
@@ -233,7 +268,9 @@ extension LibraryService {
                         name: cleanName,
                         artist: cleanArtist
                     )
+                    recordOptimisticallyAddedSong(id: cid, trackId: localDbId, name: cleanName, artist: cleanArtist, album: album, url: cleanUrl)
                     invalidateLibrarySongsCache()
+                    MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                     return true
                 }
             }
@@ -248,7 +285,9 @@ extension LibraryService {
                     name: cleanName,
                     artist: cleanArtist
                 )
+                recordOptimisticallyAddedSong(id: resolvedCatalogId ?? cleanIdStr, trackId: tid, name: cleanName, artist: cleanArtist, album: album, url: cleanUrl)
                 invalidateLibrarySongsCache()
+                MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                 return true
             }
         }
@@ -281,7 +320,9 @@ extension LibraryService {
                     name: cleanName,
                     artist: cleanArtist
                 )
+                recordOptimisticallyAddedSong(id: resolvedCatalogId ?? cleanIdStr, trackId: localDbId, name: cleanName, artist: cleanArtist, album: album, url: cleanUrl)
                 invalidateLibrarySongsCache()
+                MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
                 return true
             }
         }
@@ -294,7 +335,9 @@ extension LibraryService {
                 name: cleanName,
                 artist: cleanArtist
             )
+            recordOptimisticallyAddedSong(id: resolvedCatalogId ?? cleanIdStr, trackId: tid, name: cleanName, artist: cleanArtist, album: album, url: cleanUrl)
             invalidateLibrarySongsCache()
+            MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
             return true
         }
 

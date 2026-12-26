@@ -39,6 +39,7 @@ mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 mkdir -p "$MODULE_CACHE"
 mkdir -p "$DMG_STAGING"
+touch "$BUILD_DIR/.metadata_never_index"
 
 DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 export DEVELOPER_DIR
@@ -67,13 +68,33 @@ FRAMEWORKS=(
     -framework CoreImage
     -framework CoreAudio
     -framework AudioToolbox
+    -framework AVFoundation
     -framework Metal
     -framework Accelerate
     -framework NaturalLanguage
     -framework PDFKit
     -framework CryptoKit
+    -framework Security
     -framework ServiceManagement
 )
+
+echo "⚡ Compiling Universal2 CoreAudio HAL Hi-Res Bridge (AMRHiResBridge.driver)..."
+DRIVER_BUNDLE="$RESOURCES_DIR/AMRHiResBridge.driver"
+mkdir -p "$DRIVER_BUNDLE/Contents/MacOS"
+cp "$MAC_DIR/Sources/AMRHiResBridgeDriver/Info.plist" "$DRIVER_BUNDLE/Contents/Info.plist"
+DRIVER_SRC_SHA256="$(cat $(find "$MAC_DIR/Sources/AMRHiResBridgeDriver" -maxdepth 1 \( -name "*.c" -o -name "*.h" \) | LC_ALL=C sort) | shasum -a 256 | awk '{print $1}')"
+/usr/libexec/PlistBuddy -c "Delete :AMRDriverSourceSHA256" "$DRIVER_BUNDLE/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :AMRDriverSourceSHA256 string $DRIVER_SRC_SHA256" "$DRIVER_BUNDLE/Contents/Info.plist"
+xcrun clang -O3 -Wall -Wextra -Werror \
+    -isysroot "$SDK_PATH" \
+    -bundle \
+    -arch arm64 -arch x86_64 \
+    -mmacosx-version-min=14.0 \
+    -framework CoreAudio \
+    -framework CoreFoundation \
+    "$MAC_DIR/Sources/AMRHiResBridgeDriver/AMRHiResBridge.c" \
+    -o "$DRIVER_BUNDLE/Contents/MacOS/AMRHiResBridge"
+chmod +x "$DRIVER_BUNDLE/Contents/MacOS/AMRHiResBridge"
 
 echo "🔨 Compiling for arm64 (Apple Silicon)..."
 xcrun clang -O3 \
@@ -82,6 +103,12 @@ xcrun clang -O3 \
     -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
     -c "$MAC_DIR/Sources/CAtomicPrimitives/shim.c" \
     -o "$BUILD_DIR/sdm7_neon-arm64.o"
+xcrun clang -O3 \
+    -isysroot "$SDK_PATH" \
+    -target arm64-apple-macosx14.0 \
+    -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
+    -c "$MAC_DIR/Sources/CAtomicPrimitives/sdmp_probe.c" \
+    -o "$BUILD_DIR/sdmp_probe-arm64.o"
 swiftc -parse-as-library \
     -O -whole-module-optimization \
     -sdk "$SDK_PATH" \
@@ -89,6 +116,7 @@ swiftc -parse-as-library \
     -target arm64-apple-macosx14.0 \
     "${FRAMEWORKS[@]}" \
     "$BUILD_DIR/sdm7_neon-arm64.o" \
+    "$BUILD_DIR/sdmp_probe-arm64.o" \
     "${SWIFT_SOURCES[@]}" \
     -o "$BUILD_DIR/${BIN_STEM}-arm64"
 
@@ -99,6 +127,12 @@ xcrun clang -O3 \
     -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
     -c "$MAC_DIR/Sources/CAtomicPrimitives/shim.c" \
     -o "$BUILD_DIR/sdm7_neon-x86_64.o"
+xcrun clang -O3 \
+    -isysroot "$SDK_PATH" \
+    -target x86_64-apple-macosx14.0 \
+    -I "$MAC_DIR/Sources/CAtomicPrimitives/include" \
+    -c "$MAC_DIR/Sources/CAtomicPrimitives/sdmp_probe.c" \
+    -o "$BUILD_DIR/sdmp_probe-x86_64.o"
 swiftc -parse-as-library \
     -O -whole-module-optimization \
     -sdk "$SDK_PATH" \
@@ -106,6 +140,7 @@ swiftc -parse-as-library \
     -target x86_64-apple-macosx14.0 \
     "${FRAMEWORKS[@]}" \
     "$BUILD_DIR/sdm7_neon-x86_64.o" \
+    "$BUILD_DIR/sdmp_probe-x86_64.o" \
     "${SWIFT_SOURCES[@]}" \
     -o "$BUILD_DIR/${BIN_STEM}-x86_64"
 
@@ -198,9 +233,9 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
     <key>CFBundleIdentifier</key>
     <string>org.ksholokhov.amr.mac</string>
     <key>CFBundleVersion</key>
-    <string>3.0.1</string>
+    <string>3.1.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.0.1</string>
+    <string>3.1.0</string>
     <key>AMRGitCommit</key>
     <string>$GIT_COMMIT_SHORT</string>
     <key>AMRGitCommitDate</key>
@@ -217,6 +252,8 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>LSFileQuarantineEnabled</key>
+    <false/>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppleMusicUsageDescription</key>
@@ -226,13 +263,14 @@ cat << PLIST > "$CONTENTS_DIR/Info.plist"
     <key>NSAudioCaptureUsageDescription</key>
     <string>AMR — Audio &amp; Music Remote needs audio capture access to perform real-time spectral quality verification and studio DSP processing.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>AMR — Audio &amp; Music Remote needs audio access to perform real-time spectral quality verification.</string>
+    <string>AMR — Audio &amp; Music Remote uses microphone access for Room Acoustic Auto-PEQ measurement (Continuity iPhone or USB calibration microphone) and real-time spectral verification.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>AMR — Audio &amp; Music Remote uses the local network for Web UI, UPnP/DLNA, and mobile remote control.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_amr._tcp</string>
         <string>_musc._tcp</string>
+        <string>_sdmlink._tcp</string>
     </array>
 </dict>
 </plist>
@@ -260,18 +298,23 @@ if [ "$REQUIRE_NOTARIZATION" = "1" ] && [[ "$SIGN_IDENTITY" != *"Developer ID Ap
 fi
 
 if [[ "$SIGN_IDENTITY" == *"Developer ID Application"* ]]; then
-    echo "🔏 Signing Universal .app with Developer ID Application (Hardened Runtime + Secure Timestamp):"
+    echo "🔏 Signing Universal .app & Hi-Res HAL Driver with Developer ID Application (Hardened Runtime + Secure Timestamp):"
     echo "   Identity: $SIGN_IDENTITY"
-    codesign --force --deep --options runtime --timestamp --entitlements "$ENTITLEMENTS_PLIST" --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$DRIVER_BUNDLE"
+    codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS_PLIST" --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
     echo "🔍 Verifying strict code signature of .app bundle..."
     codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
 elif [ -n "$SIGN_IDENTITY" ]; then
     echo "🔏 Signing with development identity: $SIGN_IDENTITY"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$DRIVER_BUNDLE" 2>/dev/null \
+        || codesign --force --options runtime --sign "$SIGN_IDENTITY" "$DRIVER_BUNDLE" 2>/dev/null \
+        || codesign --force --options runtime --sign - "$DRIVER_BUNDLE"
     codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS_PLIST" --sign "$SIGN_IDENTITY" "$APP_BUNDLE" 2>/dev/null \
         || codesign --force --options runtime --entitlements "$ENTITLEMENTS_PLIST" --sign "$SIGN_IDENTITY" "$APP_BUNDLE" 2>/dev/null \
         || codesign --force --options runtime --entitlements "$ENTITLEMENTS_PLIST" --sign - "$APP_BUNDLE"
 else
     echo "🔏 Ad-hoc codesigning Universal binary with hardened runtime & entitlements..."
+    codesign --force --options runtime --sign - "$DRIVER_BUNDLE"
     codesign --force --options runtime --entitlements "$ENTITLEMENTS_PLIST" --sign - "$APP_BUNDLE"
 fi
 
@@ -411,6 +454,13 @@ if [[ "$SIGN_IDENTITY" == *"Developer ID Application"* ]]; then
         NOTARIZED_OK=1
     fi
 fi
+
+# Prevent macOS LaunchServices / Spotlight from registering or launching the intermediate build-directory .app bundle
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "$LSREGISTER" ]; then
+    "$LSREGISTER" -u "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
+rm -rf "$APP_BUNDLE"
 
 echo ""
 echo "=========================================================="

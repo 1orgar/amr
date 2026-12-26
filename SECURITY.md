@@ -11,8 +11,9 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `3.0.x` | ✅ Yes |
-| `< 3.0` | ❌ Upgrade to `v3.0.0+` |
+| `3.1.x` | ✅ Yes |
+| `3.0.x` | ⚠️ Upgrade to `v3.1.0+` recommended |
+| `< 3.0` | ❌ Upgrade to `v3.1.0+` |
 
 ## Reporting a Vulnerability
 

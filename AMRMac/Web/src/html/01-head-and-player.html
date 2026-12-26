@@ -12,19 +12,19 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect CoreAudio Server, 64-Bit Studio DSP &amp; Pure OLED Remote for macOS.">
+  <meta name="description" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect CoreAudio Server, 64-Bit Studio DSP &amp; Pure OLED Remote for macOS.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AMR — Audio &amp; Music Remote">
-  <meta property="og:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta property="og:title" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta property="og:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 Native / DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta property="og:image" content="/assets/og-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="AMR — Audio &amp; Music Remote 3.0 on Pure Black OLED">
+  <meta property="og:image:alt" content="AMR — Audio &amp; Music Remote 3.1 on Pure Black OLED">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="AMR — Audio &amp; Music Remote 3.0 — Bit-Perfect &amp; 64-Bit Studio DSP">
-  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD256 DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
+  <meta name="twitter:title" content="AMR — Audio &amp; Music Remote 3.1 — Bit-Perfect &amp; 64-Bit Studio DSP">
+  <meta name="twitter:description" content="Pure OLED Remote, CoreAudio Exclusive Hog Mode, DSD512 Native / DoP (7EC), HQ NOS 768 kHz &amp; 64-Bit Room Auto-PEQ for macOS.">
   <meta name="twitter:image" content="/assets/og-preview.png">
   <title>AMR — Audio &amp; Music Remote</title>
 
@@ -104,7 +104,8 @@
     <section id="view-now-playing" class="view-panel player-panel active">
       <header class="player-top-header">
         <button id="btn-brand-info" class="brand-pill brand-pill-btn" type="button" title="О версии и настройки устройства" aria-label="О версии и настройки устройства">
-          <span class="brand-title">AMR <span class="brand-ver" id="brand-ver">v3.0.1</span></span>
+          <span class="brand-title">AMR <span class="brand-ver" id="brand-ver">v3.1.0</span></span>
+          <span id="brand-update-dot" class="brand-update-dot hidden" aria-hidden="true"></span>
         </button>
         <div class="top-header-right-actions">
           <button id="player-dr-badge" class="dr-pill-badge hidden" type="button" title="Динамический диапазон мастеринга (TT DR / EBU R128)">DR--</button>
@@ -114,6 +115,7 @@
               <polygon points="10 8 16 12 10 16 10 8"/>
             </svg>
             <span id="audio-quality-text">LOSSLESS</span>
+            <span id="audio-quality-dr-inline" class="quality-dr-inline hidden">DR--</span>
           </button>
           <button id="player-btn-settings" class="top-bar-icon-btn hidden" type="button" title="Режим подсветки WLED DDP" aria-label="Настройки WLED DDP">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -145,6 +147,20 @@
           </div>
           <p id="player-artist" class="track-artist">Apple Music</p>
           <p id="player-album" class="track-album"></p>
+          <div class="player-status-pills-row">
+            <button id="player-sleep-timer-pill" class="player-sleep-timer-pill hidden" type="button" title="Таймер сна">
+              <span class="sleep-timer-pill-icon" aria-hidden="true">🌙</span>
+              <span id="player-sleep-timer-text">15:00</span>
+            </button>
+            <button id="player-stop-after-pill" class="player-stop-after-pill hidden" type="button" title="Нажмите, чтобы отменить остановку после текущего трека">
+              <span class="stop-after-dot" aria-hidden="true"></span>
+              <span id="player-stop-after-text">Остановится после трека</span>
+            </button>
+          </div>
+          <button id="player-hires-bridge-pill" class="player-hires-bridge-pill hidden" type="button" title="Откройте «Настройки → Гибридный DSP» на Mac, чтобы установить драйвер AMR Hi-Res (192/384 кГц)">
+            <span class="hires-bridge-pill-dot" aria-hidden="true"></span>
+            <span id="player-hires-bridge-pill-text">Установите драйвер AMR Hi-Res на Mac</span>
+          </button>
         </div>
         <div class="track-actions-group">
           <button id="btn-favorite" class="btn-icon btn-fav" type="button" aria-label="Избранное" title="В избранное">
@@ -231,7 +247,7 @@
         </button>
       </div>
 
-      <!-- Volume Section (Visible when Lock Volume 100% is OFF) -->
+      <!-- Volume Section (Visible when Lock Volume 100% is OFF or External Amp TCP is ON) -->
       <div id="volume-section" class="volume-section hidden">
         <button id="btn-volume-mute" class="btn-icon btn-volume-mute" type="button" aria-label="Отключить звук" title="Без звука">
           <svg id="volume-icon" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -240,13 +256,15 @@
             <path id="vol-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
           </svg>
         </button>
+        <button id="btn-vol-step-down" class="btn-vol-step hidden" type="button" aria-label="Тише на 1%" title="Точный шаг громкости −1%">&minus;</button>
         <div class="volume-slider-container">
           <div class="volume-track">
-            <div id="volume-track-fill" class="volume-track-fill" style="width: 100%;"></div>
-            <div id="volume-thumb" class="volume-thumb" style="left: 100%;"></div>
+            <div id="volume-track-fill" class="volume-track-fill" style="width: 25%;"></div>
+            <div id="volume-thumb" class="volume-thumb" style="left: 25%;"></div>
           </div>
-          <input type="range" id="volume-input" class="volume-input" min="0" max="100" value="100" step="1" aria-label="Громкость">
+          <input type="range" id="volume-input" class="volume-input" min="0" max="100" value="25" step="1" aria-label="Громкость">
         </div>
+        <button id="btn-vol-step-up" class="btn-vol-step hidden" type="button" aria-label="Громче на 1%" title="Точный шаг громкости +1%">+</button>
         <span id="volume-level-text" class="volume-level-label">100%</span>
       </div>
     </section>
@@ -286,7 +304,8 @@
       <header class="mobile-top-bar">
         <button id="mobile-btn-brand-info" class="brand-pill brand-pill-btn" type="button" title="О версии и настройки устройства" aria-label="О версии и настройки устройства">
           <span class="brand-dot"></span>
-          <span class="brand-title">AMR <span class="brand-ver">v3.0.1</span></span>
+          <span class="brand-title">AMR <span class="brand-ver">v3.1.0</span></span>
+          <span id="mobile-brand-update-dot" class="brand-update-dot hidden" aria-hidden="true"></span>
         </button>
         <div class="top-header-right-actions">
           <button id="mobile-dr-badge" class="dr-pill-badge hidden" type="button" title="Динамический диапазон мастеринга (TT DR / EBU R128)">DR--</button>
@@ -296,6 +315,7 @@
               <polygon points="10 8 16 12 10 16 10 8"/>
             </svg>
             <span id="mobile-dac-text">LOSSLESS</span>
+            <span id="mobile-dac-dr-inline" class="quality-dr-inline hidden">DR--</span>
           </button>
           <button id="mobile-btn-settings" class="top-bar-icon-btn hidden" type="button" title="Режим подсветки WLED DDP" aria-label="Настройки WLED DDP">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

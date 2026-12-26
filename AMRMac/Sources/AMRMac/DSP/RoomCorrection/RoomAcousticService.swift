@@ -60,8 +60,30 @@ public final class RoomAcousticService: @unchecked Sendable {
     internal var pinkStateR = PinkNoiseGeneratorState(rngState: 0xBF58_476D_1CE4_E5B9)
     internal var testSignalAutoStopTimer: DispatchSourceTimer?
     internal var testSignalTimerGeneration: UInt64 = 0
+    internal var testSignalSessionGeneration: UInt64 = 0
+    internal var pausedMusicForTestSignal: Bool = false
     internal var activeTestSignalClientID: UUID?
     internal var localNoiseAudioUnit: AudioComponentInstance?
+
+    // Server-side CoreAudio Input Microphone Measurement (Mac / USB UMIK) & Web PWA Live Raw PCM Stream Sessions
+    internal struct PWARoomPCMStreamSession {
+        let streamID: String
+        var sampleRate: Double
+        var profileName: String?
+        var deviceName: String
+        var applyMEMSCompensation: Bool
+        let createdAt: TimeInterval
+        var lastChunkAt: TimeInterval
+        var samples: [Float]
+    }
+
+    internal static let maxPWAPCMStreamSamples: Int = 960_000 // Up to 20s @ 48 kHz
+    internal let macMicMeasureQueue = DispatchQueue(label: "org.ksholokhov.amr.roomeq.macmic", qos: .userInitiated)
+    internal var activeMacMicSession: MacMicrophoneCaptureSession?
+    internal var activePWAPCMStreams: [String: PWARoomPCMStreamSession] = [:]
+    internal var latestServerMeasurementProgress: [String: Any]? = nil
+    internal var lastServerMeasurementCompletedAt: TimeInterval = 0
+    internal var lastServerMeasurementError: (message: String, at: TimeInterval)? = nil
 
     // Local Passthrough Pre-DSP AudioUnit (active ONLY when mode == .bitPerfectPassthrough && (hasRoomEQ || hasLateNightDRC || hasMastering) && !DLNA)
     internal static let localEQRingCapacity: Int = 65_536 // Power of two (~682 ms @ 96 kHz, ~341 ms @ 192 kHz, zero RT heap allocs)
@@ -76,8 +98,8 @@ public final class RoomAcousticService: @unchecked Sendable {
     internal var localEQReconfigGeneration: UInt64 = 0
     internal var localEQSubscriberID = UUID()
     internal var localEQRingLock = os_unfair_lock_s()
-    internal var localEQRingL: [Float]
-    internal var localEQRingR: [Float]
+    internal let localEQRingL: UnsafeMutablePointer<Float>
+    internal let localEQRingR: UnsafeMutablePointer<Float>
     internal var localEQRingReadIdx: Int = 0
     internal var localEQRingWriteIdx: Int = 0
     internal var localEQRingCount: Int = 0
@@ -88,15 +110,38 @@ public final class RoomAcousticService: @unchecked Sendable {
     internal var localEQRingUnitActiveFlag: Bool = false
     internal var localEQRingConfiguredUnitRate: Double = 0.0
     internal var localEQSampleRate: Double = 48_000.0
+    internal var localEQDitherSeedL: UInt64 = 0x9E37_79B9_7F4A_7C15
+    internal var localEQDitherSeedR: UInt64 = 0xD1B5_4A32_D192_ED03
 
     public init(userDefaults: UserDefaults = AppStorageProvider.shared, isIsolatedInstance: Bool = false) {
         self.defaults = userDefaults
         self.isIsolatedInstance = isIsolatedInstance || PlaybackRouter.shared.isTestingEnvironment
-        self.localEQRingL = [Float](repeating: 0.0, count: Self.localEQRingCapacity)
-        self.localEQRingR = [Float](repeating: 0.0, count: Self.localEQRingCapacity)
+        let ringByteLen = Self.localEQRingCapacity * MemoryLayout<Float>.stride
+        var rawL: UnsafeMutableRawPointer? = nil
+        var rawR: UnsafeMutableRawPointer? = nil
+        _ = posix_memalign(&rawL, 64, ringByteLen)
+        _ = posix_memalign(&rawR, 64, ringByteLen)
+        let ptrL = (rawL ?? UnsafeMutableRawPointer.allocate(byteCount: ringByteLen, alignment: 64))
+            .bindMemory(to: Float.self, capacity: Self.localEQRingCapacity)
+        let ptrR = (rawR ?? UnsafeMutableRawPointer.allocate(byteCount: ringByteLen, alignment: 64))
+            .bindMemory(to: Float.self, capacity: Self.localEQRingCapacity)
+        memset(ptrL, 0, ringByteLen)
+        memset(ptrR, 0, ringByteLen)
+        _ = mlock(ptrL, ringByteLen)
+        _ = mlock(ptrR, ringByteLen)
+        self.localEQRingL = ptrL
+        self.localEQRingR = ptrR
         loadFromDefaults()
         syncFastFlagsFromStateLocked()
         syncRealtimeProcessors()
+    }
+
+    deinit {
+        let ringByteLen = Self.localEQRingCapacity * MemoryLayout<Float>.stride
+        _ = munlock(localEQRingL, ringByteLen)
+        _ = munlock(localEQRingR, ringByteLen)
+        free(localEQRingL)
+        free(localEQRingR)
     }
 
     @usableFromInline
@@ -446,17 +491,41 @@ public final class RoomAcousticService: @unchecked Sendable {
         return importedCount
     }
 
+    public func currentServerMeasurementProgressSnapshot() -> [String: Any]? {
+        lock.withLock {
+            guard activeMacMicSession != nil else { return nil }
+            return latestServerMeasurementProgress
+        }
+    }
+
     public func statusDictionary() -> [String: Any] {
         let all = allProfiles()
         let active = activeProfile
-        return [
+        let now = Date().timeIntervalSince1970
+        let (isServerMeasuring, completedAt, recentErr): (Bool, TimeInterval, String?) = lock.withLock {
+            let errMsg: String?
+            if let err = lastServerMeasurementError, now - err.at <= 20.0 {
+                errMsg = err.message
+            } else {
+                errMsg = nil
+            }
+            return (activeMacMicSession != nil, lastServerMeasurementCompletedAt, errMsg)
+        }
+        var dict: [String: Any] = [
             "enabled": isCorrectionEnabled,
             "is_test_signal_playing": isTestSignalPlaying,
+            "is_server_measuring": isServerMeasuring,
+            "last_measurement_completed_at": completedAt,
             "active_profile_id": active?.id ?? "",
             "active_profile": active?.dictionary ?? NSNull(),
             "profiles": all.map { $0.dictionary },
-            "bands_hz": Self.isoThirdOctaveBandsHz
+            "bands_hz": Self.isoThirdOctaveBandsHz,
+            "input_microphones": availableInputMicrophones()
         ]
+        if let recentErr, !recentErr.isEmpty {
+            dict["last_measurement_error"] = recentErr
+        }
+        return dict
     }
 
     // MARK: - Persistence

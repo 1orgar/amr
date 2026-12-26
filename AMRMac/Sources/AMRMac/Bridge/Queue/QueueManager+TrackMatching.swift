@@ -134,8 +134,26 @@ extension QueueManager {
         guard !LibraryService.hasConflictingVersionQualifier(expected.name, candidateName) else {
             return false
         }
-        var variants = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.activeTrackTitleVariants }
         let expectedCid = MusicKitManager.extractNumericCatalogId(from: expected)
+        var variants: [(name: String, artist: String)] = PlaybackStateStore.shared.withLock {
+            let q = PlaybackStateStore.shared.activeCustomQueue
+            let idx = PlaybackStateStore.shared.activeCustomQueueIndex
+            guard idx >= 0 && idx < q.count else {
+                return q.isEmpty ? PlaybackStateStore.shared.activeTrackTitleVariants : []
+            }
+            let activeTrack = q[idx]
+            let activeCid = MusicKitManager.extractNumericCatalogId(from: activeTrack)
+            let isExpectedActiveTrack: Bool
+            if let expCid = expectedCid, let actCid = activeCid {
+                isExpectedActiveTrack = (expCid == actCid)
+            } else if !expected.id.isEmpty && expected.id == activeTrack.id {
+                isExpectedActiveTrack = true
+            } else {
+                isExpectedActiveTrack = activeTrack.name.caseInsensitiveCompare(expected.name) == .orderedSame
+                    && activeTrack.artist.caseInsensitiveCompare(expected.artist) == .orderedSame
+            }
+            return isExpectedActiveTrack ? PlaybackStateStore.shared.activeTrackTitleVariants : []
+        }
         for v in MusicKitManager.shared.cachedTitleVariants(catalogId: expectedCid)
             where !variants.contains(where: { $0.name == v.name && $0.artist == v.artist }) {
             variants.append(v)

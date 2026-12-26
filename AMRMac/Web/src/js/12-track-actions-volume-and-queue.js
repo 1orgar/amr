@@ -21,6 +21,177 @@
     openTrackAlbumForTarget(state.track, isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player');
   }
 
+  function openArtistForTarget(targetTrackOrArtist, explicitOrigin = '', opts = {}) {
+    const isStr = typeof targetTrackOrArtist === 'string';
+    const rawArtist = isStr
+      ? targetTrackOrArtist
+      : ((targetTrackOrArtist && (targetTrackOrArtist.artist || targetTrackOrArtist.artistName || targetTrackOrArtist.name)) || '');
+    const artistName = String(rawArtist || '').trim();
+    if (!artistName || artistName.toLowerCase() === 'apple music') return;
+    triggerHaptic('light');
+    if (typeof bookletState !== 'undefined' && bookletState.isOpen) {
+      closeBookletViewer();
+    }
+    if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
+      closeStandbyQueueModal();
+    }
+    const origin = explicitOrigin || resolveCurrentBrowseOrigin();
+    const artistId = (!isStr && targetTrackOrArtist && (targetTrackOrArtist.artist_id || targetTrackOrArtist.artistId))
+      ? String(targetTrackOrArtist.artist_id || targetTrackOrArtist.artistId)
+      : '';
+    const artwork = (!isStr && targetTrackOrArtist && targetTrackOrArtist.type === 'artist')
+      ? (targetTrackOrArtist.artwork || targetTrackOrArtist.artwork_url || '')
+      : '';
+    openArtistDetail(
+      { id: artistId, name: artistName, artist: artistName, artwork },
+      origin,
+      { source: (opts && opts.source) || 'catalog' }
+    );
+  }
+
+  function openCurrentTrackArtist() {
+    if (!state.track || !state.track.artist) return;
+    openArtistForTarget(state.track, isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player', { source: 'catalog' });
+  }
+
+  function normalizeQueueTrackPayload(t) {
+    if (!t) return null;
+    const rawId = String(t.id || t.track_id || t.trackId || t.catalog_id || t.catalogId || '').trim();
+    const numId = Number(t.numeric_id || t.numericId || 0);
+    const catId = String(t.catalog_id || t.catalogId || (Number(rawId) >= 1000000 ? rawId : '') || '').trim();
+    const art = t.artwork_url || t.artwork || getArtworkSrc(t) || '';
+    return {
+      id: rawId || (numId > 0 ? String(numId) : ''),
+      numeric_id: numId > 0 ? numId : undefined,
+      catalog_id: catId || undefined,
+      name: String(t.name || t.trackName || '').trim(),
+      artist: String(t.artist || t.artistName || '').trim(),
+      album: String(t.album || t.collectionName || '').trim(),
+      duration: Number(t.duration) || (t.trackTimeMillis ? Math.round(t.trackTimeMillis / 1000) : 0),
+      url: t.url || t.trackViewUrl || '',
+      artwork: art,
+      artwork_url: art,
+      is_local: Boolean(t.is_local || t.isLocal)
+    };
+  }
+
+  function enqueueSingleTrackOptimistic(rawTrack, playNext) {
+    if (!rawTrack) return;
+    if (playNext && Number.isInteger(rawTrack._queueUpcomingIndex) && rawTrack._queueUpcomingIndex >= 0) {
+      const upIdx = rawTrack._queueUpcomingIndex;
+      const tTitle = String(rawTrack.name || rawTrack.trackName || '').trim();
+      if (upIdx > 0 && typeof moveQueueTrackOptimistic === 'function') {
+        moveQueueTrackOptimistic(upIdx, 0);
+      }
+      if (tTitle) {
+        showToast(translateTextToEn(`«${tTitle}» сыграет следующим`));
+      }
+      return;
+    }
+    const payload = normalizeQueueTrackPayload(rawTrack);
+    if (!payload || !payload.name) return;
+    triggerHaptic('medium');
+    const actionName = playNext ? 'queue_play_next' : 'queue_add';
+    if (typeof sendOptimisticQueueMutation === 'function') {
+      sendOptimisticQueueMutation(actionName, { track: payload }, (upcoming) => {
+        if (playNext) {
+          upcoming.unshift(payload);
+        } else {
+          upcoming.push(payload);
+        }
+      });
+    } else {
+      send({ action: actionName, params: { track: payload } });
+    }
+    showToast(translateTextToEn(
+      playNext
+        ? `«${payload.name}» сыграет следующим`
+        : `«${payload.name}» добавлен в очередь`
+    ));
+  }
+
+  function enqueueTrackListOptimistic(rawTracks, playNext, collectionLabel = '') {
+    if (!Array.isArray(rawTracks) || rawTracks.length === 0) return;
+    const payloads = rawTracks.map(normalizeQueueTrackPayload).filter(x => x && x.name);
+    if (payloads.length === 0) return;
+    triggerHaptic('medium');
+    const actionName = playNext ? 'queue_play_next' : 'queue_add';
+    if (typeof sendOptimisticQueueMutation === 'function') {
+      sendOptimisticQueueMutation(actionName, { tracks: payloads }, (upcoming) => {
+        if (playNext) {
+          upcoming.unshift(...payloads);
+        } else {
+          upcoming.push(...payloads);
+        }
+      });
+    } else {
+      send({ action: actionName, params: { tracks: payloads } });
+    }
+    const summaryLabel = collectionLabel || formatTracksCount(payloads.length);
+    showToast(translateTextToEn(
+      playNext
+        ? `В очередь (след.): ${summaryLabel}`
+        : `Добавлено в очередь: ${summaryLabel}`
+    ));
+  }
+
+  function syncStopAfterCurrentUI() {
+    const armed = Boolean(state.stopAfterCurrent);
+    const hideDuplicateStopPill = typeof isSleepTimerEndOfTrackActive === 'function' && isSleepTimerEndOfTrackActive();
+    if (dom.playerStopAfterPill) {
+      dom.playerStopAfterPill.classList.toggle('hidden', !armed || hideDuplicateStopPill);
+    }
+    const queueArmedDot = document.getElementById('queue-options-armed-dot');
+    if (queueArmedDot) {
+      queueArmedDot.classList.toggle('hidden', !armed);
+    }
+    if (dom.btnStopAfterCurrent) {
+      dom.btnStopAfterCurrent.classList.toggle('active', armed);
+      dom.btnStopAfterCurrent.setAttribute('aria-pressed', armed ? 'true' : 'false');
+    }
+    const sbStopBtn = document.getElementById('btn-standby-stop-after-current');
+    if (sbStopBtn) {
+      sbStopBtn.classList.toggle('active', armed);
+      sbStopBtn.setAttribute('aria-pressed', armed ? 'true' : 'false');
+    }
+    if (dom.btnModalStopAfterCurrent) {
+      dom.btnModalStopAfterCurrent.classList.toggle('is-armed', armed);
+      if (dom.stationOptStopAfterTitle) {
+        dom.stationOptStopAfterTitle.textContent = translateTextToEn(
+          armed ? 'Отменить остановку после трека' : 'Остановить после текущего трека'
+        );
+      }
+      if (dom.stationOptStopAfterSub) {
+        dom.stationOptStopAfterSub.textContent = translateTextToEn(
+          armed ? 'Активно — воспроизведение остановится в конце песни' : 'Мягкая остановка строго по окончании песни'
+        );
+      }
+    }
+    if (typeof renderCurrentQueueTrack === 'function' && dom.queueCurrentTrack) {
+      renderCurrentQueueTrack(dom.queueCurrentTrack);
+    }
+    if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
+      renderStandbyQueueModal({ force: true });
+    }
+  }
+
+  function toggleStopAfterCurrent(explicitVal) {
+    triggerHaptic('toggle');
+    const nextVal = (typeof explicitVal === 'boolean') ? explicitVal : !state.stopAfterCurrent;
+    state.stopAfterCurrent = nextVal;
+    state.pendingStopAfterUntil = Date.now() + 1800;
+    syncStopAfterCurrentUI();
+    send({
+      action: 'set_stop_after_current',
+      params: { enabled: nextVal }
+    });
+    showToast(translateTextToEn(
+      nextVal
+        ? '⏸ Остановится по окончании трека'
+        : '▶ Остановка после трека отменена'
+    ));
+  }
+
   if (dom.btnGoToAlbum) {
     dom.btnGoToAlbum.addEventListener('click', () => {
       const target = getActiveActionTrack();
@@ -30,8 +201,74 @@
     });
   }
 
+  if (dom.btnGoToArtist) {
+    dom.btnGoToArtist.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      const origin = state.actionTargetTrack ? resolveCurrentBrowseOrigin() : (isDesktopLayout() ? resolveCurrentBrowseOrigin() : 'player');
+      closeStationPickerModal();
+      openArtistForTarget(target, origin, { source: 'catalog' });
+    });
+  }
+
+  if (dom.playerArtist) {
+    dom.playerArtist.addEventListener('click', openCurrentTrackArtist);
+  }
+
   if (dom.playerAlbum) {
     dom.playerAlbum.addEventListener('click', openCurrentTrackAlbum);
+  }
+
+  if (dom.playerStopAfterPill) {
+    dom.playerStopAfterPill.addEventListener('click', () => {
+      toggleStopAfterCurrent(false);
+    });
+  }
+
+  if (dom.btnStopAfterCurrent) {
+    dom.btnStopAfterCurrent.addEventListener('click', () => {
+      toggleStopAfterCurrent();
+    });
+  }
+
+  const btnStandbyStopAfter = document.getElementById('btn-standby-stop-after-current');
+  if (btnStandbyStopAfter) {
+    btnStandbyStopAfter.addEventListener('click', () => {
+      toggleStopAfterCurrent();
+    });
+  }
+
+  if (dom.btnTrackPlayNext) {
+    dom.btnTrackPlayNext.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      closeStationPickerModal();
+      enqueueSingleTrackOptimistic(target, true);
+    });
+  }
+
+  if (dom.btnTrackAddQueue) {
+    dom.btnTrackAddQueue.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      closeStationPickerModal();
+      enqueueSingleTrackOptimistic(target, false);
+    });
+  }
+
+  if (dom.btnTrackRemoveFromQueue) {
+    dom.btnTrackRemoveFromQueue.addEventListener('click', () => {
+      const target = getActiveActionTrack();
+      const upIdx = (target && Number.isInteger(target._queueUpcomingIndex)) ? target._queueUpcomingIndex : -1;
+      closeStationPickerModal();
+      if (upIdx >= 0 && typeof removeQueueTrackOptimistic === 'function') {
+        removeQueueTrackOptimistic(upIdx);
+      }
+    });
+  }
+
+  if (dom.btnModalStopAfterCurrent) {
+    dom.btnModalStopAfterCurrent.addEventListener('click', () => {
+      closeStationPickerModal();
+      toggleStopAfterCurrent();
+    });
   }
 
   function triggerAiMixFromTrack(targetTrack) {
@@ -120,6 +357,59 @@
       }
     }
 
+    const isCurrentTrackContext = Boolean(
+      !state.actionTargetTrack ||
+      (state.track && t && tracksMatchClient(state.track, t) && !Number.isInteger(t._queueUpcomingIndex))
+    );
+    const upcomingQueue = Array.isArray(state.queue && state.queue.upcoming) ? state.queue.upcoming : [];
+    const isInUpcomingQueue = Boolean(
+      t && trackText && (
+        Number.isInteger(t._queueUpcomingIndex) ||
+        upcomingQueue.some((q) => tracksMatchClient(q, t))
+      )
+    );
+    const isAlreadyFirstNext = Boolean(
+      t && trackText && (
+        (Number.isInteger(t._queueUpcomingIndex) && t._queueUpcomingIndex === 0) ||
+        (!Number.isInteger(t._queueUpcomingIndex) && upcomingQueue.length > 0 && tracksMatchClient(upcomingQueue[0], t))
+      )
+    );
+    const queueUpcomingIndex = (t && Number.isInteger(t._queueUpcomingIndex) && t._queueUpcomingIndex >= 0)
+      ? t._queueUpcomingIndex
+      : -1;
+    const isTrackAlreadyInQueue = Boolean(isCurrentTrackContext || isInUpcomingQueue);
+
+    if (dom.btnTrackPlayNext) {
+      const hidePlayNext = !trackText || isCurrentTrackContext || isAlreadyFirstNext;
+      dom.btnTrackPlayNext.disabled = hidePlayNext;
+      dom.btnTrackPlayNext.classList.toggle('hidden', hidePlayNext);
+    }
+    if (dom.btnTrackAddQueue) {
+      const hideAddQueue = !trackText || isTrackAlreadyInQueue;
+      dom.btnTrackAddQueue.disabled = hideAddQueue;
+      dom.btnTrackAddQueue.classList.toggle('hidden', hideAddQueue);
+    }
+    if (dom.btnTrackRemoveFromQueue) {
+      const showRemoveFromQueue = Boolean(trackText && queueUpcomingIndex >= 0);
+      dom.btnTrackRemoveFromQueue.disabled = !showRemoveFromQueue;
+      dom.btnTrackRemoveFromQueue.classList.toggle('hidden', !showRemoveFromQueue);
+    }
+    if (dom.btnModalStopAfterCurrent) {
+      const hasActivePlayback = Boolean(state.track && state.track.name);
+      dom.btnModalStopAfterCurrent.classList.toggle('hidden', !(isCurrentTrackContext && hasActivePlayback));
+      dom.btnModalStopAfterCurrent.classList.toggle('is-armed', Boolean(state.stopAfterCurrent));
+      if (dom.stationOptStopAfterTitle) {
+        dom.stationOptStopAfterTitle.textContent = translateTextToEn(
+          state.stopAfterCurrent ? 'Отменить остановку после трека' : 'Остановить после текущего трека'
+        );
+      }
+      if (dom.stationOptStopAfterSub) {
+        dom.stationOptStopAfterSub.textContent = translateTextToEn(
+          state.stopAfterCurrent ? 'Активно — воспроизведение остановится в конце песни' : 'Мягкая остановка строго по окончании песни'
+        );
+      }
+    }
+
     const canModifyLib = state.allowLibraryModification !== false;
     const inLib = Boolean(t && trackText && isTrackInLibraryClient(t));
     if (dom.btnAddTrackLibrary) {
@@ -127,6 +417,15 @@
     }
     if (dom.btnRemoveTrackLibrary) {
       dom.btnRemoveTrackLibrary.classList.toggle('hidden', !canModifyLib || !trackText || !inLib);
+    }
+
+    const hasValidArtist = Boolean(artistText && artistText.toLowerCase() !== 'apple music');
+    if (dom.btnGoToArtist) {
+      dom.btnGoToArtist.disabled = !hasValidArtist;
+      dom.btnGoToArtist.classList.toggle('hidden', !hasValidArtist);
+      if (dom.stationOptCatalogArtistName) {
+        dom.stationOptCatalogArtistName.textContent = artistText || '—';
+      }
     }
 
     const libArtist = artistText ? findMatchingLibraryArtist(artistText) : null;
@@ -191,6 +490,16 @@
     if (dom.btnStationByArtist) {
       dom.btnStationByArtist.disabled = !artistText;
     }
+    if (typeof renderStationQuickActionTilesUI === 'function') {
+      renderStationQuickActionTilesUI(t, {
+        isCurrentTrackContext,
+        isAlreadyFirstNext,
+        isTrackAlreadyInQueue,
+        queueUpcomingIndex,
+        canModifyLib,
+        inLib
+      });
+    }
   }
 
   function openTrackActionsModal(customTrack = null) {
@@ -209,6 +518,8 @@
     if (dom.stationPickerModal) {
       dom.stationPickerModal.classList.remove('hidden');
       dom.stationPickerModal.setAttribute('aria-hidden', 'false');
+      const modalBody = dom.stationPickerModal.querySelector('.modal-body');
+      if (modalBody) modalBody.scrollTop = 0;
     }
   }
 
@@ -228,8 +539,21 @@
       const tAlbum = String(t.album || t.collectionName || '').trim();
       const tCatId = String(t.catalog_id || t.catalogId || t.id || t.trackId || '').trim();
       const tNumId = Number(t.numeric_id || t.numericId || 0);
+      const addedPayload = {
+        ...t,
+        id: tCatId,
+        catalog_id: tCatId,
+        numeric_id: tNumId > 0 ? tNumId : undefined,
+        name: tName,
+        artist: tArtist,
+        album: tAlbum,
+        url: t.url || ''
+      };
       state.lastLibraryAddTarget = 'track';
+      state.lastLibraryAddTrack = addedPayload;
       t.is_local = true;
+      t.in_library = true;
+      recordOptimisticAddedTrackClient(addedPayload);
       closeStationPickerModal();
       send({
         action: 'add_to_library',
@@ -348,6 +672,9 @@
     if (state.lockVolume100 && !isExtAmpMode) {
       return;
     }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
+      return;
+    }
     const maxVol = isExtAmpMode ? Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80)) : 100;
     const vol = Math.max(0, Math.min(maxVol, Math.round(Number(val) || 0)));
     state.volume = vol;
@@ -361,8 +688,7 @@
     }
 
     const pct = Math.max(0, Math.min(100, (vol / maxVol) * 100));
-    const brand = state.ampBrandName || 'AMP';
-    const labelStr = isExtAmpMode ? `${brand} • ${vol}%` : `${vol}%`;
+    const labelStr = `${vol}%`;
 
     if (dom.volumeTrackFill) dom.volumeTrackFill.style.width = `${pct}%`;
     if (dom.volumeThumb) dom.volumeThumb.style.left = `${pct}%`;
@@ -389,12 +715,16 @@
   }
 
   function handleMuteToggleClick() {
-    if (state.lockVolume100 && !state.ampVolumeControlEnabled) {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (state.lockVolume100 && !isExtAmpMode) {
+      return;
+    }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
       return;
     }
     triggerHaptic('toggle');
     triggerStandbyVolumePulse();
-    if (state.lockVolume100 && state.ampVolumeControlEnabled) {
+    if (isExtAmpMode) {
       state.ampMuted = !state.ampMuted;
       renderVolumeUI();
       send({ action: 'toggle_amp_mute', params: { muted: state.ampMuted } });
@@ -411,12 +741,21 @@
 
   if (dom.volumeInput) {
     dom.volumeInput.addEventListener('input', (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = true;
       if (dom.standbyVolumeInput) dom.standbyVolumeInput.value = e.target.value;
       sendThrottledVolume(e.target.value);
     });
 
     const finishVolScrub = (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        state.isDraggingVolume = false;
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = false;
       if (e && e.target && e.target.value !== undefined) {
         sendThrottledVolume(e.target.value);
@@ -434,15 +773,21 @@
 
   if (dom.standbyVolumeInput) {
     dom.standbyVolumeInput.addEventListener('pointerdown', () => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) return;
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
     });
     dom.standbyVolumeInput.addEventListener('touchstart', () => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) return;
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
     }, { passive: true });
 
     dom.standbyVolumeInput.addEventListener('input', (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = true;
       showStandbyVolumeLoupe(0);
       if (dom.volumeInput) dom.volumeInput.value = e.target.value;
@@ -450,6 +795,11 @@
     });
 
     const finishStandbyVolScrub = (e) => {
+      if (state.lockVolume100 && state.ampVolumeControlEnabled && !isExternalAmpVolumeInteractive()) {
+        state.isDraggingVolume = false;
+        renderVolumeUI();
+        return;
+      }
       state.isDraggingVolume = false;
       if (e && e.target && e.target.value !== undefined) {
         sendThrottledVolume(e.target.value);
@@ -487,5 +837,115 @@
   }
   if (dom.standbyBtnVolumeMute) {
     dom.standbyBtnVolumeMute.addEventListener('click', handleMuteToggleClick);
+  }
+
+  function stepVolumeOptimistic(delta, fromStandby = false) {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (state.lockVolume100 && !isExtAmpMode) {
+      return;
+    }
+    if (isExtAmpMode && !isExternalAmpVolumeInteractive()) {
+      return;
+    }
+    triggerHaptic('light');
+    const maxVol = isExtAmpMode ? Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80)) : 100;
+    const curVol = Math.max(0, Math.min(maxVol, Math.round(Number(state.volume) || 0)));
+    const nextVol = Math.max(0, Math.min(maxVol, curVol + delta));
+    state.volume = nextVol;
+    try { localStorage.setItem('amr_last_volume', String(nextVol)); } catch (_) {}
+    if (nextVol >= 5) {
+      state.previousVolume = nextVol;
+    }
+    if (nextVol > 0 && isExtAmpMode) {
+      state.ampMuted = false;
+      try { localStorage.setItem('amr_amp_muted', 'false'); } catch (_) {}
+    }
+    if (dom.volumeInput) dom.volumeInput.value = String(nextVol);
+    if (dom.standbyVolumeInput) dom.standbyVolumeInput.value = String(nextVol);
+    renderVolumeUI();
+    triggerStandbyVolumePulse();
+    if (fromStandby) {
+      showStandbyVolumeLoupe(900);
+    }
+    send({ action: 'step_volume', params: { delta } });
+  }
+
+  function toggleAmpPowerOptimistic() {
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (!isExtAmpMode) return;
+    triggerHaptic('toggle');
+    const nextOn = state.ampPoweredOn === false;
+    state.ampPoweredOn = nextOn;
+    state.pendingAmpPowerUntil = Date.now() + 2500;
+    if (!nextOn) {
+      state.ampWarmingUp = false;
+      state.ampWarmupRemainingSec = 0;
+    }
+    renderVolumeUI();
+    syncTrackLoadingIndicatorUI();
+    triggerStandbyVolumePulse();
+    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    showToast(
+      nextOn
+        ? (IS_EN ? `⚡ Powering on ${brand}…` : `⚡ Включение усилителя ${brand}…`)
+        : (IS_EN ? `⏻ ${brand} switched to Standby` : `⏻ Усилитель ${brand} переведён в Standby`),
+      2200
+    );
+    send({ action: 'set_amp_power', params: { on: nextOn } });
+  }
+
+  if (dom.btnVolStepDown) {
+    dom.btnVolStepDown.addEventListener('click', () => stepVolumeOptimistic(-1, false));
+  }
+  if (dom.btnVolStepUp) {
+    dom.btnVolStepUp.addEventListener('click', () => stepVolumeOptimistic(1, false));
+  }
+  if (dom.standbyBtnVolDown) {
+    dom.standbyBtnVolDown.addEventListener('click', () => stepVolumeOptimistic(-1, true));
+  }
+  if (dom.standbyBtnVolUp) {
+    dom.standbyBtnVolUp.addEventListener('click', () => stepVolumeOptimistic(1, true));
+  }
+  if (dom.btnAmpPower) {
+    dom.btnAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+  if (dom.standbyBtnAmpPower) {
+    dom.standbyBtnAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+  if (dom.btnSignalAmpPower) {
+    dom.btnSignalAmpPower.addEventListener('click', toggleAmpPowerOptimistic);
+  }
+
+  function triggerManualAmpReconnect() {
+    triggerHaptic('medium');
+    state.ampManualReconnectPendingUntil = Date.now() + 1800;
+    if (typeof syncSignalPathAmpNode === 'function') {
+      syncSignalPathAmpNode();
+    }
+    if (typeof syncAmpOfflineBannerUI === 'function') {
+      syncAmpOfflineBannerUI();
+    }
+    send({ action: 'reconnect_amp' });
+    setTimeout(() => {
+      if (state.ampManualReconnectPendingUntil && Date.now() >= state.ampManualReconnectPendingUntil) {
+        state.ampManualReconnectPendingUntil = 0;
+        if (typeof syncSignalPathAmpNode === 'function') {
+          syncSignalPathAmpNode();
+        }
+        if (typeof syncAmpOfflineBannerUI === 'function') {
+          syncAmpOfflineBannerUI();
+        }
+      }
+    }, 1850);
+  }
+
+  if (dom.btnHomeAmpReconnect) {
+    dom.btnHomeAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
+  }
+  if (dom.btnPlayerAmpReconnect) {
+    dom.btnPlayerAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
+  }
+  if (dom.btnSignalAmpReconnect) {
+    dom.btnSignalAmpReconnect.addEventListener('click', triggerManualAmpReconnect);
   }
 

@@ -5,6 +5,12 @@
     state.pendingPingSentAt = 0;
     const type = (msg.event || msg.action || msg.type || '').toLowerCase();
     if (type === 'ping' || type === 'pong') return;
+    if (typeof interceptContextCollectionRpc === 'function' && interceptContextCollectionRpc(msg)) {
+      return;
+    }
+    if (typeof interceptRoomAcousticWSRpc === 'function' && interceptRoomAcousticWSRpc(msg)) {
+      return;
+    }
     const data = msg.data !== undefined ? msg.data : msg;
 
     if (msg.status === 'cancelled' || (data && typeof data === 'object' && data.status === 'cancelled')) {
@@ -22,7 +28,20 @@
       state.isAiCurating = false;
       state.pendingStandbyAiAutoPlay = false;
       state.sonicBridgeAutoPlay = false;
+      state.waitingForPlayback = false;
+      state.activeLoadingStationId = null;
+      state.ampWarmingUp = false;
+      state.ampWarmupRemainingSec = 0;
+      if (state.isLaunchingStation) {
+        state.isLaunchingStation = false;
+        if (state.stationLaunchTimeout) {
+          clearTimeout(state.stationLaunchTimeout);
+          state.stationLaunchTimeout = null;
+        }
+      }
+      clearTransportLoading();
       setUIBusy(false);
+      renderNowPlaying();
       return;
     }
 
@@ -36,10 +55,21 @@
       type === 'get_booklet_info' ||
       type === 'get_tv_library_config' ||
       type === 'tv_library_config' ||
+      type === 'get_signal_path_topology' ||
+      type === 'signal_path_topology' ||
+      type === 'get_spectral_rta' ||
+      type === 'spectral_rta' ||
+      type === 'get_spectral_analysis' ||
+      type === 'spectral_analysis' ||
+      type === 'get_software_update_status' ||
+      type === 'software_update_status' ||
       type === 'client_log'
     );
 
     if (msg.status === 'error') {
+      if (type === 'get_spectral_rta' || type === 'spectral_rta' || type === 'get_spectral_analysis' || type === 'spectral_analysis') {
+        spectralRpcInFlightAt = 0;
+      }
       const isAiErrorType = (
         type === 'ai_curate' ||
         type === 'ai_curate_from_track' ||
@@ -92,10 +122,33 @@
           if (dom.libraryArtistsList && dom.libraryArtistsList.querySelector('.loading-state')) {
             dom.libraryArtistsList.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
           }
-        } else if (type === 'get_library_artist_detail' || type === 'library_artist_detail') {
+        } else if (type === 'get_library_artist_detail' || type === 'library_artist_detail' || type === 'get_artist_detail' || type === 'artist_detail') {
+          if (state.artistFallbackToSearchOnEmpty && (type === 'get_artist_detail' || type === 'artist_detail')) {
+            const fallbackName = (state.currentLibraryArtistDetail && state.currentLibraryArtistDetail.artist) || '';
+            state.artistFallbackToSearchOnEmpty = false;
+            if (fallbackName && typeof navigateToCatalogSearchQuery === 'function') {
+              const fromBooklet = state.artistDetailReturnOrigin === 'booklet';
+              if (fromBooklet) {
+                state.artistDetailReturnOrigin = null;
+              }
+              navigateToCatalogSearchQuery(fallbackName, { fromBooklet });
+              return;
+            }
+          }
           if (dom.artistDetailContent && dom.artistDetailContent.querySelector('.loading-state')) {
             dom.artistDetailContent.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
           }
+        } else if (
+          type === 'queue_add' ||
+          type === 'add_to_queue' ||
+          type === 'queue_play_next' ||
+          type === 'queue_move' ||
+          type === 'move_queue_track' ||
+          type === 'queue_remove' ||
+          type === 'queue_clear'
+        ) {
+          state.pendingQueueMutations = 0;
+          send({ action: 'get_queue' });
         } else if (type === 'get_library_songs' || type === 'library_songs') {
           if (dom.librarySongsList && dom.librarySongsList.querySelector('.loading-state')) {
             dom.librarySongsList.innerHTML = `<div class="empty-state">${escapeHtml(errText)}</div>`;
@@ -229,6 +282,71 @@
         updateQueue(data);
         break;
 
+      case 'queue_add':
+      case 'add_to_queue':
+      case 'queue_play_next':
+      case 'queue_move':
+      case 'move_queue_track':
+      case 'queue_remove':
+      case 'queue_clear':
+        if (typeof handleQueueMutationAck === 'function') {
+          handleQueueMutationAck(data, msg);
+        }
+        break;
+
+      case 'set_stop_after_current':
+      case 'toggle_stop_after_current':
+      case 'stop_after_current':
+        if (data && data.stop_after_current !== undefined) {
+          state.pendingStopAfterUntil = 0;
+          state.stopAfterCurrent = Boolean(data.stop_after_current);
+          if (data.queue_revision !== undefined && Number(data.queue_revision) > 0) {
+            state.queue.revision = Math.max(state.queue.revision || 0, Number(data.queue_revision));
+          }
+          if (typeof syncStopAfterCurrentUI === 'function') syncStopAfterCurrentUI();
+          if (typeof syncSleepTimerUI === 'function') syncSleepTimerUI();
+        }
+        break;
+
+      case 'set_stereo_master_enforcement':
+        if (data && data.stereo_master_enforced !== undefined) {
+          state.stereoMasterEnforced = Boolean(data.stereo_master_enforced);
+          updateSignalPathDetails();
+        }
+        break;
+
+      case 'set_ducking':
+        if (data && data.is_ducked !== undefined) {
+          state.isDucked = Boolean(data.is_ducked);
+        }
+        break;
+
+      case 'step_volume':
+      case 'amp_step_volume':
+        if (data && data.volume !== undefined && !state.isDraggingVolume) {
+          const maxVol = (state.lockVolume100 && state.ampVolumeControlEnabled) ? (state.ampMaxVolume || 80) : 100;
+          state.volume = Math.max(0, Math.min(maxVol, Number(data.volume)));
+          if (data.amp_muted !== undefined) {
+            state.ampMuted = Boolean(data.amp_muted);
+          }
+          renderVolumeUI();
+        }
+        break;
+
+      case 'set_amp_power':
+      case 'toggle_amp_power':
+        if (data && data.powered_on !== undefined) {
+          state.pendingAmpPowerUntil = 0;
+          state.ampPoweredOn = Boolean(data.powered_on);
+          if (!state.ampPoweredOn) {
+            state.ampWarmingUp = false;
+            state.ampWarmupRemainingSec = 0;
+          }
+          renderVolumeUI();
+          syncTrackLoadingIndicatorUI();
+        }
+        break;
+
       case 'playlists':
       case 'get_playlists':
       case 'playlists_result':
@@ -254,6 +372,8 @@
 
       case 'library_artist_detail':
       case 'get_library_artist_detail':
+      case 'artist_detail':
+      case 'get_artist_detail':
         updateLibraryArtistDetail(data);
         break;
 
@@ -275,6 +395,13 @@
       case 'set_tv_library_config':
       case 'tv_library_config_changed':
         handleTvLibraryConfig(data);
+        break;
+
+      case 'signal_path_topology':
+      case 'get_signal_path_topology':
+        if (typeof handleSignalPathTopologyMessage === 'function') {
+          handleSignalPathTopologyMessage(data);
+        }
         break;
 
       case 'playlist_tracks':
@@ -355,12 +482,26 @@
       case 'get_room_acoustic_settings':
       case 'start_room_test_signal':
       case 'stop_room_test_signal':
+      case 'start_mac_room_measurement':
+      case 'cancel_mac_room_measurement':
+      case 'begin_pwa_room_pcm_stream':
+      case 'finalize_pwa_room_pcm_stream':
+      case 'abort_pwa_room_pcm_stream':
       case 'submit_room_measurement':
       case 'set_room_correction_enabled':
       case 'select_room_profile':
       case 'rename_room_profile':
       case 'delete_room_profile':
         updateRoomAcousticUI(data);
+        break;
+
+      case 'room_pcm_chunk':
+        break;
+
+      case 'room_measurement_progress':
+        if (typeof handleServerRoomMeasurementProgress === 'function') {
+          handleServerRoomMeasurementProgress(data);
+        }
         break;
 
       case 'late_night_drc_settings':
@@ -427,11 +568,29 @@
         handleSpectralAnalysisMessage(data);
         break;
 
+      case 'get_software_update_status':
+      case 'software_update_status':
+      case 'check_for_updates':
+      case 'check_software_update':
+      case 'install_software_update':
+      case 'start_software_update':
+        if (typeof handleSoftwareUpdateStatus === 'function') {
+          handleSoftwareUpdateStatus(data, type);
+        }
+        break;
+
       case 'get_info':
       case 'info':
         if (data && data.version) {
+          state.softwareUpdate.current_version = String(data.version);
           const vEls = document.querySelectorAll('.brand-ver');
           vEls.forEach(el => { el.textContent = `v${data.version}`; });
+        }
+        if (data && typeof data.update_available === 'boolean') {
+          state.softwareUpdate.update_available = data.update_available;
+        }
+        if (data && data.latest_version) {
+          state.softwareUpdate.latest_version = String(data.latest_version);
         }
         if (data && data.git_commit) {
           state.gitCommit = String(data.git_commit);
@@ -444,7 +603,17 @@
           syncAiCuratorEnabledUI();
         }
         syncDeviceInfoUI();
+        if (typeof syncSoftwareUpdateUI === 'function') {
+          syncSoftwareUpdateUI();
+        }
         break;
+
+      case 'track_added_to_library': {
+        if (data && data.status !== 'error' && data.name) {
+          recordOptimisticAddedTrackClient(data);
+        }
+        break;
+      }
 
       case 'add_playlist_to_library':
       case 'add_album_to_library':
@@ -494,17 +663,18 @@
         }
         if (ok) {
           if (isTrackTarget) {
+            const addedTrack = state.lastLibraryAddTrack || ((data && data.name) ? data : null);
             state.lastLibraryAddTarget = '';
-            if (state.actionTargetTrack) state.actionTargetTrack.is_local = true;
-            if (state.track && state.actionTargetTrack && state.track.name === state.actionTargetTrack.name) {
-              state.track.is_local = true;
+            state.lastLibraryAddTrack = null;
+            if (addedTrack) {
+              recordOptimisticAddedTrackClient(addedTrack);
             }
             state.libraryRecent.loaded = false;
             state.libraryArtistsLoaded = false;
             state.librarySongsLoaded = false;
-            send({ action: 'get_library_songs' });
-            send({ action: 'get_library_recent' });
-            send({ action: 'get_library_albums' });
+            send({ action: 'get_library_songs', params: { refresh: true } });
+            send({ action: 'get_library_recent', params: { refresh: true } });
+            send({ action: 'get_library_albums', params: { refresh: true } });
             showToast(translateTextToEn('★ Трек добавлен в медиатеку Apple Music'));
             break;
           }
@@ -582,7 +752,11 @@
           showToast(translateTextToEn(isAlb ? '★ Альбом добавлен в медиатеку Apple Music' : '★ Плейлист добавлен в плейлисты Apple Music'));
         } else {
           if (isTrackTarget) {
+            if (state.lastLibraryAddTrack) {
+              removeOptimisticAddedTrackClient(state.lastLibraryAddTrack);
+            }
             state.lastLibraryAddTarget = '';
+            state.lastLibraryAddTrack = null;
           }
           if ((!targetSource || targetSource === 'detail') && matchesDetailTarget && dom.btnAddPlaylistLibrary && !dom.btnAddPlaylistLibrary.classList.contains('added')) {
             dom.btnAddPlaylistLibrary.disabled = false;
@@ -594,7 +768,7 @@
             aiSaveBtn.disabled = false;
             if (aiSaveText) aiSaveText.textContent = translateTextToEn('В плейлисты');
           }
-          showToast(translateTextToEn((data && data.message) || msg.error || (isAlb ? 'Не удалось добавить в медиатеку' : 'Не удалось добавить в плейлисты')));
+          showToast(translateTextToEn((data && data.message) || msg.error || ((isAlb || isTrackTarget) ? 'Не удалось добавить в медиатеку' : 'Не удалось добавить в плейлисты')));
         }
         break;
       }

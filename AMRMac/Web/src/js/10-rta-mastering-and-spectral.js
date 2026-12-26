@@ -18,6 +18,15 @@
     const barsWrap = cachedStandbyRtaBarsWrap;
     if (!backdrop || !barsWrap) return;
 
+    const visMode = state.standbyVisualMode || 'rta';
+    if (typeof syncStandbyVisualModeUI === 'function') {
+      syncStandbyVisualModeUI();
+    }
+    if (visMode === 'minimal') {
+      backdrop.classList.add('hidden');
+      return;
+    }
+
     backdrop.classList.toggle('hidden', !saEnabled);
     if (!saEnabled || !isStandbyOrLandscapeVisible()) return;
 
@@ -128,6 +137,11 @@
       : (IS_EN ? 'Mastering Dynamic Range (TT DR)' : 'Динамический диапазон мастеринга (TT DR)');
 
     ['player-dr-badge', 'mobile-dr-badge'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+
+    ['audio-quality-dr-inline', 'mobile-dac-dr-inline'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.toggle('hidden', !hasDr);
@@ -475,8 +489,11 @@
     }
 
     const roomActionsEl = document.getElementById('room-measure-actions');
+    const roomMicSourceRowEl = document.getElementById('room-mic-source-row');
+    const roomMicSourceSelect = document.getElementById('room-mic-source-select');
     const roomLockedEl = document.getElementById('room-measure-locked-note');
     const btnStartRoom = document.getElementById('btn-start-room-measure');
+    const btnPinkRoom = document.getElementById('btn-toggle-pink-noise');
     const btnUploadRoom = document.getElementById('btn-upload-room-audio');
     const roomToggleBtn = document.getElementById('btn-room-eq-toggle');
     const roomProfileSelect = document.getElementById('room-profile-select');
@@ -488,8 +505,17 @@
     if (roomActionsEl) {
       roomActionsEl.classList.toggle('hidden', !canMeasureRoom);
     }
+    if (roomMicSourceRowEl) {
+      roomMicSourceRowEl.classList.toggle('hidden', !canMeasureRoom);
+    }
+    if (roomMicSourceSelect) {
+      roomMicSourceSelect.disabled = !canMeasureRoom || state.isMeasuringRoom;
+    }
     if (btnStartRoom) {
       btnStartRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;
+    }
+    if (btnPinkRoom) {
+      btnPinkRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;
     }
     if (btnUploadRoom) {
       btnUploadRoom.disabled = !canMeasureRoom || state.isMeasuringRoom;

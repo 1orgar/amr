@@ -66,7 +66,17 @@ public final class ITLibraryReader: @unchecked Sendable {
     private var syntheticIdToPersistentHex: [Int: String] = [:]
     private var itemsByPersistentHex: [String: ITLibMediaItem] = [:]
     private var itemsByNormalizedMetadataKey: [String: ITLibMediaItem] = [:]
+    private var userLibraryPersistentHexes: Set<String> = []
+    private var userLibraryTitleArtistKeys: Set<String> = []
+    private var hasPopulatedUserLibrarySet: Bool = false
+    private var needsReloadOnNextRead: Bool = false
     private var testArtworkBySyntheticId: [Int: Data] = [:]
+    private var _mockSnapshotsProviderForTesting: (() -> [ITLibraryItemSnapshot]?)?
+
+    internal var mockSnapshotsProviderForTesting: (() -> [ITLibraryItemSnapshot]?)? {
+        get { lock.withLock { _mockSnapshotsProviderForTesting } }
+        set { lock.withLock { _mockSnapshotsProviderForTesting = newValue } }
+    }
 
     private init() {}
 
@@ -135,7 +145,88 @@ public final class ITLibraryReader: @unchecked Sendable {
         lock.lock()
         itemsByPersistentHex.removeAll(keepingCapacity: true)
         itemsByNormalizedMetadataKey.removeAll(keepingCapacity: true)
+        userLibraryPersistentHexes.removeAll(keepingCapacity: true)
+        userLibraryTitleArtistKeys.removeAll(keepingCapacity: true)
+        hasPopulatedUserLibrarySet = false
+        needsReloadOnNextRead = true
         lock.unlock()
+    }
+
+    private static func titleArtistLookupKey(title: String, artist: String) -> String {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "\(t)|\(a)"
+    }
+
+    /// O(1) in-memory check whether a song (local or iCloud Music Library shared track)
+    /// belongs to the user's primary Music Library (`Музыка` / `Медиатека`).
+    public func isSongInUserLibrary(persistentIDHex: String?, title: String, artist: String) -> Bool {
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
+            return false
+        }
+        let cleanHex = persistentIDHex?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+        if LibraryDeletionTombstoneStore.shared.isTrackTombstoned(
+            persistentIDHex: cleanHex.isEmpty ? nil : cleanHex,
+            name: title,
+            artist: artist
+        ) {
+            return false
+        }
+        let cleanKey = Self.titleArtistLookupKey(title: title, artist: artist)
+        lock.lock()
+        if !hasPopulatedUserLibrarySet, let existing = self.itLibrary {
+            if let musicPlaylist = Self.selectMusicLibraryPlaylist(
+                from: existing.allPlaylists,
+                isDistinguishedMusic: { $0.distinguishedKind == .kindMusic },
+                isPrimaryLibrary: { $0.isPrimary }
+            ) {
+                for item in musicPlaylist.items where item.mediaKind == .kindSong {
+                    let hex = String(format: "%016llX", item.persistentID.uint64Value)
+                    userLibraryPersistentHexes.insert(hex)
+                    let t = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let a = (item.artist?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty {
+                        userLibraryTitleArtistKeys.insert(Self.titleArtistLookupKey(title: t, artist: a))
+                    }
+                }
+                hasPopulatedUserLibrarySet = true
+            }
+        }
+        let hitHex = !cleanHex.isEmpty && userLibraryPersistentHexes.contains(cleanHex)
+        let hitMeta = !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && userLibraryTitleArtistKeys.contains(cleanKey)
+        lock.unlock()
+        return hitHex || hitMeta
+    }
+
+    /// Checks in `< 0.5 ms` via `iTunesLibrary.framework` (0 AppleEvents IPC) whether any playlist matching
+    /// `lowercasedNames` exists in the user's Music library. Returns `nil` when `ITLibrary` is unavailable.
+    public func hasAnyPlaylistNamed(_ lowercasedNames: Set<String>) -> Bool? {
+        guard !lowercasedNames.isEmpty else { return false }
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        let library: ITLibrary
+        if let existing = self.itLibrary {
+            _ = existing.reloadData()
+            library = existing
+        } else {
+            do {
+                let created = try ITLibrary(apiVersion: "1.1")
+                self.itLibrary = created
+                library = created
+            } catch {
+                return nil
+            }
+        }
+        for pl in library.allPlaylists {
+            let trimmed = pl.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if lowercasedNames.contains(trimmed) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Proactively initializes `ITLibrary` at first launch so macOS prompts for Media Library access
@@ -166,7 +257,20 @@ public final class ITLibraryReader: @unchecked Sendable {
     /// Returns `nil` when running in XCTest or if `ITLibrary` cannot open the user's Music library,
     /// allowing `LibraryService` to fall back cleanly to AppleScript.
     public func readLibrarySongSnapshots(forceReload: Bool = false) -> [ITLibraryItemSnapshot]? {
-        if PlaybackRouter.shared.isTestingEnvironment {
+        if let mockProvider = mockSnapshotsProviderForTesting {
+            guard let raw = mockProvider() else { return nil }
+            guard LibraryDeletionTombstoneStore.shared.hasAnyActiveTombstones else { return raw }
+            return raw.filter { snap in
+                !LibraryDeletionTombstoneStore.shared.isTrackTombstoned(
+                    persistentIDHex: snap.persistentIDHex,
+                    name: snap.title,
+                    artist: snap.artist,
+                    album: snap.album,
+                    dateAdded: snap.addedTimestamp
+                )
+            }
+        }
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
             return nil
         }
 
@@ -175,14 +279,16 @@ public final class ITLibraryReader: @unchecked Sendable {
 
         let library: ITLibrary
         if let existing = self.itLibrary {
-            if forceReload {
+            if forceReload || needsReloadOnNextRead {
                 _ = existing.reloadData()
+                needsReloadOnNextRead = false
             }
             library = existing
         } else {
             do {
                 let created = try ITLibrary(apiVersion: "1.1")
                 self.itLibrary = created
+                self.needsReloadOnNextRead = false
                 library = created
             } catch {
                 NSLog("[ITLibraryReader] ℹ️ ITLibrary unavailable (%@); falling back to AppleScript", error.localizedDescription)
@@ -222,9 +328,12 @@ public final class ITLibraryReader: @unchecked Sendable {
             return nil
         }
 
+        userLibraryPersistentHexes.removeAll(keepingCapacity: true)
+        userLibraryTitleArtistKeys.removeAll(keepingCapacity: true)
         var snapshots: [ITLibraryItemSnapshot] = []
         snapshots.reserveCapacity(libraryItems.count)
 
+        let checkTombstones = LibraryDeletionTombstoneStore.shared.hasAnyActiveTombstones
         for item in libraryItems where item.mediaKind == .kindSong {
             let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { continue }
@@ -233,6 +342,18 @@ public final class ITLibraryReader: @unchecked Sendable {
             let album = (item.album.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let durationSec = Double(item.totalTime) / 1000.0
             let persistentHex = String(format: "%016llX", item.persistentID.uint64Value)
+            let addedTs = item.addedDate?.timeIntervalSince1970
+            if checkTombstones && LibraryDeletionTombstoneStore.shared.isTrackTombstoned(
+                persistentIDHex: persistentHex,
+                name: title,
+                artist: artist,
+                album: album,
+                dateAdded: addedTs
+            ) {
+                continue
+            }
+            userLibraryPersistentHexes.insert(persistentHex)
+            userLibraryTitleArtistKeys.insert(Self.titleArtistLookupKey(title: title, artist: artist))
             let syntheticId = assignOrLookupSyntheticIdLocked(forPersistentHex: persistentHex)
             let isFile = (item.locationType == .file && item.location != nil)
 
@@ -268,6 +389,7 @@ public final class ITLibraryReader: @unchecked Sendable {
             )
         }
 
+        hasPopulatedUserLibrarySet = true
         return snapshots
     }
 

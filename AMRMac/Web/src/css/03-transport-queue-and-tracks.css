@@ -173,6 +173,115 @@
   display: none !important;
 }
 
+/* External Amplifier Power & ±1% Micro-Step Controls */
+.btn-amp-power {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  color: #30d158;
+  background: rgba(48, 209, 88, 0.12);
+  border: 1px solid rgba(48, 209, 88, 0.28);
+  transition: all 0.18s ease;
+  flex-shrink: 0;
+}
+
+.btn-amp-power:hover {
+  background: rgba(48, 209, 88, 0.2);
+}
+
+.btn-amp-power.is-standby {
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.btn-amp-power.is-warming,
+.standby-amp-power-btn.is-warming,
+#btn-signal-amp-power.is-warming {
+  color: #ffd60a !important;
+  background: rgba(255, 214, 10, 0.15) !important;
+  border-color: rgba(255, 214, 10, 0.42) !important;
+  animation: ampWarmupPulse 1.15s ease-in-out infinite;
+}
+
+#btn-signal-amp-power.is-on {
+  color: #30d158;
+  border-color: rgba(48, 209, 88, 0.35);
+  background: rgba(48, 209, 88, 0.1);
+}
+
+#btn-signal-amp-power.is-standby {
+  color: var(--text-secondary);
+}
+
+.standby-amp-power-btn {
+  color: #30d158;
+}
+
+.standby-amp-power-btn.is-standby {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.btn-vol-step,
+.standby-vol-step-btn {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.btn-vol-step:hover,
+.standby-vol-step-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.btn-vol-step:active,
+.standby-vol-step-btn:active {
+  transform: scale(0.92);
+}
+
+.btn-amp-power.hidden,
+.btn-vol-step.hidden,
+.standby-amp-power-btn.hidden,
+.standby-vol-step-btn.hidden {
+  display: none !important;
+}
+
+.player-loading-pill.is-amp-warmup {
+  color: #ffd60a !important;
+  border-color: rgba(255, 214, 10, 0.35) !important;
+  background: rgba(255, 214, 10, 0.11) !important;
+}
+
+.player-loading-pill.is-amp-warmup .player-loading-spinner {
+  border-top-color: #ffd60a !important;
+}
+
+@keyframes ampWarmupPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 10, 0.28); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 214, 10, 0.04); }
+}
+
 @media (max-width: 767px) and (min-height: 541px) {
   .player-top-header {
     margin-bottom: 0;
@@ -273,6 +382,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 4px;
+  padding-bottom: 36px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
 }
@@ -486,6 +596,298 @@
   opacity: 1;
 }
 
+/* Linn Kazoo Live Queue Controls & Stop After Current */
+.queue-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-stop-after {
+  gap: 6px;
+}
+
+.btn-stop-after.active,
+.standby-stop-after-btn.active {
+  color: #ffb340 !important;
+  background: rgba(255, 159, 10, 0.16) !important;
+  border-color: rgba(255, 159, 10, 0.45) !important;
+}
+
+.queue-stop-after-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #ffb340;
+  background: rgba(255, 159, 10, 0.14);
+  border: 1px solid rgba(255, 159, 10, 0.34);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.queue-row-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+.queue-row-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  touch-action: manipulation;
+  padding: 0;
+}
+
+.queue-row-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.queue-row-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.queue-row-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.queue-row-btn.queue-btn-remove:hover:not(:disabled) {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.14);
+  border-color: rgba(255, 69, 58, 0.28);
+}
+
+.tv-queue-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.tv-queue-action-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  padding: 0;
+}
+
+.tv-queue-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.tv-queue-action-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.tv-queue-action-btn.is-remove:hover:not(:disabled) {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.18);
+  border-color: rgba(255, 69, 58, 0.35);
+}
+
+/* Interactive Queue Drag-and-Drop Reordering (Main Queue & StandBy TV Queue) */
+#queue-upcoming-list .track-row {
+  position: relative;
+  gap: 10px;
+}
+
+#standby-queue-upcoming-list .tv-queue-row {
+  position: relative;
+}
+
+.queue-drag-handle {
+  width: 34px;
+  height: 44px;
+  min-width: 34px;
+  min-height: 44px;
+  margin: -4px -2px -4px -6px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: color var(--transition-fast), opacity var(--transition-fast), background var(--transition-fast);
+}
+
+.queue-drag-handle:hover:not(:disabled) {
+  color: var(--text-primary);
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.queue-drag-handle:active:not(:disabled),
+.tv-queue-action-btn.is-drag-handle:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.queue-drag-handle:disabled {
+  opacity: 0.18;
+  cursor: default;
+  pointer-events: none;
+}
+
+.tv-queue-action-btn.is-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.is-queue-dragging,
+.is-queue-dragging .track-row,
+.is-queue-dragging .tv-queue-row {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  cursor: grabbing !important;
+}
+
+.is-queue-dragging .tv-queue-row:hover {
+  transform: none;
+}
+
+.track-row.is-drag-shifted,
+.tv-queue-row.is-drag-shifted {
+  transition: transform 170ms cubic-bezier(0.2, 0.9, 0.3, 1) !important;
+  will-change: transform;
+}
+
+.track-row.is-dragging-source,
+.tv-queue-row.is-dragging-source {
+  z-index: 24 !important;
+  opacity: 0.96 !important;
+  background: rgba(34, 34, 42, 0.96) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(250, 45, 72, 0.55) !important;
+  transition: none !important;
+  will-change: transform;
+}
+
+.track-row.queue-drop-above::before,
+.track-row.queue-drop-below::after,
+.tv-queue-row.queue-drop-above::before,
+.tv-queue-row.queue-drop-below::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-pink, #fa2d48);
+  box-shadow: 0 0 10px rgba(250, 45, 72, 0.65);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.track-row.queue-drop-above::before {
+  top: -2px;
+}
+
+.track-row.queue-drop-below::after {
+  bottom: -2px;
+}
+
+.tv-queue-row.queue-drop-above::before {
+  top: -5px;
+}
+
+.tv-queue-row.queue-drop-below::after {
+  bottom: -5px;
+}
+
+.queue-artist-link,
+.detail-meta-artist-link {
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.queue-artist-link:hover,
+.detail-meta-artist-link:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.station-option-btn.is-armed {
+  border-color: rgba(255, 159, 10, 0.48) !important;
+  background: rgba(255, 159, 10, 0.12) !important;
+}
+
+.station-option-btn.is-armed .stop-after-opt-icon {
+  color: #ffb340 !important;
+  background: rgba(255, 159, 10, 0.2) !important;
+}
+
+@media (max-width: 767px) {
+  #view-queue .section-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  #view-queue .section-header > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  #view-queue .section-title {
+    font-size: clamp(20px, 5.4vw, 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #view-queue .section-subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-header-actions {
+    width: auto;
+    flex: 0 0 auto;
+    gap: 8px;
+  }
+}
+
 .group-title {
   font-size: 11px;
   font-weight: 700;
@@ -624,7 +1026,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     gap: 18px;
-    padding-bottom: 40px;
+    padding-bottom: 0;
   }
 }
 
@@ -634,7 +1036,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-    padding-bottom: calc(130px + var(--mobile-bottom-strip));
+    padding-bottom: 0;
   }
 
   .playlist-card {

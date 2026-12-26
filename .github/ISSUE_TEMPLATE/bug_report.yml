@@ -11,14 +11,14 @@ body:
     id: version
     attributes:
       label: AMR Version & macOS Version
-      placeholder: "e.g. AMR v3.0.0 on macOS 15.3 Sequoia (Mac mini M4)"
+      placeholder: "e.g. AMR v3.1.0 on macOS 15.3 Sequoia (Mac mini M4)"
     validations:
       required: true
   - type: input
     id: hardware
     attributes:
       label: Output Hardware (USB DAC / Streamer / Amplifier)
-      placeholder: "e.g. Topping D90 III (USB), Holo Cyan 2, Bluesound NODE, Rotel RA-1572MKII"
+      placeholder: "e.g. Singxer SU-6 / G2 -> Laiv Harmony DAC 2, Holo Cyan 2, NanoPi NEO3 (UPnP NAA), Rotel RA-1572MKII"
   - type: dropdown
     id: mode
     attributes:
@@ -26,8 +26,9 @@ body:
       options:
         - Bit-Perfect Passthrough (Off)
         - DSD DoP (7EC SDM — DSD64/128/256)
-        - HQ PCM NOS (LNS15 — up to 768 kHz)
-        - BluOS / UPnP DLNA Network Stream
+        - Network Native DSD (UPnP / AMR NAA — DSD64..DSD512)
+        - HQ PCM NOS (20/24-bit LNS15 / NS9 — up to 768 kHz)
+        - BluOS / UPnP DLNA Lossless Network Stream
     validations:
       required: true
   - type: textarea

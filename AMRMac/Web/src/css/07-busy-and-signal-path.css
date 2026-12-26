@@ -277,7 +277,10 @@
 .signal-node-meta {
   font-size: 12px;
   color: #8e8e93;
-  line-height: 1.35;
+  line-height: 1.38;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Prominent Original Track Resolution & Bitrate Pills (especially when NOS / DSD is active) */
@@ -519,6 +522,23 @@ body.tv-mode-open #quality-modal .signal-dsp-telemetry,
 body.standby-landscape-open #quality-modal .signal-dsp-telemetry {
   font-size: 13.5px;
   padding: 7px 12px;
+}
+
+body.tv-mode-open #quality-modal .signal-hires-bridge-banner,
+body.standby-landscape-open #quality-modal .signal-hires-bridge-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  gap: 11px;
+}
+
+body.tv-mode-open #quality-modal .signal-hires-bridge-title,
+body.standby-landscape-open #quality-modal .signal-hires-bridge-title {
+  font-size: 14px;
+}
+
+body.tv-mode-open #quality-modal .signal-hires-bridge-desc,
+body.standby-landscape-open #quality-modal .signal-hires-bridge-desc {
+  font-size: 13px;
 }
 
 body.tv-mode-open #quality-modal .btn-signal-action,
@@ -954,5 +974,96 @@ body.standby-landscape-open #quality-modal .phase-meter-readout {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Disabled External Amp Volume Bar State (Standby / Disconnected / Warming Up) */
+.volume-section.is-amp-disabled {
+  opacity: 0.42;
+}
+
+.volume-section.is-amp-disabled .volume-input,
+.volume-section.is-amp-disabled .btn-volume-mute,
+.volume-section.is-amp-disabled .btn-vol-step,
+.btn-volume-mute:disabled,
+.btn-vol-step:disabled {
+  cursor: not-allowed !important;
+}
+
+/* Signal Path Header Actions, Amp Node Actions & Custom Hardware Topology Stages */
+.modal-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.signal-node-badges-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.signal-node-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.signal-node-dot.warn {
+  background: #ff9f0a;
+  box-shadow: 0 0 8px rgba(255, 159, 10, 0.55);
+}
+
+.signal-node-dot.bad {
+  background: #ff453a;
+  box-shadow: 0 0 8px rgba(255, 69, 58, 0.55);
+}
+
+.signal-node-format.highlight-warn {
+  color: #ffb340;
+  background: rgba(255, 159, 10, 0.15);
+}
+
+.signal-node-format.highlight-bad {
+  color: #ff6961;
+  background: rgba(255, 69, 58, 0.16);
+}
+
+.signal-custom-slot {
+  display: flex;
+  flex-direction: column;
+}
+
+.signal-custom-slot:empty {
+  display: none;
+}
+
+.signal-node.is-custom-stage {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, #141416 100%);
+}
+
+.signal-node-dot.visual-stage {
+  background: #64d2ff;
+  box-shadow: 0 0 8px rgba(100, 210, 255, 0.5);
+}
+
+.signal-node-dot.visual-analog {
+  background: #c084fc;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.5);
+}
+
+.btn-signal-action.is-accent {
+  background: rgba(250, 45, 72, 0.18);
+  border-color: rgba(250, 45, 72, 0.45);
+  color: #ffffff;
+}
+
+.btn-signal-action.is-accent:hover:not(:disabled) {
+  background: rgba(250, 45, 72, 0.28);
 }
 

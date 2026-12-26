@@ -66,7 +66,9 @@ public final class AudioDuckingController: @unchecked Sendable {
         if ExternalAmpTCPController.shared.isActive {
             currentVol = ExternalAmpTCPController.shared.currentVolume
         } else if DLNADiscoveryManager.shared.hasActiveRenderer {
-            currentVol = DLNADiscoveryManager.shared.currentVolume
+            let dlnaMuted = DLNADiscoveryManager.shared.isRendererMuted
+                || PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted })
+            currentVol = dlnaMuted ? 0 : DLNADiscoveryManager.shared.currentVolume
         } else if PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted }) {
             currentVol = 0
         } else {
@@ -181,7 +183,13 @@ public final class AudioDuckingController: @unchecked Sendable {
             return (true, restored)
         }
 
-        if !DLNADiscoveryManager.shared.hasActiveRenderer {
+        if DLNADiscoveryManager.shared.hasActiveRenderer {
+            let dlnaMuted = DLNADiscoveryManager.shared.isRendererMuted
+                || PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted })
+            if dlnaMuted {
+                return (true, 0)
+            }
+        } else {
             let isDLNAMuted = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isDLNAMuted }
             if isDLNAMuted {
                 PlaybackStateStore.shared.withLock {

@@ -47,10 +47,10 @@ extension WLEDDDPController {
         }
         shockwaveRings.removeAll { $0.pos > 1.32 || $0.energy < 0.04 }
 
-        // Spawn a new colored shockwave ring at the center on genuine beat transient edges
+        // Spawn a new colored shockwave ring at the center on genuine beat transient edges (tracks fast double-kick up to ~285 BPM)
         let beatRise = rawBeat - prevBeatForRingTrigger
         prevBeatForRingTrigger = rawBeat
-        if beatRise > 0.11 && rawBeat > 0.24 && (nowMono - lastRingSpawnMono) >= 0.14 {
+        if beatRise > 0.09 && rawBeat > 0.22 && (nowMono - lastRingSpawnMono) >= 0.105 {
             lastRingSpawnMono = nowMono
             let ringEnergy = min(1.0, 0.58 + rawBeat * 0.52)
             let cIdx = nextRingColorIdx % 4

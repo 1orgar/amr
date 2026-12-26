@@ -94,7 +94,12 @@ public final class MusicKitManager: @unchecked Sendable {
     var recentlyAddedLibraryAlbums: [(addedAt: Date, album: AlbumInfo)] = []
     var userLibraryAlbumsCache: (timestamp: Date, albums: [AlbumInfo])? = nil
 
-    let session: URLSession
+    internal let defaultLiveSession: URLSession
+    internal var session: URLSession
+
+    internal var isUsingUnmockedLiveSessionUnderXCTest: Bool {
+        AppStorageProvider.isRunningUnderXCTest && (session === defaultLiveSession)
+    }
 
     static var storageDefaults: UserDefaults {
         if AppStorageProvider.isRunningUnderXCTest {
@@ -213,7 +218,9 @@ public final class MusicKitManager: @unchecked Sendable {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 10.0
         config.timeoutIntervalForResource = 15.0
-        self.session = URLSession(configuration: config)
+        let liveSession = URLSession(configuration: config)
+        self.defaultLiveSession = liveSession
+        self.session = liveSession
 
         let defs = Self.storageDefaults
         self.userToken = loadAndMigrateInitialUserToken(defs: defs)

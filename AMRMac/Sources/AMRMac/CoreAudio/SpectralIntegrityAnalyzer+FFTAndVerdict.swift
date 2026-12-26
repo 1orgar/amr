@@ -83,6 +83,9 @@ extension SpectralIntegrityAnalyzer {
 
         let rmsDb = 20.0 * log10(Double(max(rms, 1e-6)))
         let peakDb = 20.0 * log10(Double(max(peak, 1e-6)))
+        if peak > 1.0e-5 && !isSingleBufferTestMode {
+            lastLiveAudioFrameMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+        }
 
         if countTowardVerdict {
             analyzedFFTFrames += 1
@@ -309,11 +312,14 @@ extension SpectralIntegrityAnalyzer {
             return
         }
 
+        let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+        let hasLiveAudioFlow = isPlayingState || (!isSingleBufferTestMode && lastLiveAudioFrameMono > 0.0 && (nowMono - lastLiveAudioFrameMono) < 0.85)
+
         // Fast path: if the current track (local or cloud) already passed spectral validation in cache,
         // skip all heavy sub-band sorting, brickwall cutoff scanning, and bit-depth checks,
         // keeping live RTA spectrum bands and live EBU R128 / TT DR / Stereo Phase Correlation telemetry.
         if let cached = activeCachedValidation, cached.isAuthentic {
-            let liveBands = isPlayingState
+            let liveBands = hasLiveAudioFlow
                 ? quantizedRtaBandsLocked()
                 : makePreviewBandsForIdleState(nyquist: nyquist)
             let effDr = liveTtDrScore ?? cached.ttDrScore
@@ -396,12 +402,12 @@ extension SpectralIntegrityAnalyzer {
         let needsMoreTrebleEvidence = !isSingleBufferTestMode && isPlayingState && !hasEarlyTopExtension && !hasTreblePresence && (activeMusicalFrames < 16)
 
         if activeMusicalFrames < minMusicalFrames || needsMoreTrebleEvidence {
-            let liveOrIdleBands = isPlayingState
+            let liveOrIdleBands = hasLiveAudioFlow
                 ? quantizedRtaBandsLocked()
                 : makePreviewBandsForIdleState(nyquist: nyquist)
             let khzStr = formatKhz(Double(currentSampleRate))
             let curDrStatus = Self.statusForTtDr(liveTtDrScore)
-            if isPlayingState {
+            if hasLiveAudioFlow {
                 latestResult = SpectralAnalysisInfo(
                     isEnabled: true,
                     isCached: false,

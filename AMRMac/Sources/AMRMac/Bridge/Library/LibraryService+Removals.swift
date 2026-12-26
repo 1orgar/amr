@@ -22,6 +22,26 @@ extension LibraryService {
         guard !uniqueIds.isEmpty else { return 0 }
 
         let targetSet = seen
+        var priorTrackMetaById: [Int: (name: String, artist: String, album: String, hex: String?)] = [:]
+        for id in uniqueIds {
+            let hex = ITLibraryReader.shared.persistentIDHex(forTrackId: id)
+            if let meta = PlaybackStateStore.shared.getTrackMetadata(id: id) {
+                priorTrackMetaById[id] = (meta.name, meta.artist, meta.album, hex)
+            } else if let hex {
+                priorTrackMetaById[id] = ("", "", "", hex)
+            }
+        }
+        lock.lock()
+        if let cached = rawLibrarySongsCache?.tracks {
+            for s in cached {
+                let tid = s.numericId ?? Int(s.id) ?? 0
+                if tid > 0 && targetSet.contains(tid) {
+                    let existingHex = priorTrackMetaById[tid]?.hex ?? ITLibraryReader.shared.persistentIDHex(forTrackId: tid)
+                    priorTrackMetaById[tid] = (s.name, s.artist, s.album, existingHex)
+                }
+            }
+        }
+        lock.unlock()
 
         // Detach matching tracks from active custom / shuffle queues and staged temporary set
         var updatedStagedSnapshot: [Int]? = nil
@@ -106,6 +126,17 @@ extension LibraryService {
         }
 
         if PlaybackRouter.shared.isTestingEnvironment {
+            let deletedTs = Date().timeIntervalSince1970
+            for (_, meta) in priorTrackMetaById {
+                LibraryDeletionTombstoneStore.shared.recordDeletedTrack(
+                    persistentIDHex: meta.hex,
+                    name: meta.name,
+                    artist: meta.artist,
+                    album: meta.album,
+                    deletedAt: deletedTs
+                )
+            }
+            ITLibraryReader.shared.invalidate()
             lock.lock()
             if var cached = rawLibrarySongsCache {
                 cached.tracks.removeAll {
@@ -136,7 +167,11 @@ extension LibraryService {
 
         MusicAppProvider.shared.ensureMusicAppRunning()
 
+        let preDeletionPlaylistTracksSnapshot: [String: [TrackInfo]] = lock.withLock {
+            playlistTracksCache.mapValues(\.tracks)
+        }
         var totalConfirmedDeleted = 0
+        var pendingPlaybackResumeHint: String = ""
         let batchSize = 100
         var startIdx = 0
 
@@ -158,19 +193,29 @@ extension LibraryService {
             let script = """
             tell application "Music"
                 with timeout of 6 seconds
-                    if not (exists library playlist 1) then return -1
+                    if not (exists library playlist 1) then return "-1||AMR_DEL||"
+                    set wasPlayingBefore to false
+                    set prevPl to missing value
+                    set prevPlName to ""
+                    set prevPlClass to ""
+                    set prevTrackIdx to 0
+                    set prevTrackName to ""
+                    set prevTrackArtist to ""
                     try
-                        if player state is not stopped then
-                            set curId to database ID of current track
-                            set curHex to persistent ID of current track
-                            if curId is in {\(idList)} or curHex is in {\(hexList)} then
-                                stop
-                                repeat with qp in (get every user playlist whose name is "Очередь AMR")
-                                    try
-                                        delete qp
-                                    end try
-                                end repeat
-                            end if
+                        if player state is playing then
+                            set wasPlayingBefore to true
+                            try
+                                set prevPl to current playlist
+                                set prevPlName to (name of prevPl)
+                                set prevPlClass to (class of prevPl as string)
+                            end try
+                            try
+                                set prevTrackIdx to (index of current track)
+                            end try
+                            try
+                                set prevTrackName to (name of current track)
+                                set prevTrackArtist to (artist of current track)
+                            end try
                         end if
                     end try
                     set deletedCount to 0
@@ -187,6 +232,26 @@ extension LibraryService {
                                 delete (every track of library playlist 1 whose database ID is tVal)
                             end try
                             try
+                                if (count of (every track of library playlist 1 whose database ID is tVal)) > 0 then
+                                    if wasPlayingBefore and (player state is playing) then
+                                        try
+                                            next track
+                                        end try
+                                        try
+                                            delete (every track of library playlist 1 whose database ID is tVal)
+                                        end try
+                                    end if
+                                    if (count of (every track of library playlist 1 whose database ID is tVal)) > 0 and (player state is not stopped) then
+                                        try
+                                            stop
+                                        end try
+                                        try
+                                            delete (every track of library playlist 1 whose database ID is tVal)
+                                        end try
+                                    end if
+                                end if
+                            end try
+                            try
                                 if (count of (every track of library playlist 1 whose database ID is tVal)) = 0 then
                                     set deletedCount to deletedCount + 1
                                 end if
@@ -197,38 +262,123 @@ extension LibraryService {
                         set pVal to (contents of pid)
                         set existedBefore to false
                         try
-                            if (count of (every track of library playlist 1 whose persistent ID is pVal)) > 0 then
-                                set existedBefore to true
-                            end if
+                            ignoring case
+                                if (count of (every track of library playlist 1 whose persistent ID is pVal)) > 0 then
+                                    set existedBefore to true
+                                end if
+                            end ignoring
                         end try
                         if existedBefore then
                             try
-                                delete (every track of library playlist 1 whose persistent ID is pVal)
+                                ignoring case
+                                    repeat with trk in (get every track of library playlist 1 whose persistent ID is pVal)
+                                        try
+                                            delete trk
+                                        end try
+                                    end repeat
+                                end ignoring
                             end try
                             try
-                                if (count of (every track of library playlist 1 whose persistent ID is pVal)) = 0 then
-                                    set deletedCount to deletedCount + 1
-                                end if
+                                ignoring case
+                                    if (count of (every track of library playlist 1 whose persistent ID is pVal)) > 0 then
+                                        if wasPlayingBefore and (player state is playing) then
+                                            try
+                                                next track
+                                            end try
+                                            try
+                                                repeat with trk in (get every track of library playlist 1 whose persistent ID is pVal)
+                                                    try
+                                                        delete trk
+                                                    end try
+                                                end repeat
+                                            end try
+                                        end if
+                                    end if
+                                end ignoring
                             end try
+                            try
+                                ignoring case
+                                    if (count of (every track of library playlist 1 whose persistent ID is pVal)) > 0 and (player state is not stopped) then
+                                        try
+                                            stop
+                                        end try
+                                        repeat with trk in (get every track of library playlist 1 whose persistent ID is pVal)
+                                            try
+                                                delete trk
+                                            end try
+                                        end repeat
+                                    end if
+                                end ignoring
+                            end try
+                            try
+                                ignoring case
+                                    if (count of (every track of library playlist 1 whose persistent ID is pVal)) = 0 then
+                                        set deletedCount to deletedCount + 1
+                                    end if
+                                end ignoring
+                            end try
+                        else
+                            -- Track came from on-disk ITLibrary snapshot (`persistentHex`) and is ALREADY absent from live Music.app
+                            -- `library playlist 1` (e.g. deleted moments ago before amplibraryd flushed `Music Library.musiclibrary` to disk).
+                            set deletedCount to deletedCount + 1
                         end if
                     end repeat
-                    return deletedCount
+                    set resumeHint to ""
+                    if wasPlayingBefore then
+                        try
+                            if player state is not playing then
+                                set resumedInPlace to false
+                                if prevPl is not missing value and prevPlClass is not "subscription playlist" and prevPlName is not "Буфер AMR" and prevPlName is not "Очередь AMR" then
+                                    try
+                                        set remCnt to (count of tracks of prevPl)
+                                        if remCnt > 0 then
+                                            if prevTrackIdx >= 1 and prevTrackIdx <= remCnt then
+                                                play track prevTrackIdx of prevPl
+                                                set resumedInPlace to true
+                                            else if (song repeat is all) then
+                                                play track 1 of prevPl
+                                                set resumedInPlace to true
+                                            end if
+                                        end if
+                                    end try
+                                end if
+                                if not resumedInPlace then
+                                    set resumeHint to "RESUME||" & prevPlClass & "||" & prevPlName & "||" & (prevTrackIdx as string) & "||" & prevTrackName & "||" & prevTrackArtist
+                                end if
+                            end if
+                        end try
+                    end if
+                    return (deletedCount as string) & "||AMR_DEL||" & resumeHint
                 end timeout
             end tell
             """
 
             if let desc = AppleScriptExecutor.shared.executeDescriptor(script, maxWait: 6.5, reportTimeout: false) {
-                let batchDeleted = Int(desc.int32Value)
-                if batchDeleted > 0 {
-                    totalConfirmedDeleted += batchDeleted
-                } else if let strVal = desc.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-                          let parsed = Int(strVal), parsed > 0 {
-                    totalConfirmedDeleted += parsed
+                let parsed = Self.parseDeletionScriptDescriptor(desc)
+                if parsed.deletedCount > 0 {
+                    totalConfirmedDeleted += parsed.deletedCount
+                }
+                if !parsed.resumeHint.isEmpty {
+                    pendingPlaybackResumeHint = parsed.resumeHint
                 }
             }
             startIdx = endIdx
         }
 
+        if totalConfirmedDeleted > 0 {
+            let deletedTs = Date().timeIntervalSince1970
+            for (_, meta) in priorTrackMetaById {
+                LibraryDeletionTombstoneStore.shared.recordDeletedTrack(
+                    persistentIDHex: meta.hex,
+                    name: meta.name,
+                    artist: meta.artist,
+                    album: meta.album,
+                    deletedAt: deletedTs
+                )
+            }
+        }
+
+        ITLibraryReader.shared.invalidate()
         lock.lock()
         rawLibrarySongsCache = nil
         subscriptionSongsCache = nil
@@ -252,10 +402,325 @@ extension LibraryService {
         lock.unlock()
 
         PlaybackStateStore.shared.invalidateStatusCache()
-        if shouldResumeNextQueueTrack && !PlaybackRouter.shared.isTestingEnvironment {
-            _ = QueueManager.shared.playQueueIndexUnlocked(nextQueueIdxToPlay)
+        if !PlaybackRouter.shared.isTestingEnvironment {
+            resumePlaybackAfterLibraryDeletionIfNeeded(
+                resumeHint: pendingPlaybackResumeHint,
+                shouldResumeCustomQueue: shouldResumeNextQueueTrack,
+                nextCustomQueueIndex: nextQueueIdxToPlay,
+                preDeletionPlaylistTracksSnapshot: preDeletionPlaylistTracksSnapshot
+            )
         }
         return totalConfirmedDeleted
+    }
+
+    internal static func parseDeletionScriptDescriptor(_ desc: NSAppleEventDescriptor) -> (deletedCount: Int, resumeHint: String) {
+        if let rawStr = desc.stringValue, rawStr.contains("||AMR_DEL||") {
+            let parts = rawStr.components(separatedBy: "||AMR_DEL||")
+            let countVal = Int(parts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 0
+            let hint = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            return (countVal, hint)
+        }
+        let intCount = Int(desc.int32Value)
+        if intCount != 0 {
+            return (intCount, "")
+        }
+        if let strVal = desc.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let parsed = Int(strVal) {
+            return (parsed, "")
+        }
+        return (0, "")
+    }
+
+    internal static func resolveNextPlaylistResumeIndex(
+        tracks: [TrackInfo],
+        previousOneBasedIndex: Int,
+        previousTrackName: String,
+        previousTrackArtist: String,
+        repeatMode: String
+    ) -> Int? {
+        guard !tracks.isEmpty else { return nil }
+        let normPrevName = normalizeMatchingTitle(previousTrackName)
+        let normPrevArtist = normalizedArtistName(previousTrackArtist)
+
+        var matchedIdx: Int? = nil
+        if previousOneBasedIndex >= 1 && previousOneBasedIndex <= tracks.count {
+            let candidate = tracks[previousOneBasedIndex - 1]
+            if normPrevName.isEmpty || normalizeMatchingTitle(candidate.name) == normPrevName {
+                matchedIdx = previousOneBasedIndex - 1
+            }
+        }
+        if matchedIdx == nil && !normPrevName.isEmpty {
+            matchedIdx = tracks.firstIndex(where: { item in
+                guard normalizeMatchingTitle(item.name) == normPrevName else { return false }
+                let itemArtist = normalizedArtistName(item.artist)
+                return normPrevArtist.isEmpty || itemArtist.isEmpty || itemArtist == normPrevArtist
+                    || artistMatchesLibraryTarget(trackArtist: item.artist, targetArtist: previousTrackArtist)
+                    || artistMatchesLibraryTarget(trackArtist: previousTrackArtist, targetArtist: item.artist)
+            })
+        }
+        if matchedIdx == nil && previousOneBasedIndex >= 1 {
+            matchedIdx = min(tracks.count - 1, previousOneBasedIndex - 1)
+        }
+
+        let baseIdx = matchedIdx ?? 0
+        if baseIdx + 1 < tracks.count {
+            return baseIdx + 1
+        }
+        if repeatMode.lowercased() == "all" {
+            return 0
+        }
+        return nil
+    }
+
+    internal func resumePlaybackAfterLibraryDeletionIfNeeded(
+        resumeHint: String,
+        shouldResumeCustomQueue: Bool,
+        nextCustomQueueIndex: Int,
+        preDeletionPlaylistTracksSnapshot: [String: [TrackInfo]]
+    ) {
+        if shouldResumeCustomQueue {
+            _ = QueueManager.shared.playQueueIndexUnlocked(nextCustomQueueIndex)
+            return
+        }
+        guard resumeHint.hasPrefix("RESUME||") else { return }
+
+        // 1. If an AMR custom queue (`activeCustomQueue` / `"Буфер AMR"`) was actively playing when `Music.app`
+        //    stopped due to deleting a newly-added library copy of the current catalog song, advance & resume it.
+        let customQueueContext: (isActive: Bool, curIdx: Int, count: Int, repeatMode: String, isPaused: Bool) =
+            PlaybackStateStore.shared.withLock {
+                let s = PlaybackStateStore.shared
+                return (
+                    s.isCustomQueuePlayback && !s.activeCustomQueue.isEmpty,
+                    s.activeCustomQueueIndex,
+                    s.activeCustomQueue.count,
+                    s.repeatMode,
+                    s.isUserPaused
+                )
+            }
+        if customQueueContext.isActive && !customQueueContext.isPaused {
+            let nextIdx: Int? = {
+                if customQueueContext.curIdx + 1 < customQueueContext.count {
+                    return customQueueContext.curIdx + 1
+                }
+                if customQueueContext.repeatMode.lowercased() == "all" && customQueueContext.count > 0 {
+                    return 0
+                }
+                return nil
+            }()
+            if let idx = nextIdx {
+                _ = QueueManager.shared.playQueueIndexUnlocked(idx)
+            }
+            return
+        }
+
+        // 2. Native `Music.app` playlist (e.g. Apple Music `subscription playlist` where `play track k of pl`
+        //    is unsupported via AppleEvents once `Music.app` drops to `stopped`): resume at the next track
+        //    using AMR's cached / fetched playlist track list.
+        let fields = resumeHint.components(separatedBy: "||")
+        guard fields.count >= 6 else { return }
+        let plName = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
+        let prevOneBasedIdx = Int(fields[3].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        let prevTrackName = fields[4]
+        let prevTrackArtist = fields[5]
+
+        guard !plName.isEmpty,
+              !Self.masterLibraryPlaylistNames.contains(plName.lowercased()) else {
+            return
+        }
+
+        let cachedSnapshotTracks = preDeletionPlaylistTracksSnapshot[plName]
+            ?? preDeletionPlaylistTracksSnapshot.first(where: { $0.key.caseInsensitiveCompare(plName) == .orderedSame })?.value
+        let plTracks = (cachedSnapshotTracks?.isEmpty == false)
+            ? cachedSnapshotTracks!
+            : getPlaylistTracks(name: plName)
+        guard !plTracks.isEmpty else { return }
+
+        let (repMode, isShuffled) = PlaybackStateStore.shared.withLock {
+            (PlaybackStateStore.shared.repeatMode, PlaybackStateStore.shared.isShuffleQueueActive)
+        }
+        guard let nextIdx = Self.resolveNextPlaylistResumeIndex(
+            tracks: plTracks,
+            previousOneBasedIndex: prevOneBasedIdx,
+            previousTrackName: prevTrackName,
+            previousTrackArtist: prevTrackArtist,
+            repeatMode: repMode
+        ) else {
+            return
+        }
+
+        NSLog(
+            "[LibraryService] ▶️ Resuming playlist '%@' at track %d/%d after deleting current track '%@' from library",
+            plName,
+            nextIdx + 1,
+            plTracks.count,
+            prevTrackName
+        )
+        if MusicKitManager.shared.hasUserToken {
+            Task.detached(priority: .userInitiated) {
+                _ = await MusicBridge.shared.playSearchResults(
+                    tracks: plTracks,
+                    startIndex: nextIdx,
+                    shuffle: isShuffled,
+                    queueName: plName
+                )
+                WebSocketServer.shared.broadcastStatus(includeQueue: true)
+            }
+        } else {
+            _ = MusicBridge.shared.playCustomTracks(
+                plTracks,
+                startIndex: nextIdx,
+                shuffle: isShuffled,
+                queueName: plName
+            )
+            WebSocketServer.shared.broadcastStatus(includeQueue: true)
+        }
+    }
+
+    internal static func escapeForAppleScriptLiteral(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    internal func fallbackDeleteTracksInMusicAppByMetadata(
+        trackName: String? = nil,
+        albumName: String? = nil,
+        artistName: String? = nil
+    ) -> Int {
+        guard !PlaybackRouter.shared.isTestingEnvironment else { return 0 }
+        let cleanTrack = trackName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanAlbum = albumName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanArtist = artistName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleanTrack.isEmpty || !cleanAlbum.isEmpty || !cleanArtist.isEmpty else { return 0 }
+
+        let preDeletionPlaylistTracksSnapshot: [String: [TrackInfo]] = lock.withLock {
+            playlistTracksCache.mapValues(\.tracks)
+        }
+
+        var clauses: [String] = []
+        if !cleanTrack.isEmpty {
+            clauses.append("name is \"\(Self.escapeForAppleScriptLiteral(cleanTrack))\"")
+        }
+        if !cleanAlbum.isEmpty {
+            clauses.append("album is \"\(Self.escapeForAppleScriptLiteral(cleanAlbum))\"")
+        }
+        if !cleanArtist.isEmpty {
+            clauses.append("artist contains \"\(Self.escapeForAppleScriptLiteral(cleanArtist))\"")
+        }
+        let whereExpr = clauses.joined(separator: " and ")
+
+        let script = """
+        tell application "Music"
+            with timeout of 5 seconds
+                if not (exists library playlist 1) then return "0||AMR_DEL||"
+                set wasPlayingBefore to false
+                set prevPl to missing value
+                set prevPlName to ""
+                set prevPlClass to ""
+                set prevTrackIdx to 0
+                set prevTrackName to ""
+                set prevTrackArtist to ""
+                try
+                    if player state is playing then
+                        set wasPlayingBefore to true
+                        try
+                            set prevPl to current playlist
+                            set prevPlName to (name of prevPl)
+                            set prevPlClass to (class of prevPl as string)
+                        end try
+                        try
+                            set prevTrackIdx to (index of current track)
+                        end try
+                        try
+                            set prevTrackName to (name of current track)
+                            set prevTrackArtist to (artist of current track)
+                        end try
+                    end if
+                end try
+                set deletedCount to 0
+                set hadMatchesBefore to false
+                try
+                    ignoring case
+                        set matchedTracks to (get every track of library playlist 1 whose \(whereExpr))
+                        if (count of matchedTracks) > 0 then
+                            set hadMatchesBefore to true
+                        end if
+                        repeat with trk in matchedTracks
+                            try
+                                delete trk
+                                set deletedCount to deletedCount + 1
+                            end try
+                        end repeat
+                        if hadMatchesBefore and (count of (every track of library playlist 1 whose \(whereExpr))) > 0 then
+                            if wasPlayingBefore and (player state is playing) then
+                                try
+                                    next track
+                                end try
+                                repeat with trk in (get every track of library playlist 1 whose \(whereExpr))
+                                    try
+                                        delete trk
+                                        set deletedCount to deletedCount + 1
+                                    end try
+                                end repeat
+                            end if
+                            if (count of (every track of library playlist 1 whose \(whereExpr))) > 0 and (player state is not stopped) then
+                                try
+                                    stop
+                                end try
+                                repeat with trk in (get every track of library playlist 1 whose \(whereExpr))
+                                    try
+                                        delete trk
+                                        set deletedCount to deletedCount + 1
+                                    end try
+                                end repeat
+                            end if
+                        end if
+                    end ignoring
+                end try
+                set resumeHint to ""
+                if wasPlayingBefore then
+                    try
+                        if player state is not playing then
+                            set resumedInPlace to false
+                            if prevPl is not missing value and prevPlClass is not "subscription playlist" and prevPlName is not "Буфер AMR" and prevPlName is not "Очередь AMR" then
+                                try
+                                    set remCnt to (count of tracks of prevPl)
+                                    if remCnt > 0 then
+                                        if prevTrackIdx >= 1 and prevTrackIdx <= remCnt then
+                                            play track prevTrackIdx of prevPl
+                                            set resumedInPlace to true
+                                        else if (song repeat is all) then
+                                            play track 1 of prevPl
+                                            set resumedInPlace to true
+                                        end if
+                                    end if
+                                end try
+                            end if
+                            if not resumedInPlace then
+                                set resumeHint to "RESUME||" & prevPlClass & "||" & prevPlName & "||" & (prevTrackIdx as string) & "||" & prevTrackName & "||" & prevTrackArtist
+                            end if
+                        end if
+                    end try
+                end if
+                return (deletedCount as string) & "||AMR_DEL||" & resumeHint
+            end timeout
+        end tell
+        """
+        if let desc = AppleScriptExecutor.shared.executeDescriptor(script, maxWait: 5.5, reportTimeout: false) {
+            let parsed = Self.parseDeletionScriptDescriptor(desc)
+            if !parsed.resumeHint.isEmpty {
+                resumePlaybackAfterLibraryDeletionIfNeeded(
+                    resumeHint: parsed.resumeHint,
+                    shouldResumeCustomQueue: false,
+                    nextCustomQueueIndex: 0,
+                    preDeletionPlaylistTracksSnapshot: preDeletionPlaylistTracksSnapshot
+                )
+            }
+            if parsed.deletedCount > 0 {
+                return parsed.deletedCount
+            }
+        }
+        return 0
     }
 
     public func removeTrackFromLibrary(
@@ -278,6 +743,7 @@ extension LibraryService {
             targetDbIds.insert(pid)
         }
 
+        let rawSongs = fetchRawLibrarySongs()
         if !cleanName.isEmpty {
             let exactFoldedName = cleanName.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             let normTargetName = Self.normalizeMatchingTitle(cleanName)
@@ -311,7 +777,6 @@ extension LibraryService {
                 return ids
             }
 
-            let rawSongs = fetchRawLibrarySongs()
             var matchedByMeta = collectMatchingDbIds(from: rawSongs, requireAlbumMatch: hasAlbumFilter)
             if matchedByMeta.isEmpty && hasAlbumFilter {
                 matchedByMeta = collectMatchingDbIds(from: rawSongs, requireAlbumMatch: false)
@@ -331,6 +796,54 @@ extension LibraryService {
             }
         }
 
+        let matchedSongsToDelete = rawSongs.filter { s in
+            let sDbId = s.numericId ?? Int(s.id) ?? 0
+            return sDbId > 0 && targetDbIds.contains(sDbId)
+        }
+        var emptiedAlbums: [(name: String, artist: String)] = []
+        var checkedAlbumKeys = Set<String>()
+        for deletedSong in matchedSongsToDelete {
+            let albName = deletedSong.album.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !albName.isEmpty else { continue }
+            let albKey = MusicKitManager.normalizedAlbumKey(name: albName, artist: deletedSong.artist)
+            guard checkedAlbumKeys.insert(albKey).inserted else { continue }
+            let hasRemainingSibling = rawSongs.contains { other in
+                let oDbId = other.numericId ?? Int(other.id) ?? 0
+                guard oDbId <= 0 || !targetDbIds.contains(oDbId) else { return false }
+                return MusicKitManager.albumMatches(other.album, other.artist, albName, deletedSong.artist)
+            }
+            if !hasRemainingSibling {
+                emptiedAlbums.append((albName, deletedSong.artist))
+            }
+        }
+        if emptiedAlbums.isEmpty && !cleanAlbum.isEmpty {
+            let hasRemainingOnCleanAlbum = rawSongs.contains { other in
+                let oDbId = other.numericId ?? Int(other.id) ?? 0
+                guard oDbId <= 0 || !targetDbIds.contains(oDbId) else { return false }
+                return MusicKitManager.albumMatches(other.album, other.artist, cleanAlbum, cleanArtist)
+            }
+            if !hasRemainingOnCleanAlbum {
+                emptiedAlbums.append((cleanAlbum, cleanArtist))
+            }
+        }
+        var singleReleaseCloudMatch: AlbumInfo? = nil
+        if emptiedAlbums.isEmpty && !cleanName.isEmpty {
+            if let cloudSingle = MusicKitManager.shared.getCachedUserLibraryAlbumMatch(
+                albumId: "",
+                name: cleanName,
+                artist: cleanArtist
+            ), (cloudSingle.trackCount ?? 1) <= 1 {
+                let hasRemaining = rawSongs.contains { other in
+                    let oDbId = other.numericId ?? Int(other.id) ?? 0
+                    guard oDbId <= 0 || !targetDbIds.contains(oDbId) else { return false }
+                    return MusicKitManager.albumMatches(other.album, other.artist, cloudSingle.name, cloudSingle.artist)
+                }
+                if !hasRemaining {
+                    singleReleaseCloudMatch = cloudSingle
+                }
+            }
+        }
+
         PlaybackStateStore.shared.removePermanentlySavedTrack(
             id: cleanId.isEmpty ? nil : cleanId,
             name: cleanName.isEmpty ? nil : cleanName,
@@ -341,15 +854,105 @@ extension LibraryService {
             name: cleanName,
             artist: cleanArtist
         )
+
+        let removedOptimisticCount = removeOptimisticallyAddedSongs(
+            matchingId: cleanId.isEmpty ? nil : cleanId,
+            trackId: trackId,
+            name: cleanName.isEmpty ? nil : cleanName,
+            artist: cleanArtist.isEmpty ? nil : cleanArtist
+        )
+        var deletedCount = deleteLibraryTrackDbIds(Array(targetDbIds))
+        if deletedCount == 0 && !cleanName.isEmpty && !PlaybackRouter.shared.isTestingEnvironment {
+            deletedCount = fallbackDeleteTracksInMusicAppByMetadata(
+                trackName: cleanName,
+                albumName: cleanAlbum.isEmpty ? nil : cleanAlbum,
+                artistName: cleanArtist.isEmpty ? nil : cleanArtist
+            )
+            if deletedCount == 0 && !cleanAlbum.isEmpty {
+                deletedCount = fallbackDeleteTracksInMusicAppByMetadata(
+                    trackName: cleanName,
+                    albumName: nil,
+                    artistName: cleanArtist.isEmpty ? nil : cleanArtist
+                )
+            }
+            if deletedCount > 0 {
+                invalidateLibrarySongsCache()
+            }
+        }
+        if deletedCount == 0 && removedOptimisticCount > 0 {
+            deletedCount = removedOptimisticCount
+            invalidateLibrarySongsCache()
+        }
+
+        if deletedCount > 0 {
+            let deletedTs = Date().timeIntervalSince1970
+            if !cleanName.isEmpty {
+                if cleanAlbum.isEmpty {
+                    LibraryDeletionTombstoneStore.shared.recordDeletedTrackUnscopedAndScoped(
+                        catalogId: cleanId.isEmpty ? nil : cleanId,
+                        name: cleanName,
+                        artist: cleanArtist,
+                        deletedAt: deletedTs
+                    )
+                } else {
+                    LibraryDeletionTombstoneStore.shared.recordDeletedTrack(
+                        catalogId: cleanId.isEmpty ? nil : cleanId,
+                        name: cleanName,
+                        artist: cleanArtist,
+                        album: cleanAlbum,
+                        deletedAt: deletedTs
+                    )
+                }
+            }
+            for alb in emptiedAlbums {
+                let cloudMatch = MusicKitManager.shared.getCachedUserLibraryAlbumMatch(
+                    albumId: "",
+                    name: alb.name,
+                    artist: alb.artist
+                )
+                _ = MusicKitManager.shared.removeRecordedAlbumFromLibrary(
+                    albumId: cloudMatch?.id,
+                    name: alb.name,
+                    artist: alb.artist
+                )
+                LibraryDeletionTombstoneStore.shared.recordDeletedAlbum(
+                    albumId: cloudMatch?.id,
+                    catalogAlbumId: cloudMatch?.catalogAlbumId,
+                    name: alb.name,
+                    artist: alb.artist,
+                    deletedAt: deletedTs
+                )
+            }
+            if let cloudSingle = singleReleaseCloudMatch {
+                _ = MusicKitManager.shared.removeRecordedAlbumFromLibrary(
+                    albumId: cloudSingle.id,
+                    name: cloudSingle.name,
+                    artist: cloudSingle.artist
+                )
+                LibraryDeletionTombstoneStore.shared.recordDeletedAlbum(
+                    albumId: cloudSingle.id,
+                    catalogAlbumId: cloudSingle.catalogAlbumId,
+                    name: cloudSingle.name,
+                    artist: cloudSingle.artist,
+                    deletedAt: deletedTs
+                )
+            }
+        }
         MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
 
-        return deleteLibraryTrackDbIds(Array(targetDbIds))
+        return deletedCount
     }
 
     public func removeAlbumFromLibrary(albumId: String? = nil, name: String, artist: String = "") -> Int {
         let cleanId = albumId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let matchedCloudAlbum = MusicKitManager.shared.getCachedUserLibraryAlbumMatch(
+            albumId: cleanId,
+            name: cleanName,
+            artist: cleanArtist
+        )
 
         var targetDbIds = Set<Int>()
         if let aid = Int(cleanId), aid > 0, aid < 10_000_000 {
@@ -378,17 +981,49 @@ extension LibraryService {
         }
 
         let removedFromRecentCloud = MusicKitManager.shared.removeRecordedAlbumFromLibrary(
-            albumId: cleanId.isEmpty ? nil : cleanId,
+            albumId: cleanId.isEmpty ? matchedCloudAlbum?.id : cleanId,
             name: cleanName,
             artist: cleanArtist
         )
-        let deletedCount = deleteLibraryTrackDbIds(Array(targetDbIds))
-        return max(deletedCount, removedFromRecentCloud ? 1 : 0)
+        var deletedCount = deleteLibraryTrackDbIds(Array(targetDbIds))
+        if deletedCount == 0 && !cleanName.isEmpty && !PlaybackRouter.shared.isTestingEnvironment {
+            deletedCount = fallbackDeleteTracksInMusicAppByMetadata(
+                albumName: cleanName,
+                artistName: cleanArtist.isEmpty ? nil : cleanArtist
+            )
+            if deletedCount > 0 {
+                invalidateLibrarySongsCache()
+            }
+        }
+
+        let removedOptimisticAlbumSongs = removeOptimisticallyAddedSongs(
+            artist: cleanArtist.isEmpty ? nil : cleanArtist,
+            albumOnly: cleanName.isEmpty ? (matchedCloudAlbum?.name ?? "") : cleanName
+        )
+        let effectiveDeleted = max(
+            deletedCount,
+            max(removedOptimisticAlbumSongs, (removedFromRecentCloud || matchedCloudAlbum != nil) ? 1 : 0)
+        )
+        if effectiveDeleted > 0 {
+            LibraryDeletionTombstoneStore.shared.recordDeletedAlbum(
+                albumId: cleanId.isEmpty ? matchedCloudAlbum?.id : cleanId,
+                catalogAlbumId: matchedCloudAlbum?.catalogAlbumId,
+                name: cleanName.isEmpty ? (matchedCloudAlbum?.name ?? "") : cleanName,
+                artist: cleanArtist.isEmpty ? (matchedCloudAlbum?.artist ?? "") : cleanArtist
+            )
+            invalidateLibrarySongsCache()
+            MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
+        }
+        return effectiveDeleted
     }
 
     public func removeArtistFromLibrary(artist: String) -> Int {
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanArtist.isEmpty else { return 0 }
+
+        let hadCloudArtistAlbums = MusicKitManager.shared.getCachedUserLibraryAlbumsSnapshot().contains {
+            Self.artistMatchesLibraryTarget(trackArtist: $0.artist, targetArtist: cleanArtist)
+        }
 
         var targetDbIds = Set<Int>()
         func collectArtistTrackIds(from songs: [TrackInfo]) {
@@ -412,8 +1047,24 @@ extension LibraryService {
         }
 
         let removedRecentAlbums = MusicKitManager.shared.removeRecordedAlbumsForArtistFromLibrary(artist: cleanArtist)
-        let deletedCount = deleteLibraryTrackDbIds(Array(targetDbIds))
-        return max(deletedCount, removedRecentAlbums)
+        var deletedCount = deleteLibraryTrackDbIds(Array(targetDbIds))
+        if deletedCount == 0 && !PlaybackRouter.shared.isTestingEnvironment {
+            deletedCount = fallbackDeleteTracksInMusicAppByMetadata(artistName: cleanArtist)
+            if deletedCount > 0 {
+                invalidateLibrarySongsCache()
+            }
+        }
+        let removedOptimisticArtistSongs = removeOptimisticallyAddedSongs(artistOnly: cleanArtist)
+        let effectiveDeleted = max(
+            deletedCount,
+            max(removedOptimisticArtistSongs, max(removedRecentAlbums, hadCloudArtistAlbums ? 1 : 0))
+        )
+        if effectiveDeleted > 0 {
+            LibraryDeletionTombstoneStore.shared.recordDeletedArtist(artist: cleanArtist)
+            invalidateLibrarySongsCache()
+            MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
+        }
+        return effectiveDeleted
     }
 
     public func removePlaylistFromLibrary(

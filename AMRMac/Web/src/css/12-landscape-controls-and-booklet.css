@@ -24,7 +24,7 @@
   #standby-btn-ai-curator,
   #standby-btn-queue,
   #standby-btn-library,
-  #standby-btn-wled-toggle,
+  #standby-btn-display-settings,
   #btn-close-standby,
   #standby-wled-badge,
   #standby-ai-modal,
@@ -620,4 +620,142 @@
     gap: 12px;
   }
 }
+
+/* Roon-Style Interactive Booklet & Studio Credits Chips */
+.booklet-clickable-artist {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.15s ease, text-decoration-color 0.15s ease;
+  text-decoration: underline;
+  text-decoration-color: rgba(250, 45, 72, 0.35);
+  text-underline-offset: 3px;
+}
+
+.booklet-clickable-artist:hover {
+  opacity: 0.88;
+  text-decoration-color: #fa2d48;
+}
+
+.booklet-clickable-track-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: color 0.15s ease;
+}
+
+.booklet-clickable-track-btn:hover {
+  color: #fa2d48;
+}
+
+.booklet-credits-matrix-card {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.booklet-credits-matrix-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.booklet-credits-matrix-hint {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.54);
+}
+
+.booklet-credits-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.booklet-credits-group-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.booklet-credits-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.booklet-credit-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #f2f2f7;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  touch-action: manipulation;
+}
+
+.booklet-credit-chip:hover {
+  background: rgba(250, 45, 72, 0.16);
+  border-color: rgba(250, 45, 72, 0.45);
+  color: #ffffff;
+}
+
+.booklet-credit-chip:active {
+  transform: scale(0.96);
+}
+
+.booklet-credit-chip.is-studio {
+  background: rgba(10, 132, 255, 0.1);
+  border-color: rgba(10, 132, 255, 0.28);
+}
+
+.booklet-credit-chip.is-studio:hover {
+  background: rgba(10, 132, 255, 0.2);
+  border-color: rgba(10, 132, 255, 0.5);
+}
+
+.booklet-credit-role {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.booklet-native-credit-row-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
 

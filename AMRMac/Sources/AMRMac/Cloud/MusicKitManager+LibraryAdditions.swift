@@ -42,6 +42,7 @@ extension MusicKitManager {
     }
 
     public func addPlaylistToLibrary(playlistId: String, name: String = "", tracks: [TrackInfo] = []) async -> Bool {
+        guard !isUsingUnmockedLiveSessionUnderXCTest else { return false }
         var targetId = playlistId.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let devToken = getDeveloperToken()
@@ -187,6 +188,7 @@ extension MusicKitManager {
     }
 
     public func addAlbumToLibrary(albumId: String, name: String, artist: String, tracks: [TrackInfo] = []) async -> Bool {
+        guard !isUsingUnmockedLiveSessionUnderXCTest else { return false }
         let cleanId = albumId.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -16,8 +16,18 @@ public final class PlaybackRouter: @unchecked Sendable {
     private init() {}
 
     public var urlOpener: ((URL) -> Bool)? = nil
+    private let testingOverrideLock = NSLock()
+    private var _overrideIsTestingEnvironmentForTesting: Bool? = nil
+
+    internal var overrideIsTestingEnvironmentForTesting: Bool? {
+        get { testingOverrideLock.withLock { _overrideIsTestingEnvironmentForTesting } }
+        set { testingOverrideLock.withLock { _overrideIsTestingEnvironmentForTesting = newValue } }
+    }
 
     public var isTestingEnvironment: Bool {
+        if let override = testingOverrideLock.withLock({ _overrideIsTestingEnvironmentForTesting }) {
+            return override
+        }
         return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
                ProcessInfo.processInfo.environment["XCInjectBundleInto"] != nil ||
                NSClassFromString("XCTestCase") != nil
@@ -109,7 +119,7 @@ public final class PlaybackRouter: @unchecked Sendable {
             return opener(url)
         }
 
-        if isTestingEnvironment {
+        if isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
             return true
         }
 
@@ -350,9 +360,24 @@ public final class PlaybackRouter: @unchecked Sendable {
         end tell
         """
 
+        let shouldGatePlaylistTeardown = !isTestingEnvironment && urlOpener == nil
+        if shouldGatePlaylistTeardown {
+            BitPerfectLogMonitor.shared.beginExplicitTrackSwitch()
+        }
         let (ok, res) = AppleScriptExecutor.shared.execute(script, maxWait: 2.3, reportTimeout: false)
         NSLog("[PlaybackRouter] 🎵 playPlaylist pl='%@' ok=%d res='%@'", pl, ok ? 1 : 0, res ?? "nil")
-        if ok, res?.trimmingCharacters(in: .whitespacesAndNewlines) == "ok" {
+        let playlistStarted = ok && (res?.trimmingCharacters(in: .whitespacesAndNewlines) == "ok")
+        if shouldGatePlaylistTeardown {
+            if playlistStarted {
+                BitPerfectLogMonitor.shared.preLockExpectedTrackDuringExplicitSwitch(
+                    trackKey: nil,
+                    maxPostPlayTeardownSuppression: 0.22
+                )
+            } else {
+                BitPerfectLogMonitor.shared.endExplicitTrackSwitch(trackKey: nil)
+            }
+        }
+        if playlistStarted {
             if let app = MusicAppProvider.shared.getMusicApp() {
                 app.shuffleEnabled = shuffle
                 if applePlaylistRepeat == "one" { app.songRepeat = .one }

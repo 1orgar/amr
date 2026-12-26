@@ -92,7 +92,7 @@ extension TrellisViterbiModulator {
                 withUnsafeMutablePointer(to: &slot) { sPtr in
                     amr_sdm7_radix4_m1_neon(
                         inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
-                        dsdOutputBytes, isiFlag, ditherAmp, cPtr,
+                        dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
                         sPtr, &peakAmp, &rng0, &rng1
                     )
                 }
@@ -114,14 +114,27 @@ extension TrellisViterbiModulator {
             return (false, initialCurCount, initialPeakAmp, initialPrngS0, initialPrngS1)
         }
 
-        let useCompactM2 = (maxSurvivors <= 2)
-            || (maxSurvivors <= 8 && coeffs.outOfBandGain <= 1.54 && coeffs.sampleRateHz >= 11_289_600)
-        let width = useCompactM2 ? 2 : 4
+        // Honest 4-tier Radix-4 hardware SIMD dispatch (DSD64 / DSD128 / DSD256):
+        // - M=1  -> amr_sdm7_radix4_m1_neon (1 survivor  x 4 Radix-4 branches =  4 trajectories/pair)
+        // - M=4  -> amr_sdm7_radix4_m2_neon (2 survivors x 4 Radix-4 branches =  8 trajectories/pair, L=20)
+        // - M=8  -> amr_sdm7_radix4_m4_neon (4 survivors x 4 Radix-4 branches = 16 trajectories/pair, L=20)
+        // - M=16 -> amr_sdm7_radix4_m8_neon (8 survivors x 4 Radix-4 branches = 32 trajectories/pair, L=20)
+        let width: Int
+        if maxSurvivors <= 4 {
+            width = 2
+        } else if maxSurvivors <= 8 {
+            width = 4
+        } else {
+            width = 8
+        }
         var curCount32 = Int32(min(max(initialCurCount, 1), width))
 
-        var bank = (AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC())
+        var bank = (
+            AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC(),
+            AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC(), AMRSDM7SlotC()
+        )
         let handled: Int32 = withUnsafeMutablePointer(to: &bank) { bankRaw in
-            bankRaw.withMemoryRebound(to: AMRSDM7SlotC.self, capacity: 4) { sPtr in
+            bankRaw.withMemoryRebound(to: AMRSDM7SlotC.self, capacity: 8) { sPtr in
                 for k in 0..<width {
                     let srcIdx = k < initialCurCount ? k : 0
                     let p = survAPtr[srcIdx]
@@ -134,14 +147,20 @@ extension TrellisViterbiModulator {
                     )
                 }
                 let rc: Int32 = withUnsafePointer(to: &cCoeffs) { cPtr in
-                    if useCompactM2 {
+                    if width == 2 {
                         return amr_sdm7_radix4_m2_neon(
                             inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
                             dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
                             sPtr, &curCount32, &peakAmp, &rng0, &rng1
                         )
-                    } else {
+                    } else if width == 4 {
                         return amr_sdm7_radix4_m4_neon(
+                            inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
+                            dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
+                            sPtr, &curCount32, &peakAmp, &rng0, &rng1
+                        )
+                    } else {
+                        return amr_sdm7_radix4_m8_neon(
                             inputSamples, Int32(sampleCount), Int32(byteCount), tailNextSample,
                             dsdOutputBytes, Int32(L), isiFlag, ditherAmp, cPtr,
                             sPtr, &curCount32, &peakAmp, &rng0, &rng1
@@ -364,6 +383,27 @@ extension TrellisViterbiModulator {
 
         // Быстрый стационарный тракт (>99.999% времени воспроизведения, когда морфинг профиля не активен)
         if transRemInitial == 0 {
+            if isDynamicEC512Enabled && activeRate == .dsd512 {
+                let baseCoeffs = SDM7CoefficientBank.lookup(
+                    profile: activeProfile,
+                    rate: .dsd512,
+                    grid: activeGrid
+                )
+                processSteadyBlockDynamicEC512(
+                    inputSamples: inputSamples,
+                    sampleCount: sampleCount,
+                    byteCount: byteCount,
+                    tailNextSample: tailNextSample,
+                    dsdOutputBytes: dsdOutputBytes,
+                    maxSurvivors: maxSurvivors,
+                    L: L,
+                    isiOn: isiOn,
+                    ditherAmp: ditherAmp,
+                    baseCoeffs: baseCoeffs,
+                    scratchRaw: scratchRaw
+                )
+                return
+            }
             let steadyCoeffs = activeCoefficients
             let neonRes = withUnsafeMutablePointer(to: &survivors) { survARaw in
                 survARaw.withMemoryRebound(to: TrellisCandidatePath.self, capacity: 16) { survAPtr in
@@ -401,6 +441,7 @@ extension TrellisViterbiModulator {
                             byteCount: byteCount,
                             tailNextSample: tailNextSample,
                             dsdOutputBytes: dsdOutputBytes,
+                            L: L,
                             isiOn: isiOn,
                             ditherAmp: ditherAmp,
                             coeffs: steadyCoeffs,
@@ -473,15 +514,137 @@ extension TrellisViterbiModulator {
         }
 
         var transRem = transRemInitial
-
-        // Переходный тракт (5 мс морфинг коэффициентов при живом переключении профиля)
-        var expanded = TrellisExpandedBank32()
-        var rankBank = TrellisRankScoreBank32()
-        var idxBank = TrellisIndexBank32()
-        let transTot = transitionTotalSamples
+        let transTot = max(1, transitionTotalSamples)
         var actCoeffs = activeCoefficients
         let srcCoeffs = sourceCoefficients
         let tgtCoeffs = targetCoefficients
+
+        // Аппаратный SIMD-морфинг (ARM64 NEON / x86_64 AVX2) кусочно-гладкими подблоками по 16 байт
+        // (128 тактов DSD = 10.4 мкс @ DSD256, частота обновления матриц 96 кГц — выше звукового диапазона,
+        // 0 щелчков, 0 пиков нагрузки на M1/Intel и сохранение точной ширины выживших Radix-4):
+        let simdMorphHandled: Bool = withUnsafeMutablePointer(to: &survivors) { survARaw in
+            survARaw.withMemoryRebound(to: TrellisCandidatePath.self, capacity: 16) { survAPtr in
+                var doneBytes = 0
+                var s0 = localPrng.s0
+                var s1 = localPrng.s1
+                let morphChunkBytes = 16 // 128 DSD samples
+
+                var prevMorphCoeffs = actCoeffs
+
+                while doneBytes < byteCount && transRem > 0 {
+                    let remMorphBytes = max(1, (transRem + 7) >> 3)
+                    let subBytes = min(morphChunkBytes, min(byteCount - doneBytes, remMorphBytes))
+                    let subSamples = subBytes << 3
+                    let startSample = doneBytes << 3
+                    let subTail = (startSample + subSamples < sampleCount)
+                        ? inputSamples[startSample + subSamples]
+                        : tailNextSample
+
+                    let midRem = max(0.0, Double(transRem) - Double(subSamples) * 0.5)
+                    let progress = 1.0 - (midRem / Double(transTot))
+                    let interpCoeffs = srcCoeffs.gaugeCovariantInterpolated(to: tgtCoeffs, t: progress)
+                    Self.rescaleSurvivorsForGaugeStep(
+                        survPtr: survAPtr,
+                        count: curCount,
+                        from: prevMorphCoeffs,
+                        to: interpCoeffs
+                    )
+                    prevMorphCoeffs = interpCoeffs
+
+                    let subRes = Self.tryDispatchRadix4NEON(
+                        inputSamples: inputSamples.advanced(by: startSample),
+                        sampleCount: subSamples,
+                        byteCount: subBytes,
+                        tailNextSample: subTail,
+                        dsdOutputBytes: dsdOutputBytes.advanced(by: doneBytes),
+                        maxSurvivors: maxSurvivors,
+                        L: L,
+                        isiOn: isiOn,
+                        ditherAmp: ditherAmp,
+                        coeffs: interpCoeffs,
+                        survAPtr: survAPtr,
+                        initialCurCount: curCount,
+                        initialPeakAmp: peakAmp,
+                        initialPrngS0: s0,
+                        initialPrngS1: s1
+                    )
+                    if !subRes.handled {
+                        return false
+                    }
+                    curCount = subRes.curCount
+                    peakAmp = subRes.peakAmp
+                    s0 = subRes.prngS0
+                    s1 = subRes.prngS1
+                    doneBytes += subBytes
+                    if transRem > subSamples {
+                        transRem -= subSamples
+                        let endProgress = 1.0 - (Double(transRem) / Double(transTot))
+                        actCoeffs = srcCoeffs.gaugeCovariantInterpolated(to: tgtCoeffs, t: endProgress)
+                    } else {
+                        transRem = 0
+                        actCoeffs = tgtCoeffs
+                    }
+                    Self.rescaleSurvivorsForGaugeStep(
+                        survPtr: survAPtr,
+                        count: curCount,
+                        from: prevMorphCoeffs,
+                        to: actCoeffs
+                    )
+                    prevMorphCoeffs = actCoeffs
+                }
+
+                if doneBytes < byteCount {
+                    let remBytes = byteCount - doneBytes
+                    let remSamples = remBytes << 3
+                    let startSample = doneBytes << 3
+                    let tailRes = Self.tryDispatchRadix4NEON(
+                        inputSamples: inputSamples.advanced(by: startSample),
+                        sampleCount: remSamples,
+                        byteCount: remBytes,
+                        tailNextSample: tailNextSample,
+                        dsdOutputBytes: dsdOutputBytes.advanced(by: doneBytes),
+                        maxSurvivors: maxSurvivors,
+                        L: L,
+                        isiOn: isiOn,
+                        ditherAmp: ditherAmp,
+                        coeffs: actCoeffs,
+                        survAPtr: survAPtr,
+                        initialCurCount: curCount,
+                        initialPeakAmp: peakAmp,
+                        initialPrngS0: s0,
+                        initialPrngS1: s1
+                    )
+                    if !tailRes.handled {
+                        return false
+                    }
+                    curCount = tailRes.curCount
+                    peakAmp = tailRes.peakAmp
+                    s0 = tailRes.prngS0
+                    s1 = tailRes.prngS1
+                }
+
+                localPrng = Xoroshiro128Plus(seed0: s0, seed1: s1)
+                return true
+            }
+        }
+
+        if simdMorphHandled {
+            activeSurvivorCount = curCount
+            peakIntegratorAmplitude = peakAmp
+            prng = localPrng
+            transitionSamplesRemaining = transRem
+            activeCoefficients = actCoeffs
+            if transRem == 0 && activeRate == .dsd512 {
+                dynamicEC512State.polePosition = 2.0
+                dynamicEC512State.currentOBG = actCoeffs.outOfBandGain
+            }
+            return
+        }
+
+        // Резервный переходный тракт для платформ без аппаратных C SIMD ядер
+        var expanded = TrellisExpandedBank32()
+        var rankBank = TrellisRankScoreBank32()
+        var idxBank = TrellisIndexBank32()
 
         withUnsafeMutablePointer(to: &survivors) { survRaw in
             survRaw.withMemoryRebound(to: TrellisCandidatePath.self, capacity: 16) { survPtr in
@@ -567,5 +730,9 @@ extension TrellisViterbiModulator {
         prng = localPrng
         transitionSamplesRemaining = transRem
         activeCoefficients = actCoeffs
+        if transRem == 0 && activeRate == .dsd512 {
+            dynamicEC512State.polePosition = 2.0
+            dynamicEC512State.currentOBG = actCoeffs.outOfBandGain
+        }
     }
 }

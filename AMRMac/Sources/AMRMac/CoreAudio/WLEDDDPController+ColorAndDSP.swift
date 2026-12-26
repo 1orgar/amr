@@ -252,6 +252,7 @@ extension WLEDDDPController {
     internal func resetAudioFilterState() {
         os_unfair_lock_lock(&rtFilterSpinLock)
         rtFilterSampleRate = 0
+        lp68Stage1 = 0.0
         lp110Stage1 = 0.0
         lp110Stage2 = 0.0
         lp1800Stage1 = 0.0
@@ -259,18 +260,95 @@ extension WLEDDDPController {
         os_unfair_lock_unlock(&rtFilterSpinLock)
 
         os_unfair_lock_lock(&rtSpinLock)
+        rtRawFastSub = 0.0
+        rtRawSlowSub = 0.0
+        rtPrevRawSub = 0.0
+        rtRawFastBass = 0.0
+        rtRawSlowBass = 0.0
+        rtPrevRawBass = 0.0
+        rtRawFastMid = 0.0
+        rtRawSlowMid = 0.0
+        rtPrevRawMid = 0.0
+        rtRawFastHigh = 0.0
+        rtRawSlowHigh = 0.0
+        rtPrevRawHigh = 0.0
         rtFastBass = 0.0
         rtSlowBass = 0.0
         rtFastMid = 0.0
         rtSlowMid = 0.0
         rtFastHigh = 0.0
+        rtSlowHigh = 0.0
         rtPrevNormBass = 0.0
         rtPrevNormMid = 0.0
         rtBassLevel = 0.0
         rtMidLevel = 0.0
         rtHighLevel = 0.0
         rtBeatPulse = 0.0
+        rtPeakBassSinceRead = 0.0
+        rtPeakMidSinceRead = 0.0
+        rtPeakHighSinceRead = 0.0
+        rtPeakBeatSinceRead = 0.0
+        rtAvSyncResetGeneration &+= 1
         os_unfair_lock_unlock(&rtSpinLock)
+    }
+
+    /// Lightweight (~5 ns) liveness heartbeat from CoreAudio IOProc during long digital silence (`silentRun > 48`)
+    /// so `hasLiveLocalTap` stays true throughout dramatic silent breakdowns without running biquad math.
+    @inline(__always)
+    public func notifyRealTimeTapAliveWhileSilent() {
+        os_unfair_lock_lock(&rtSpinLock)
+        if rtAudioHookActive {
+            rtLastTapCallbackMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
+        }
+        os_unfair_lock_unlock(&rtSpinLock)
+    }
+
+    /// Decays real-time WLED envelopes cleanly while `AudioProcessTapService` holds a transition/DAC muting guard
+    /// (`forceSilentBlock == true`), preventing pre-transition muted audio from flashing LEDs prematurely.
+    @inline(__always)
+    public func notifyRealTimeTapSilence(frameCount: Int, sampleRate: Int) {
+        guard frameCount > 0 else { return }
+        os_unfair_lock_lock(&rtSpinLock)
+        let active = rtAudioHookActive
+        os_unfair_lock_unlock(&rtSpinLock)
+        guard active else { return }
+        let sr = max(44_100, sampleRate)
+        commitRealTimeBandBlock(
+            rmsSub: 0.0,
+            rmsBass: 0.0,
+            rmsMid: 0.0,
+            rmsHigh: 0.0,
+            peakAbs: 0.0,
+            blockDurationSec: Double(frameCount) / Double(sr)
+        )
+    }
+
+    /// Atomically reads current real-time envelopes combined with the inter-frame peak-hold latch (`rtPeak*SinceRead`),
+    /// clearing the peak-hold accumulators so transient hits inside 4096-frame tap buffers never decay between frame ticks.
+    @inline(__always)
+    internal func consumeRealTimeTelemetrySnapshot() -> (
+        bass: Double,
+        mid: Double,
+        high: Double,
+        beat: Double,
+        lastTapMono: Double,
+        lastNonSilentMono: Double,
+        resetGen: UInt64
+    ) {
+        os_unfair_lock_lock(&rtSpinLock)
+        let bass = max(rtBassLevel, rtPeakBassSinceRead)
+        let mid = max(rtMidLevel, rtPeakMidSinceRead)
+        let high = max(rtHighLevel, rtPeakHighSinceRead)
+        let beat = max(rtBeatPulse, rtPeakBeatSinceRead)
+        rtPeakBassSinceRead = 0.0
+        rtPeakMidSinceRead = 0.0
+        rtPeakHighSinceRead = 0.0
+        rtPeakBeatSinceRead = 0.0
+        let lastTap = rtLastTapCallbackMono
+        let lastNonSilent = rtLastNonSilentMono
+        let resetGen = rtAvSyncResetGeneration
+        os_unfair_lock_unlock(&rtSpinLock)
+        return (bass, mid, high, beat, lastTap, lastNonSilent, resetGen)
     }
 
     /// Real-time non-interleaved Float32 tap hook (sub-sliced into <=256-frame / ~5.3 ms windows, zero heap allocations).
@@ -288,6 +366,7 @@ extension WLEDDDPController {
 
         let sr = max(44_100, sampleRate)
         let dt = 1.0 / Double(sr)
+        let alpha68 = dt / ((1.0 / (2.0 * Double.pi * 68.0)) + dt)
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
@@ -297,6 +376,7 @@ extension WLEDDDPController {
         while offset < frameCount {
             let chunkFrames = min(maxSubFrames, frameCount - offset)
             let endIdx = offset + chunkFrames
+            var sSubSq: Double = 0.0
             var sBassSq: Double = 0.0
             var sMidSq: Double = 0.0
             var sHighSq: Double = 0.0
@@ -305,11 +385,13 @@ extension WLEDDDPController {
             os_unfair_lock_lock(&rtFilterSpinLock)
             if rtFilterSampleRate != sr {
                 rtFilterSampleRate = sr
+                lp68Stage1 = 0.0
                 lp110Stage1 = 0.0
                 lp110Stage2 = 0.0
                 lp1800Stage1 = 0.0
                 lp1800Stage2 = 0.0
             }
+            var sub1 = lp68Stage1
             var b1 = lp110Stage1
             var b2 = lp110Stage2
             var m1 = lp1800Stage1
@@ -322,6 +404,7 @@ extension WLEDDDPController {
 
                 b1 += alpha110 * (mono - b1)
                 b2 += alpha110 * (b1 - b2)
+                sub1 += alpha68 * (b2 - sub1)
                 m1 += alpha1800 * (mono - m1)
                 m2 += alpha1800 * (m1 - m2)
 
@@ -329,21 +412,25 @@ extension WLEDDDPController {
                 let mid = m2 - b2
                 let high = mono - m2
 
+                sSubSq += sub1 * sub1
                 sBassSq += bass * bass
                 sMidSq += mid * mid
                 sHighSq += high * high
             }
 
+            lp68Stage1 = sub1
             lp110Stage1 = b1
             lp110Stage2 = b2
             lp1800Stage1 = m1
             lp1800Stage2 = m2
             os_unfair_lock_unlock(&rtFilterSpinLock)
 
+            let invFrames = 1.0 / Double(chunkFrames)
             commitRealTimeBandBlock(
-                rmsBass: sqrt(sBassSq / Double(chunkFrames)),
-                rmsMid: sqrt(sMidSq / Double(chunkFrames)),
-                rmsHigh: sqrt(sHighSq / Double(chunkFrames)),
+                rmsSub: sqrt(sSubSq * invFrames),
+                rmsBass: sqrt(sBassSq * invFrames),
+                rmsMid: sqrt(sMidSq * invFrames),
+                rmsHigh: sqrt(sHighSq * invFrames),
                 peakAbs: peakAbs,
                 blockDurationSec: Double(chunkFrames) * dt
             )
@@ -366,6 +453,7 @@ extension WLEDDDPController {
 
         let sr = max(44_100, sampleRate)
         let dt = 1.0 / Double(sr)
+        let alpha68 = dt / ((1.0 / (2.0 * Double.pi * 68.0)) + dt)
         let alpha110 = dt / ((1.0 / (2.0 * Double.pi * 110.0)) + dt)
         let alpha1800 = dt / ((1.0 / (2.0 * Double.pi * 1800.0)) + dt)
 
@@ -375,6 +463,7 @@ extension WLEDDDPController {
         while offset < frameCount {
             let chunkFrames = min(maxSubFrames, frameCount - offset)
             let endIdx = offset + chunkFrames
+            var sSubSq: Double = 0.0
             var sBassSq: Double = 0.0
             var sMidSq: Double = 0.0
             var sHighSq: Double = 0.0
@@ -383,11 +472,13 @@ extension WLEDDDPController {
             os_unfair_lock_lock(&rtFilterSpinLock)
             if rtFilterSampleRate != sr {
                 rtFilterSampleRate = sr
+                lp68Stage1 = 0.0
                 lp110Stage1 = 0.0
                 lp110Stage2 = 0.0
                 lp1800Stage1 = 0.0
                 lp1800Stage2 = 0.0
             }
+            var sub1 = lp68Stage1
             var b1 = lp110Stage1
             var b2 = lp110Stage2
             var m1 = lp1800Stage1
@@ -402,6 +493,7 @@ extension WLEDDDPController {
 
                     b1 += alpha110 * (mono - b1)
                     b2 += alpha110 * (b1 - b2)
+                    sub1 += alpha68 * (b2 - sub1)
                     m1 += alpha1800 * (mono - m1)
                     m2 += alpha1800 * (m1 - m2)
 
@@ -409,6 +501,7 @@ extension WLEDDDPController {
                     let mid = m2 - b2
                     let high = mono - m2
 
+                    sSubSq += sub1 * sub1
                     sBassSq += bass * bass
                     sMidSq += mid * mid
                     sHighSq += high * high
@@ -421,6 +514,7 @@ extension WLEDDDPController {
 
                     b1 += alpha110 * (mono - b1)
                     b2 += alpha110 * (b1 - b2)
+                    sub1 += alpha68 * (b2 - sub1)
                     m1 += alpha1800 * (mono - m1)
                     m2 += alpha1800 * (m1 - m2)
 
@@ -428,22 +522,26 @@ extension WLEDDDPController {
                     let mid = m2 - b2
                     let high = mono - m2
 
+                    sSubSq += sub1 * sub1
                     sBassSq += bass * bass
                     sMidSq += mid * mid
                     sHighSq += high * high
                 }
             }
 
+            lp68Stage1 = sub1
             lp110Stage1 = b1
             lp110Stage2 = b2
             lp1800Stage1 = m1
             lp1800Stage2 = m2
             os_unfair_lock_unlock(&rtFilterSpinLock)
 
+            let invFrames = 1.0 / Double(chunkFrames)
             commitRealTimeBandBlock(
-                rmsBass: sqrt(sBassSq / Double(chunkFrames)),
-                rmsMid: sqrt(sMidSq / Double(chunkFrames)),
-                rmsHigh: sqrt(sHighSq / Double(chunkFrames)),
+                rmsSub: sqrt(sSubSq * invFrames),
+                rmsBass: sqrt(sBassSq * invFrames),
+                rmsMid: sqrt(sMidSq * invFrames),
+                rmsHigh: sqrt(sHighSq * invFrames),
                 peakAbs: peakAbs,
                 blockDurationSec: Double(chunkFrames) * dt
             )
@@ -453,6 +551,7 @@ extension WLEDDDPController {
 
     @inline(__always)
     internal func commitRealTimeBandBlock(
+        rmsSub: Double = 0.0,
         rmsBass: Double,
         rmsMid: Double,
         rmsHigh: Double,
@@ -462,24 +561,40 @@ extension WLEDDDPController {
         let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
         let dt = min(0.10, max(0.001, blockDurationSec))
 
-        // Time-constant-derived IIR coefficients (sample-rate & buffer-size invariant!)
-        let fastAttack = 1.0 - exp(-dt / 0.008)   // ~8 ms transient attack
-        let fastRelease = 1.0 - exp(-dt / 0.060)  // ~60 ms transient release
-        let slowUp = 1.0 - exp(-dt / 0.110)       // ~110 ms sustained-note adaptation
-        let slowDown = 1.0 - exp(-dt / 0.240)     // ~240 ms baseline release
-        let agcDecay = exp(-dt / 4.20)            // ~4.2 s smooth AGC ceiling release
-        let beatDecay = exp(-dt / 0.095)          // ~95 ms crisp beat decay (tracks up to fast double-kick!)
+        // Time-constant-derived IIR coefficients (sample-rate & buffer-size invariant, razor-sharp 2.8 ms attack!)
+        let fastAttack = 1.0 - exp(-dt / 0.0028)  // ~2.8 ms transient attack (reaches 85%+ in a single 5.3 ms sub-block)
+        let fastRelease = 1.0 - exp(-dt / 0.038)  // ~38 ms crisp staccato release (cleanly separates 185+ BPM double-kick)
+        let slowUp = 1.0 - exp(-dt / 0.095)       // ~95 ms sustained-note / dense-guitar baseline adaptation
+        let slowDown = 1.0 - exp(-dt / 0.210)     // ~210 ms baseline release
+        let agcDecay = exp(-dt / 3.20)            // ~3.2 s smooth AGC ceiling release
+        let beatDecay = exp(-dt / 0.058)          // ~58 ms punchy beat decay (zero smear across 16th-note drum fills)
 
         os_unfair_lock_lock(&rtSpinLock)
         rtLastTapCallbackMono = nowMono
 
+        let effectiveSub = rmsSub > 0.0 ? rmsSub : (rmsBass * 0.72)
         let totalRms = rmsBass + rmsMid + rmsHigh
         if peakAbs <= 0.00035 || totalRms <= 0.00020 {
             // Genuine silence / quiet gap in song: decay cleanly toward 0 without triggering fake synth fallback
-            let quietDecay = exp(-dt / 0.090)
+            let quietDecay = exp(-dt / 0.070)
+            rtRawFastSub *= quietDecay
+            rtRawSlowSub *= quietDecay
+            rtPrevRawSub *= quietDecay
+            rtRawFastBass *= quietDecay
+            rtRawSlowBass *= quietDecay
+            rtPrevRawBass *= quietDecay
+            rtRawFastMid *= quietDecay
+            rtRawSlowMid *= quietDecay
+            rtPrevRawMid *= quietDecay
+            rtRawFastHigh *= quietDecay
+            rtRawSlowHigh *= quietDecay
+            rtPrevRawHigh *= quietDecay
             rtFastBass *= quietDecay
+            rtSlowBass *= quietDecay
             rtFastMid *= quietDecay
+            rtSlowMid *= quietDecay
             rtFastHigh *= quietDecay
+            rtSlowHigh *= quietDecay
             rtPrevNormBass *= quietDecay
             rtPrevNormMid *= quietDecay
             rtBassLevel *= quietDecay
@@ -492,57 +607,112 @@ extension WLEDDDPController {
 
         rtLastNonSilentMono = nowMono
 
-        // 1. Update musical AGC ceilings with safe noise-floor clamps (prevents hiss/quiet pads from normalizing to 100%)
+        // 1. Update musical AGC ceilings quickly on upward peaks (0.52) so loud choruses never stay hard-clipped at 1.0
         if rmsBass > rtAgcPeakBass {
-            rtAgcPeakBass += (rmsBass - rtAgcPeakBass) * 0.30
+            rtAgcPeakBass += (rmsBass - rtAgcPeakBass) * 0.52
         } else {
             rtAgcPeakBass = max(0.032, rtAgcPeakBass * agcDecay)
         }
         if rmsMid > rtAgcPeakMid {
-            rtAgcPeakMid += (rmsMid - rtAgcPeakMid) * 0.26
+            rtAgcPeakMid += (rmsMid - rtAgcPeakMid) * 0.48
         } else {
             rtAgcPeakMid = max(0.030, rtAgcPeakMid * agcDecay)
         }
         if rmsHigh > rtAgcPeakHigh {
-            rtAgcPeakHigh += (rmsHigh - rtAgcPeakHigh) * 0.28
+            rtAgcPeakHigh += (rmsHigh - rtAgcPeakHigh) * 0.50
         } else {
             rtAgcPeakHigh = max(0.016, rtAgcPeakHigh * agcDecay)
         }
 
-        // 2. Normalized instantaneous band levels (0.0 ... 1.0) with soft noise gate
-        let normBass = min(1.0, max(0.0, (rmsBass - 0.0015) / max(0.032, rtAgcPeakBass * 0.96)))
-        let normMid  = min(1.0, max(0.0, (rmsMid  - 0.0012) / max(0.030, rtAgcPeakMid  * 0.96)))
-        let normHigh = min(1.0, max(0.0, (rmsHigh - 0.0008) / max(0.016, rtAgcPeakHigh * 0.96)))
+        // 2. Unclamped Pre-AGC Spectral Flux + Fast/Slow Ratio Onset Detector:
+        //    Evaluated directly on raw linear band energy BEFORE `min(1.0, ...)` clamping so `-5 LUFS` brickwall
+        //    rock/metal choruses (`coldrain — Vengeance`) never saturate or starve kick & snare beat detection,
+        //    while steady continuous tones/drones maintain `rawDelta == 0` & `rawFast <= rawSlow` (`onset == 0`).
+        let rawDeltaSub  = max(0.0, effectiveSub - rtPrevRawSub)
+        let rawDeltaBass = max(0.0, rmsBass - rtPrevRawBass)
+        let rawDeltaMid  = max(0.0, rmsMid  - rtPrevRawMid)
+        let rawDeltaHigh = max(0.0, rmsHigh - rtPrevRawHigh)
 
-        // 3. Positive-derivative Spectral Flux + Fast/Slow onset detector (fires ONLY on genuine drum/note attacks, never on steady drone!)
-        let deltaBass = max(0.0, normBass - rtPrevNormBass)
-        let deltaMid  = max(0.0, normMid  - rtPrevNormMid)
-        rtPrevNormBass = normBass * 0.75 + rtPrevNormBass * 0.25
-        rtPrevNormMid  = normMid  * 0.75 + rtPrevNormMid  * 0.25
+        rtPrevRawSub  = effectiveSub
+        rtPrevRawBass = rmsBass
+        rtPrevRawMid  = rmsMid
+        rtPrevRawHigh = rmsHigh
 
-        rtFastBass += (normBass - rtFastBass) * (normBass > rtFastBass ? fastAttack : fastRelease)
-        rtSlowBass += (normBass - rtSlowBass) * (normBass > rtSlowBass ? slowUp : slowDown)
+        rtRawFastSub  += (effectiveSub - rtRawFastSub)  * (effectiveSub > rtRawFastSub  ? fastAttack : fastRelease)
+        rtRawSlowSub  += (effectiveSub - rtRawSlowSub)  * (effectiveSub > rtRawSlowSub  ? slowUp     : slowDown)
+        rtRawFastBass += (rmsBass      - rtRawFastBass) * (rmsBass      > rtRawFastBass ? fastAttack : fastRelease)
+        rtRawSlowBass += (rmsBass      - rtRawSlowBass) * (rmsBass      > rtRawSlowBass ? slowUp     : slowDown)
+        rtRawFastMid  += (rmsMid       - rtRawFastMid)  * (rmsMid       > rtRawFastMid  ? fastAttack : fastRelease)
+        rtRawSlowMid  += (rmsMid       - rtRawSlowMid)  * (rmsMid       > rtRawSlowMid  ? slowUp     : slowDown)
+        rtRawFastHigh += (rmsHigh      - rtRawFastHigh) * (rmsHigh      > rtRawFastHigh ? fastAttack : fastRelease)
+        rtRawSlowHigh += (rmsHigh      - rtRawSlowHigh) * (rmsHigh      > rtRawSlowHigh ? slowUp     : slowDown)
 
-        rtFastMid += (normMid - rtFastMid) * (normMid > rtFastMid ? fastAttack : fastRelease)
-        rtSlowMid += (normMid - rtSlowMid) * (normMid > rtSlowMid ? slowUp : slowDown)
+        let subRef  = max(0.020, max(rtRawSlowSub  * 1.12, rtAgcPeakBass * 0.42))
+        let bassRef = max(0.026, max(rtRawSlowBass * 1.12, rtAgcPeakBass * 0.55))
+        let midRef  = max(0.024, max(rtRawSlowMid  * 1.15, rtAgcPeakMid  * 0.55))
+        let highRef = max(0.014, max(rtRawSlowHigh * 1.18, rtAgcPeakHigh * 0.55))
 
-        rtFastHigh += (normHigh - rtFastHigh) * (normHigh > rtFastHigh ? fastAttack : fastRelease)
+        let relDeltaSub   = rawDeltaSub  / subRef
+        let relDeltaBass  = rawDeltaBass / bassRef
+        let relDeltaMid   = rawDeltaMid  / midRef
+        let relDeltaHigh  = rawDeltaHigh / highRef
 
-        let kickExcess = max(0.0, rtFastBass - (rtSlowBass * 1.08 + 0.025))
-        let snareExcess = max(0.0, rtFastMid - (rtSlowMid * 1.12 + 0.035))
-        let kickOnset = (deltaBass > 0.035) ? (kickExcess * 1.9 + deltaBass * 1.6) : 0.0
-        let snareOnset = (deltaMid > 0.045) ? (snareExcess * 1.1 + deltaMid * 0.9) : 0.0
-        let transientImpulse = min(1.0, kickOnset + snareOnset)
+        let relExcessSub  = max(0.0, rtRawFastSub  - (rtRawSlowSub  * 1.07 + 0.0012)) / subRef
+        let relExcessBass = max(0.0, rtRawFastBass - (rtRawSlowBass * 1.07 + 0.0016)) / bassRef
+        let relExcessMid  = max(0.0, rtRawFastMid  - (rtRawSlowMid  * 1.10 + 0.0018)) / midRef
+        let relExcessHigh = max(0.0, rtRawFastHigh - (rtRawSlowHigh * 1.14 + 0.0012)) / highRef
+
+        let subKickOnset = (relDeltaSub > 0.040 || relExcessSub > 0.085)
+            ? (relExcessSub * 1.45 + relDeltaSub * 1.15)
+            : 0.0
+        let bassKickOnset = (relDeltaBass > 0.042 || relExcessBass > 0.095)
+            ? (relExcessBass * 1.35 + relDeltaBass * 1.05)
+            : 0.0
+        let kickOnset = max(subKickOnset, bassKickOnset)
+        let snareBodyOnset = (relDeltaMid > 0.055 && relExcessMid > 0.040)
+            ? (relExcessMid * 0.95 + relDeltaMid * 0.72)
+            : 0.0
+        let snareCrackOnset = (relDeltaHigh > 0.085 && relExcessHigh > 0.060)
+            ? (relExcessHigh * 0.60 + relDeltaHigh * 0.45)
+            : 0.0
+
+        let transientImpulse = min(1.0, kickOnset + snareBodyOnset + snareCrackOnset)
         rtBeatPulse = min(1.0, max(rtBeatPulse * beatDecay, transientImpulse))
 
-        // 4. Dynamic contrast shaping: crisp punch on medium/fast hits while preventing dense guitars from pinning LEDs at 100%
-        let dynamicBass = min(1.0, pow(rtFastBass, 1.15) * 0.62 + rtBeatPulse * 0.68)
-        let dynamicMid  = min(1.0, pow(rtFastMid, 1.12) * 0.76 + max(0.0, rtFastMid - rtSlowMid * 0.75) * 0.85)
-        let dynamicHigh = min(1.0, pow(rtFastHigh, 1.15))
+        // 3. Normalized band levels (0.0 ... 1.0) + local dynamic contrast so wall-of-sound mixes never pin LEDs flat
+        let normBass = min(1.0, max(0.0, (rmsBass - 0.0015) / max(0.032, rtAgcPeakBass * 0.98)))
+        let normMid  = min(1.0, max(0.0, (rmsMid  - 0.0012) / max(0.030, rtAgcPeakMid  * 0.98)))
+        let normHigh = min(1.0, max(0.0, (rmsHigh - 0.0008) / max(0.016, rtAgcPeakHigh * 0.98)))
+
+        rtPrevNormBass = normBass
+        rtPrevNormMid  = normMid
+
+        rtFastBass += (normBass - rtFastBass) * (normBass > rtFastBass ? fastAttack : fastRelease)
+        rtSlowBass += (normBass - rtSlowBass) * (normBass > rtSlowBass ? slowUp     : slowDown)
+
+        rtFastMid  += (normMid  - rtFastMid)  * (normMid  > rtFastMid  ? fastAttack : fastRelease)
+        rtSlowMid  += (normMid  - rtSlowMid)  * (normMid  > rtSlowMid  ? slowUp     : slowDown)
+
+        rtFastHigh += (normHigh - rtFastHigh) * (normHigh > rtFastHigh ? fastAttack : fastRelease)
+        rtSlowHigh += (normHigh - rtSlowHigh) * (normHigh > rtSlowHigh ? slowUp     : slowDown)
+
+        let bassContrast = max(0.0, rtFastBass - rtSlowBass * 0.94)
+        let midContrast  = max(0.0, rtFastMid  - rtSlowMid  * 0.92)
+        let highContrast = max(0.0, rtFastHigh - rtSlowHigh * 0.90)
+
+        let dynamicBass = min(1.0, pow(rtFastBass, 1.22) * 0.48 + bassContrast * 1.15 + rtBeatPulse * 0.76)
+        let dynamicMid  = min(1.0, pow(rtFastMid,  1.18) * 0.54 + midContrast  * 1.25)
+        let dynamicHigh = min(1.0, pow(rtFastHigh, 1.18) * 0.56 + highContrast * 1.20)
 
         rtBassLevel = dynamicBass
         rtMidLevel = dynamicMid
         rtHighLevel = dynamicHigh
+
+        // 4. Latch inter-frame peaks so transient spikes inside 4096-frame tap buffers never decay before `tickFrame()`
+        if dynamicBass > rtPeakBassSinceRead { rtPeakBassSinceRead = dynamicBass }
+        if dynamicMid  > rtPeakMidSinceRead  { rtPeakMidSinceRead  = dynamicMid }
+        if dynamicHigh > rtPeakHighSinceRead { rtPeakHighSinceRead = dynamicHigh }
+        if rtBeatPulse > rtPeakBeatSinceRead { rtPeakBeatSinceRead = rtBeatPulse }
         os_unfair_lock_unlock(&rtSpinLock)
     }
 }

@@ -266,7 +266,9 @@ final class SystemDiagnosticsAuditTests: XCTestCase {
         XCTAssertEqual(written % 2, 0, "Even-count stereo write must never write an odd number of words")
         XCTAssertEqual(written, 4)
 
-        // 2. NOSPCMDitherQuantizer LNS15 must strictly satisfy Lee criterion ||H_err(e^{jw})||_inf < 1.55
+        // 2. NOSPCMDitherQuantizer LNS15 (705.6/768 kHz multi-bit Gerzon-Craven psychoacoustic shaper):
+        //    must satisfy Gerzon-Craven monic minimum-phase zero-integral theorem (|mean(log|H_err|)| < 0.08 dB),
+        //    bounded multi-bit ultrasonic shelf (||H_err||_inf < 4.0, L1 < 6.5), and > 47 dB audio-band (20 Hz - 20 kHz) suppression!
         let coeffs: [Double] = [
             NOSPCMDitherQuantizer.lns01.x, NOSPCMDitherQuantizer.lns01.y,
             NOSPCMDitherQuantizer.lns23.x, NOSPCMDitherQuantizer.lns23.y,
@@ -277,9 +279,16 @@ final class SystemDiagnosticsAuditTests: XCTestCase {
             NOSPCMDitherQuantizer.lns1213.x, NOSPCMDitherQuantizer.lns1213.y,
             NOSPCMDitherQuantizer.lns1415.x
         ]
+        let nGrid = 4096
+        let fsRef = 705_600.0
         var maxGain = 0.0
-        for bin in 0...512 {
-            let omega = Double.pi * Double(bin) / 512.0
+        var logDbIntegral = 0.0
+        var logWeightSum = 0.0
+        var inBandPowerSum = 0.0
+        var inBandCount = 0
+        for bin in 0...nGrid {
+            let omega = Double.pi * Double(bin) / Double(nGrid)
+            let freqHz = (fsRef * 0.5) * Double(bin) / Double(nGrid)
             var re = 1.0
             var im = 0.0
             for (idx, b) in coeffs.enumerated() {
@@ -287,13 +296,27 @@ final class SystemDiagnosticsAuditTests: XCTestCase {
                 re -= b * cos(omega * k)
                 im += b * sin(omega * k)
             }
-            let mag = hypot(re, im)
+            let magSq = max(re * re + im * im, 1.0e-24)
+            let mag = sqrt(magSq)
             if mag > maxGain { maxGain = mag }
+            let wTrap = (bin == 0 || bin == nGrid) ? 0.5 : 1.0
+            logDbIntegral += wTrap * (10.0 * log10(magSq))
+            logWeightSum += wTrap
+            if freqHz >= 20.0 && freqHz <= 20_000.0 {
+                inBandPowerSum += magSq
+                inBandCount += 1
+            }
         }
-        XCTAssertLessThan(maxGain, 1.55, "LNS15 noise transfer function peak must satisfy Lee stability criterion (< 1.55)")
+        let meanLogDB = abs(logDbIntegral / logWeightSum)
+        let inBandGainDB = 10.0 * log10(inBandPowerSum / Double(max(1, inBandCount)))
+        let l1Norm = coeffs.reduce(0.0) { $0 + abs($1) }
+        XCTAssertLessThan(meanLogDB, 0.08, "LNS15 must satisfy Gerzon-Craven minimum-phase zero-mean log-spectrum (< 0.08 dB)")
+        XCTAssertLessThan(maxGain, 4.0, "LNS15 multi-bit ultrasonic shelf must stay gently bounded (< +12 dB)")
+        XCTAssertLessThan(l1Norm, 6.5, "LNS15 L1 feedback excursion must stay tightly bounded (< 6.5)")
+        XCTAssertLessThan(inBandGainDB, -47.0, "LNS15 must achieve > 47 dB psychoacoustic noise suppression across 20 Hz - 20 kHz @ 705.6 kHz")
 
         let dcGain = abs(1.0 - coeffs.reduce(0.0, +))
-        XCTAssertLessThan(dcGain, 0.4, "LNS15 must attenuate DC / low-frequency quantization error")
+        XCTAssertLessThan(dcGain, 0.01, "LNS15 must deeply attenuate DC / low-frequency quantization error (> 40 dB)")
     }
 
     func testBitPerfectDuplicateALACSuppressionAndMultiObserverChain() {
@@ -534,11 +557,529 @@ final class SystemDiagnosticsAuditTests: XCTestCase {
         XCTAssertTrue(hasCyrillic(DSPPresetManager.builtInPresets[1].name))
         XCTAssertTrue(hasCyrillic(DigitalBookletService.BookletPageKind.cover.title))
 
-        // 4. Verify Web UI i18n dictionary includes Mastering, Room EQ, Signal Path, and Server messages
+        // 4. Verify Web UI i18n dictionary includes Mastering, Room EQ, Signal Path, OTA Software Update, and Server messages
         let js = WebUIContent.appJS
         XCTAssertTrue(js.contains("'Реставратор клиппинга (De-Clipper)': 'Clipping Restorer (De-Clipper)'"))
         XCTAssertTrue(js.contains("'АЧХ КОМНАТЫ • AUTO-PEQ 64-BIT • CLOUD': 'ROOM EQ • AUTO-PEQ 64-BIT • CLOUD'"))
+        XCTAssertTrue(js.contains("'ОБНОВЛЕНИЕ СЕРВЕРА': 'SERVER UPDATE'"))
+        XCTAssertTrue(js.contains("'Доступна новая версия AMR': 'New AMR version available'"))
         XCTAssertTrue(js.contains("showToast(message"))
         XCTAssertTrue(js.contains("translateTextToEn(String(message))"))
+
+        AMRLocalization.overrideIsEnglishForTesting = true
+        let eligReason = SoftwareUpdateService.shared.evaluateSelfUpdateEligibility().reason ?? ""
+        XCTAssertFalse(hasCyrillic(eligReason), "Untranslated SoftwareUpdateService eligibility reason: \(eligReason)")
+    }
+
+    // MARK: - v3.1.0 "Schumann" Headless OTA Software Update & Variant A Deep Audit Regressions
+
+    func testSoftwareUpdateServiceSemVerAllowlistHashingAndMockOTA() async throws {
+        let svc = SoftwareUpdateService.shared
+        svc.resetForTesting()
+        defer { svc.resetForTesting() }
+
+        // 1. SemVer comparison (including multi-digit minor/patch and pre-release vs stable)
+        XCTAssertTrue(SoftwareUpdateService.isVersion("3.2.0", newerThan: "3.1.0"))
+        XCTAssertTrue(SoftwareUpdateService.isVersion("v3.1.1", newerThan: "3.1.0"))
+        XCTAssertTrue(SoftwareUpdateService.isVersion("v3.10.0", newerThan: "v3.2.0"))
+        XCTAssertTrue(SoftwareUpdateService.isVersion("3.1.0", newerThan: "3.1.0-rc.1"))
+        XCTAssertFalse(SoftwareUpdateService.isVersion("3.1.0-rc.2", newerThan: "3.1.0"))
+        XCTAssertFalse(SoftwareUpdateService.isVersion("3.1.0", newerThan: "3.1.0"))
+        XCTAssertFalse(SoftwareUpdateService.isVersion("3.0.1", newerThan: "3.1.0"))
+
+        // 2. Strict HTTPS GitHub Release Asset Host Allowlist (blocks SSRF / HTTP / cross-repo assets)
+        XCTAssertTrue(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "https://github.com/1orgar/amr/releases/download/v3.2.0/AMR-Universal.dmg")!
+        ))
+        XCTAssertTrue(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "https://objects.githubusercontent.com/github-production-release-asset-2e65be/12345")!
+        ))
+        XCTAssertTrue(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "https://release-assets.githubusercontent.com/github-production-release-asset/67890")!
+        ))
+        XCTAssertFalse(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "http://github.com/1orgar/amr/releases/download/v3.2.0/AMR-Universal.dmg")!
+        ))
+        XCTAssertFalse(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "https://github.com/evil-org/amr/releases/download/v3.2.0/AMR-Universal.dmg")!
+        ))
+        XCTAssertFalse(SoftwareUpdateService.isAllowedGitHubReleaseAssetURL(
+            URL(string: "https://127.0.0.1:8080/AMR-Universal.dmg")!
+        ))
+
+        // 3. Streaming SHA-256 computation & shasum text parsing
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("amr-sw-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let payloadFile = tempDir.appendingPathComponent("sample.dmg")
+        try Data("AMR-Schumann-OTA-Test".utf8).write(to: payloadFile)
+        let computedHex = try SoftwareUpdateService.computeFileSHA256Hex(url: payloadFile)
+        XCTAssertEqual(computedHex.count, 64)
+        let parsedHex = SoftwareUpdateService.extractSHA256Hex(from: "\(computedHex.uppercased())  AMR-Universal.dmg\n")
+        XCTAssertEqual(parsedHex, computedHex)
+
+        // 4. Draft / Prerelease rejection & valid GitHub Release JSON parsing
+        let draftJSON = Data("""
+        {"tag_name":"v3.9.0","draft":true,"prerelease":false,"assets":[]}
+        """.utf8)
+        XCTAssertThrowsError(try SoftwareUpdateService.parseGitHubReleaseJSON(draftJSON))
+
+        let validReleaseJSON = Data("""
+        {
+          "tag_name": "v3.2.0",
+          "name": "AMR 3.2.0 — Brahms",
+          "draft": false,
+          "prerelease": false,
+          "html_url": "https://github.com/1orgar/amr/releases/tag/v3.2.0",
+          "published_at": "2027-01-15T12:00:00Z",
+          "body": "# AMR 3.2.0\\n- **Headless OTA** self-updater\\n- **64-bit** DSP improvements",
+          "assets": [
+            {
+              "name": "AMR-Universal.dmg",
+              "size": 14680064,
+              "browser_download_url": "https://github.com/1orgar/amr/releases/download/v3.2.0/AMR-Universal.dmg"
+            },
+            {
+              "name": "AMR-Universal.dmg.sha256",
+              "size": 84,
+              "browser_download_url": "https://github.com/1orgar/amr/releases/download/v3.2.0/AMR-Universal.dmg.sha256"
+            }
+          ]
+        }
+        """.utf8)
+
+        let fakeAppBundle = tempDir.appendingPathComponent("Audio & Music Remote.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeAppBundle, withIntermediateDirectories: true)
+
+        svc.overrideCurrentVersionForTesting = "3.1.0"
+        svc.overrideBundleURLForTesting = fakeAppBundle
+        svc.mockFetchLatestReleaseJSONForTesting = { validReleaseJSON }
+
+        final class LockedBox<T>: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: T
+            init(_ v: T) { self.value = v }
+            func withLock<R>(_ body: (inout T) -> R) -> R {
+                lock.withLock { body(&value) }
+            }
+        }
+
+        let observedPhases = LockedBox<[String]>([])
+        svc.onStateChanged = { snap in
+            if let ph = snap["phase"] as? String {
+                observedPhases.withLock { $0.append(ph) }
+            }
+        }
+
+        let checkSnap = await svc.checkForUpdates(userInitiated: true)
+        XCTAssertEqual(checkSnap["phase"] as? String, SoftwareUpdatePhase.updateAvailable.rawValue)
+        XCTAssertEqual(checkSnap["update_available"] as? Bool, true)
+        XCTAssertEqual(checkSnap["latest_version"] as? String, "3.2.0")
+        XCTAssertEqual(checkSnap["can_install_remotely"] as? Bool, true)
+
+        // Verify AppKit SettingsWindow & MenuManager handle updateAvailable cleanly on MainActor
+        await MainActor.run {
+            _ = SettingsWindow.shared
+            SettingsWindow.shared.refreshSoftwareUpdateControls(updateWindowSize: false)
+            MenuManager.shared.updateMenuState()
+        }
+
+        svc.mockInstallHandlerForTesting = { rel, report in
+            XCTAssertEqual(rel.version, "3.2.0")
+            report(.downloading, 0.55)
+            report(.verifying, 1.0)
+        }
+        let installSnap = await svc.startInstallUpdate()
+        XCTAssertEqual(installSnap["phase"] as? String, SoftwareUpdatePhase.verifying.rawValue)
+        let recorded = observedPhases.withLock { $0 }
+        XCTAssertTrue(recorded.contains("checking"))
+        XCTAssertTrue(recorded.contains("update_available"))
+        XCTAssertTrue(recorded.contains("downloading"))
+        XCTAssertTrue(recorded.contains("verifying"))
+
+        // 5. WebSocket RPC actions: get_software_update_status, check_for_updates & install_software_update capability gate
+        let server = WebSocketServer.shared
+        let devMgr = ClientDeviceManager.shared
+        let wsConn = NWConnection(host: "127.0.0.1", port: 8080, using: .tcp)
+        let adminConn = UUID()
+        let guestConn = UUID()
+        let adminUid = "sw-admin-\(UUID().uuidString.lowercased())"
+        let guestUid = "sw-guest-\(UUID().uuidString.lowercased())"
+        defer {
+            devMgr.unregisterConnection(connectionId: adminConn)
+            devMgr.unregisterConnection(connectionId: guestConn)
+            devMgr.removeDevice(deviceId: adminUid)
+            devMgr.removeDevice(deviceId: guestUid)
+        }
+
+        let invite = devMgr.createInviteToken(ttlSeconds: 60)
+        _ = devMgr.registerConnection(
+            connectionId: adminConn,
+            deviceId: adminUid,
+            deviceName: "Admin Mac",
+            deviceType: "desktop",
+            preferredLockScreen: false,
+            remoteIP: "192.168.1.50",
+            inviteToken: invite
+        )
+        _ = devMgr.registerConnection(
+            connectionId: guestConn,
+            deviceId: guestUid,
+            deviceName: "Read-Only Phone",
+            deviceType: "mobile",
+            preferredLockScreen: false,
+            remoteIP: "192.168.1.51",
+            inviteToken: invite
+        )
+        devMgr.setAllowLibraryModification(deviceId: guestUid, enabled: false)
+
+        let remoteInstallInvokedCount = LockedBox<Int>(0)
+        svc.mockInstallHandlerForTesting = { _, report in
+            remoteInstallInvokedCount.withLock { $0 += 1 }
+            report(.verifying, 1.0)
+        }
+
+        await server.processClientTextMessage("{\"action\":\"get_software_update_status\",\"id\":\"u1\"}", clientId: guestConn, connection: wsConn)
+        // Restricted guest MUST NOT be able to trigger install_software_update
+        await server.processClientTextMessage("{\"action\":\"install_software_update\",\"id\":\"u2\"}", clientId: guestConn, connection: wsConn)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(remoteInstallInvokedCount.withLock { $0 }, 0, "Restricted read-only device must not trigger remote OTA update")
+
+        // Authorized admin device CAN trigger install_software_update
+        await server.processClientTextMessage("{\"action\":\"install_software_update\",\"id\":\"u3\"}", clientId: adminConn, connection: wsConn)
+        for _ in 0..<40 {
+            if remoteInstallInvokedCount.withLock({ $0 }) == 1 { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(remoteInstallInvokedCount.withLock { $0 }, 1, "Authorized admin device must trigger remote OTA update")
+    }
+
+    func testVariantADeepAuditRegressionsNaNImmunityHTTPPrincipalAndShuffleClear() async {
+        // 1. MAJ-01: SpectralIntegrityAnalyzer NaN / Inf / ±500.0 float ingestion without Int32 overflow trap
+        let badLeft: [Float] = [.nan, .infinity, -.infinity, 500.0, -500.0, 0.25, -0.25, 0.1]
+        let badRight: [Float] = [-.infinity, .nan, .infinity, -999.0, 999.0, 0.25, -0.25, -0.1]
+        let specInfo = SpectralIntegrityAnalyzer.shared.processStereoSamplesForTesting(
+            left: badLeft,
+            right: badRight,
+            sampleRate: 96_000,
+            claimedBitDepth: 24,
+            isLossless: true
+        )
+        XCTAssertEqual(specInfo.sampleRate, 96_000)
+
+        // 2. MIN-01: NOSTruePeakOversampledLimiter & NOSPCMDitherQuantizer NaN / Inf sanitization
+        let tpLimiter = NOSTruePeakOversampledLimiter(sampleRateHz: 176_400)
+        var limL: [Double] = [.nan, .infinity, -.infinity, 1.4, -1.4, 0.25, -0.25, 0.0]
+        var limR: [Double] = [.infinity, -.infinity, .nan, -1.4, 1.4, -0.25, 0.25, 0.0]
+        limL.withUnsafeMutableBufferPointer { lBuf in
+            limR.withUnsafeMutableBufferPointer { rBuf in
+                tpLimiter.processStereoInPlace(left: lBuf.baseAddress!, right: rBuf.baseAddress!, frameCount: 8)
+            }
+        }
+        XCTAssertTrue(limL.allSatisfy(\.isFinite), "True-Peak limiter must never emit NaN/Inf even after Inf*0.0")
+        XCTAssertTrue(limR.allSatisfy(\.isFinite), "True-Peak limiter must never emit NaN/Inf even after Inf*0.0")
+
+        var quantL = NOSPCMDitherQuantizer(mode: .lns15R2R20, targetBits: 20, sampleRateHz: 705_600)
+        var quantR = NOSPCMDitherQuantizer(mode: .lns15R2R20, targetBits: 20, sampleRateHz: 705_600)
+        let qInL: [Double] = [.nan, .infinity, -.infinity, 0.5]
+        let qInR: [Double] = [-.infinity, .nan, .infinity, -0.5]
+        var qOut = [Int32](repeating: 0, count: 8)
+        qInL.withUnsafeBufferPointer { lPtr in
+            qInR.withUnsafeBufferPointer { rPtr in
+                qOut.withUnsafeMutableBufferPointer { outPtr in
+                    NOSPCMDitherQuantizer.quantizeStereoBlock(
+                        left: lPtr.baseAddress!,
+                        right: rPtr.baseAddress!,
+                        frameCount: 4,
+                        quantizerL: &quantL,
+                        quantizerR: &quantR,
+                        interleavedOut: outPtr.baseAddress!
+                    )
+                }
+            }
+        }
+        // Lower 12 bits of 20-bit R2R output must still be strictly masked to zero
+        for sample in qOut {
+            XCTAssertEqual(sample & 0xFFF, 0)
+        }
+
+        // 3. MIN-03: RoomEQProcessor NaN / Inf immunity (biquad z1/z2 state must never permanently poison)
+        let eq = RoomEQProcessor()
+        eq.configure(
+            enabled: true,
+            bands: [RoomEQBand(frequencyHz: 120.0, gainDB: -4.5, q: 2.0)],
+            preampGainDB: -1.5
+        )
+        var eqL: [Double] = [.nan, .infinity, -.infinity, 0.25, -0.25, 0.125]
+        var eqR: [Double] = [-.infinity, .nan, .infinity, -0.25, 0.25, -0.125]
+        eqL.withUnsafeMutableBufferPointer { lPtr in
+            eqR.withUnsafeMutableBufferPointer { rPtr in
+                eq.processPlanarDouble(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: 6, sampleRate: 48_000)
+            }
+        }
+        XCTAssertTrue(eqL.allSatisfy(\.isFinite), "RoomEQProcessor biquad state must survive NaN/Inf input")
+        XCTAssertTrue(eqR.allSatisfy(\.isFinite), "RoomEQProcessor biquad state must survive NaN/Inf input")
+
+        // 4. MAJ-02: HALDeviceManager lock-free RT atomic snapshot reflects negotiated wire bit depth & flags
+        let hal = HALDeviceManager()
+        XCTAssertEqual(hal.rtPhysicalWireBitDepth, 24)
+        XCTAssertFalse(hal.rtIsHogModeLocked)
+        XCTAssertFalse(hal.rtIsIntegerMode)
+
+        // 5. MAJ-03 & MAJ-04: HTTP Principal Binding (blocks multi-deviceId smuggling & bare loopback HTTP)
+        let devMgr = ClientDeviceManager.shared
+        let server = WebSocketServer.shared
+        let loopConn = NWConnection(host: "127.0.0.1", port: 8080, using: .tcp)
+        let adminId = "audit-http-admin-\(UUID().uuidString.lowercased())"
+        let guestId = "audit-http-guest-\(UUID().uuidString.lowercased())"
+        let c1 = UUID()
+        let c2 = UUID()
+        defer {
+            devMgr.unregisterConnection(connectionId: c1)
+            devMgr.unregisterConnection(connectionId: c2)
+            devMgr.removeDevice(deviceId: adminId)
+            devMgr.removeDevice(deviceId: guestId)
+        }
+
+        let invite = devMgr.createInviteToken(ttlSeconds: 60)
+        let adminReg = devMgr.registerConnection(
+            connectionId: c1,
+            deviceId: adminId,
+            deviceName: "Admin Mac",
+            deviceType: "desktop",
+            preferredLockScreen: false,
+            remoteIP: "192.168.1.10",
+            inviteToken: invite
+        )
+        devMgr.setAllowRoomMeasurement(deviceId: adminId, enabled: true)
+
+        let guestReg = devMgr.registerConnection(
+            connectionId: c2,
+            deviceId: guestId,
+            deviceName: "Guest Phone",
+            deviceType: "mobile",
+            preferredLockScreen: false,
+            remoteIP: "192.168.1.25",
+            inviteToken: invite
+        )
+        devMgr.setAllowRoomMeasurement(deviceId: guestId, enabled: false)
+
+        // Bare unauthenticated loopback HTTP request without Bearer or Device Secret MUST be rejected (MAJ-04)
+        let bareLoopbackHdr = "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n"
+        XCTAssertNil(
+            server.authenticateHTTPRequest(
+                headerString: bareLoopbackHdr,
+                fullPath: "/api/status",
+                bodyData: Data(),
+                connection: loopConn
+            )
+        )
+
+        // Valid X-AMR-Local-Token succeeds with .localAPIToken
+        let localTokHdr = "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nX-AMR-Local-Token: \(devMgr.localAPIToken)\r\n\r\n"
+        XCTAssertEqual(
+            server.authenticateHTTPRequest(
+                headerString: localTokHdr,
+                fullPath: "/api/status",
+                bodyData: Data(),
+                connection: loopConn
+            ),
+            .localAPIToken
+        )
+
+        // Conflicting multi-candidate device_id smuggling (guest authenticates via header, smuggles admin in query) MUST fail (MAJ-03)
+        let smuggleHdr = [
+            "POST /api/room-measurement?device_id=\(adminId) HTTP/1.1",
+            "Host: 127.0.0.1:8080",
+            "X-AMR-Device-ID: \(guestId)",
+            "X-AMR-Device-Secret: \(guestReg.deviceSecret)",
+            "",
+            ""
+        ].joined(separator: "\r\n")
+        XCTAssertNil(
+            server.authenticateHTTPRequest(
+                headerString: smuggleHdr,
+                fullPath: "/api/room-measurement?device_id=\(adminId)",
+                bodyData: Data(),
+                connection: loopConn
+            ),
+            "Multi-device_id parameter smuggling across header vs query must be rejected"
+        )
+
+        // Honest single-identity request binds strictly to that deviceId
+        let honestAdminHdr = [
+            "POST /api/room-measurement?device_id=\(adminId) HTTP/1.1",
+            "Host: 127.0.0.1:8080",
+            "X-AMR-Device-ID: \(adminId)",
+            "X-AMR-Device-Secret: \(adminReg.deviceSecret)",
+            "",
+            ""
+        ].joined(separator: "\r\n")
+        XCTAssertEqual(
+            server.authenticateHTTPRequest(
+                headerString: honestAdminHdr,
+                fullPath: "/api/room-measurement?device_id=\(adminId)",
+                bodyData: Data(),
+                connection: loopConn
+            ),
+            .pairedDevice(deviceId: adminId)
+        )
+
+        // 6. MAJ-05: clearUpcomingQueue under Shuffle preserves unshuffled order of remaining tracks in originalCustomQueue
+        let store = PlaybackStateStore.shared
+        let savedSnap = store.withLock {
+            (
+                store.isCustomQueuePlayback,
+                store.isShuffleQueueActive,
+                store.activeCustomQueue,
+                store.originalCustomQueue,
+                store.activeCustomQueueIndex
+            )
+        }
+        defer {
+            store.withLock {
+                store.isCustomQueuePlayback = savedSnap.0
+                store.isShuffleQueueActive = savedSnap.1
+                store.activeCustomQueue = savedSnap.2
+                store.originalCustomQueue = savedSnap.3
+                store.activeCustomQueueIndex = savedSnap.4
+            }
+        }
+
+        let trA = TrackInfo(id: "shuf-a", name: "Alpha", artist: "Artist", album: "Album", duration: 180)
+        let trB = TrackInfo(id: "shuf-b", name: "Beta", artist: "Artist", album: "Album", duration: 180)
+        let trC = TrackInfo(id: "shuf-c", name: "Gamma", artist: "Artist", album: "Album", duration: 180)
+        let trD = TrackInfo(id: "shuf-d", name: "Delta", artist: "Artist", album: "Album", duration: 180)
+
+        store.withLock {
+            store.isCustomQueuePlayback = true
+            store.isShuffleQueueActive = true
+            store.originalCustomQueue = [trA, trB, trC, trD] // Unshuffled order: A, B, C, D
+            store.activeCustomQueue = [trD, trB, trA, trC]   // Shuffled order: D (history), B (current), A & C (upcoming)
+            store.activeCustomQueueIndex = 1
+        }
+
+        _ = await QueueManager.shared.clearUpcomingQueue()
+
+        let (postActiveIds, postOriginalIds) = store.withLock {
+            (store.activeCustomQueue.map(\.id), store.originalCustomQueue.map(\.id))
+        }
+        XCTAssertEqual(postActiveIds, ["shuf-d", "shuf-b"])
+        XCTAssertEqual(postOriginalIds, ["shuf-b", "shuf-d"], "originalCustomQueue must retain unshuffled relative order [B, D] and drop cleared upcoming [A, C]")
+    }
+
+    func testSingleInstanceGuardAdvisoryLockAndUPnPBindBackoff() throws {
+        let fakeHome = "/Users/tester"
+        let canonicalApp = "/Applications/Audio & Music Remote.app"
+        let userCanonicalApp = "/Users/tester/Applications/Audio & Music Remote.app"
+        let buildApp = "/Users/tester/Documents/projects/amr/AMRMac/build/Audio & Music Remote.app"
+        let dmgApp = "/Volumes/Audio & Music Remote/Audio & Music Remote.app"
+
+        // 1. Canonical vs transient bundle classification
+        XCTAssertTrue(AMRSingleInstanceGuard.isCanonicalApplicationsBundlePath(canonicalApp, homeDirectory: fakeHome))
+        XCTAssertTrue(AMRSingleInstanceGuard.isCanonicalApplicationsBundlePath(userCanonicalApp, homeDirectory: fakeHome))
+        XCTAssertFalse(AMRSingleInstanceGuard.isCanonicalApplicationsBundlePath(buildApp, homeDirectory: fakeHome))
+        XCTAssertFalse(AMRSingleInstanceGuard.isCanonicalApplicationsBundlePath(dmgApp, homeDirectory: fakeHome))
+
+        // 2. Exact QA 6.2 scenario: accidental launch of `AMRMac/build/Audio & Music Remote.app` (PID 83911)
+        //    while `/Applications/Audio & Music Remote.app` (PID 67025) is running -> MUST yield immediately!
+        let buildDisposition = AMRSingleInstanceGuard.resolveStartupDisposition(
+            currentPID: 83911,
+            currentBundlePath: buildApp,
+            peers: [
+                AMRRunningPeerDescriptor(pid: 67025, bundlePath: canonicalApp),
+                AMRRunningPeerDescriptor(pid: 83911, bundlePath: buildApp)
+            ],
+            homeDirectory: fakeHome,
+            isProcessAlive: { _ in true }
+        )
+        XCTAssertEqual(
+            buildDisposition,
+            .yieldToExistingInstance(existingPID: 67025, existingPath: canonicalApp)
+        )
+
+        // 3. Launching canonical `/Applications/Audio & Music Remote.app` while a stale `build/` or `/Volumes/`
+        //    instance is alive -> preempts stale non-canonical PIDs cleanly!
+        let preemptDisposition = AMRSingleInstanceGuard.resolveStartupDisposition(
+            currentPID: 90001,
+            currentBundlePath: canonicalApp,
+            peers: [
+                AMRRunningPeerDescriptor(pid: 83911, bundlePath: buildApp),
+                AMRRunningPeerDescriptor(pid: 83912, bundlePath: dmgApp)
+            ],
+            homeDirectory: fakeHome,
+            isProcessAlive: { _ in true }
+        )
+        XCTAssertEqual(preemptDisposition, .preemptStaleNonCanonicalPeers([83911, 83912]))
+
+        // 4. Second launch of canonical `/Applications/Audio & Music Remote.app` -> yields to existing canonical PID
+        let duplicateCanonical = AMRSingleInstanceGuard.resolveStartupDisposition(
+            currentPID: 90002,
+            currentBundlePath: canonicalApp,
+            peers: [
+                AMRRunningPeerDescriptor(pid: 67025, bundlePath: canonicalApp)
+            ],
+            homeDirectory: fakeHome,
+            isProcessAlive: { _ in true }
+        )
+        XCTAssertEqual(
+            duplicateCanonical,
+            .yieldToExistingInstance(existingPID: 67025, existingPath: canonicalApp)
+        )
+
+        // 5. Terminated or dead PIDs are ignored
+        let deadPeersDisposition = AMRSingleInstanceGuard.resolveStartupDisposition(
+            currentPID: 90003,
+            currentBundlePath: canonicalApp,
+            peers: [
+                AMRRunningPeerDescriptor(pid: 67025, bundlePath: canonicalApp, isTerminated: true),
+                AMRRunningPeerDescriptor(pid: 83911, bundlePath: buildApp, isTerminated: false)
+            ],
+            homeDirectory: fakeHome,
+            isProcessAlive: { _ in false }
+        )
+        XCTAssertEqual(deadPeersDisposition, .allowStartup)
+
+        // 6. Kernel advisory `flock` mutual exclusion & automatic release
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("amr-lock-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let lockURL = tmpDir.appendingPathComponent("amr.instance.lock")
+
+        let lockA = AMRAdvisoryFileLock(lockFileURL: lockURL)
+        let lockB = AMRAdvisoryFileLock(lockFileURL: lockURL)
+        defer {
+            lockA.release()
+            lockB.release()
+        }
+
+        XCTAssertEqual(
+            lockA.tryAcquire(currentPID: 67025, bundlePath: canonicalApp, graceWaitSeconds: 0.0),
+            .acquired
+        )
+        XCTAssertTrue(lockA.isHeld)
+
+        let contendedRes = lockB.tryAcquire(currentPID: 83911, bundlePath: buildApp, graceWaitSeconds: 0.06, pollIntervalSeconds: 0.02)
+        if case .contended(let owner) = contendedRes {
+            XCTAssertTrue(owner.contains("pid=67025"), "Expected owner summary to report PID 67025, got: \(owner)")
+        } else {
+            XCTFail("Expected second advisory lock handle to report .contended, got \(contendedRes)")
+        }
+
+        lockA.release()
+        XCTAssertFalse(lockA.isHeld)
+        XCTAssertEqual(
+            lockB.tryAcquire(currentPID: 83911, bundlePath: buildApp, graceWaitSeconds: 0.0),
+            .acquired
+        )
+
+        // 7. UPnPMediaRendererServer `EADDRINUSE` detection & exponential backoff cap (no 1 Hz log flood)
+        XCTAssertTrue(UPnPMediaRendererServer.isAddressInUseError(NWError.posix(.EADDRINUSE)))
+        XCTAssertFalse(UPnPMediaRendererServer.isAddressInUseError(NWError.posix(.ENETDOWN)))
+        XCTAssertEqual(UPnPMediaRendererServer.computeRestartBackoffDelay(consecutiveFailures: 1, isAddressInUse: true), 2.0)
+        XCTAssertEqual(UPnPMediaRendererServer.computeRestartBackoffDelay(consecutiveFailures: 2, isAddressInUse: true), 4.0)
+        XCTAssertEqual(UPnPMediaRendererServer.computeRestartBackoffDelay(consecutiveFailures: 3, isAddressInUse: true), 8.0)
+        XCTAssertEqual(UPnPMediaRendererServer.computeRestartBackoffDelay(consecutiveFailures: 10, isAddressInUse: true), 30.0)
     }
 }

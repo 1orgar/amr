@@ -25,7 +25,7 @@ extension CoreAudioDeviceManager {
     ///    разрядность `>= 24 бит` (отсекает 16-битные USB-гарнитуры, спикерфоны и веб-камеры) и наличие знакового
     ///    целочисленного PCM (`Signed Integer >= 24-bit`) для бит-прозрачной упаковки маркеров DSD DoP;
     /// 3) Номинальные частоты (`kAudioDevicePropertyAvailableNominalSampleRates`) — `>= 176.4 кГц` для HQ NOS PCM
-    ///    и точная поддержка несущих DoP сетки SACD (`176.4 / 352.8 / 705.6 / 1411.2 кГц`) для DSD64..DSD512.
+    ///    и точная поддержка несущих DoP сетки SACD (`176.4 / 352.8 / 705.6 кГц`) для DSD64..DSD256.
     public static func evaluateDSPCapabilities(
         rawTransport: UInt32?,
         name: String,
@@ -61,7 +61,9 @@ extension CoreAudioDeviceManager {
             }
         }()
 
-        let isInternalAggregate = name.contains("AMR Tap Aggregate") || uid.contains("AMR-Tap-Aggregate")
+        let isInternalAggregate = name.contains("AMR Tap Aggregate")
+            || uid.contains("AMR-Tap-Aggregate")
+            || AMRHiResBridgeManager.isInternalBridgeDevice(uid: uid, name: name)
         let isUSB = (transportKey == "usb") && !isInternalAggregate
         let isEligibleExternalDAC = (transportKey == "usb" || transportKey == "thunderbolt") && !isInternalAggregate
         let maxRate = availableRates.max() ?? 0.0
@@ -75,8 +77,6 @@ extension CoreAudioDeviceManager {
         let maxDSDRate: Int
         if !is24BitStereoExternalDAC || !hasBitTransparentInteger {
             maxDSDRate = 0
-        } else if hasRate(1_411_200.0) {
-            maxDSDRate = 512
         } else if hasRate(705_600.0) {
             maxDSDRate = 256
         } else if hasRate(352_800.0) {
@@ -261,6 +261,8 @@ extension CoreAudioDeviceManager {
         let defaultBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.halWorkerQueue.async { [weak self] in
                 guard let self = self else { return }
+                AMRHiResBridgeManager.shared.invalidateBridgeLookupCache()
+                self.invalidateOutputDevicesCache()
                 let devices = self.getOutputDevices()
                 self.onDevicesChanged?(devices)
                 if let defID = self.getDefaultOutputDeviceID(), defID != 0 {
@@ -277,7 +279,12 @@ extension CoreAudioDeviceManager {
                             }
                         }
                         WebSocketServer.shared.broadcastAudioDevices()
+                        WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
                         WebSocketServer.shared.broadcastStatus()
+                        await MainActor.run {
+                            MenuManager.shared.updateMenuState()
+                            SettingsWindow.refreshIfVisible()
+                        }
                     }
                 } else if !AudioEngineController.shared.isActivePipelineHook {
                     BitPerfectLogMonitor.shared.reapplyCurrentFormat()
@@ -301,16 +308,28 @@ extension CoreAudioDeviceManager {
         let listBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.halWorkerQueue.async { [weak self] in
                 guard let self = self else { return }
+                AMRHiResBridgeManager.shared.invalidateBridgeLookupCache()
+                self.invalidateOutputDevicesCache()
                 let devices = self.getOutputDevices()
-                self.onDevicesChanged?(devices)
+                let sig = devices.map { "\($0.id):\($0.uid)" }.joined(separator: "|")
+                let bridgeLoaded = AMRHiResBridgeManager.shared.isBridgeLoadedInCoreAudio
                 let currentDefID = self.getDefaultOutputDeviceID() ?? 0
-                let defaultOutputChanged: Bool = self.listenerLock.withLock {
-                    let changed = (currentDefID != 0 && currentDefID != self._lastKnownDefaultOutputID)
+                let (defaultOutputChanged, meaningfulDeviceListChange): (Bool, Bool) = self.listenerLock.withLock {
+                    let defChanged = (currentDefID != 0 && currentDefID != self._lastKnownDefaultOutputID)
                     if currentDefID != 0 {
                         self._lastKnownDefaultOutputID = currentDefID
                     }
-                    return changed
+                    let sigChanged = (sig != self._lastKnownDevicesSignature)
+                    let bridgeChanged = (bridgeLoaded != self._lastKnownBridgeLoaded)
+                    self._lastKnownDevicesSignature = sig
+                    self._lastKnownBridgeLoaded = bridgeLoaded
+                    return (defChanged, defChanged || sigChanged || bridgeChanged)
                 }
+                // Filter out transient private `AMR Tap Aggregate` create/destroy notifications when user-facing outputs,
+                // default output device, and AMR Hi-Res Virtual Transport state are all unchanged.
+                guard meaningfulDeviceListChange else { return }
+
+                self.onDevicesChanged?(devices)
                 if currentDefID != 0 {
                     self.updateSampleRateMonitoring(for: currentDefID)
                 }
@@ -324,7 +343,12 @@ extension CoreAudioDeviceManager {
                             }
                         }
                         WebSocketServer.shared.broadcastAudioDevices()
+                        WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
                         WebSocketServer.shared.broadcastStatus()
+                        await MainActor.run {
+                            MenuManager.shared.updateMenuState()
+                            SettingsWindow.refreshIfVisible()
+                        }
                     }
                 } else if !AudioEngineController.shared.isActivePipelineHook && defaultOutputChanged {
                     BitPerfectLogMonitor.shared.reapplyCurrentFormat()
@@ -340,9 +364,21 @@ extension CoreAudioDeviceManager {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devicesListAddress, halNotifyQueue, listBlock)
 
         halWorkerQueue.async { [weak self] in
-            guard let self = self, let defaultID = self.getDefaultOutputDeviceID(), defaultID != 0 else { return }
-            self.lastKnownDefaultOutputID = defaultID
-            self.updateSampleRateMonitoring(for: defaultID)
+            guard let self = self else { return }
+            let initialDevices = self.getOutputDevices()
+            let initialSig = initialDevices.map { "\($0.id):\($0.uid)" }.joined(separator: "|")
+            let initialBridgeLoaded = AMRHiResBridgeManager.shared.isBridgeLoadedInCoreAudio
+            let defaultID = self.getDefaultOutputDeviceID() ?? 0
+            self.listenerLock.withLock {
+                if defaultID != 0 {
+                    self._lastKnownDefaultOutputID = defaultID
+                }
+                self._lastKnownDevicesSignature = initialSig
+                self._lastKnownBridgeLoaded = initialBridgeLoaded
+            }
+            if defaultID != 0 {
+                self.updateSampleRateMonitoring(for: defaultID)
+            }
         }
     }
 
@@ -359,6 +395,7 @@ extension CoreAudioDeviceManager {
         let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             self?.halWorkerQueue.async { [weak self] in
                 guard let self = self else { return }
+                self.invalidateOutputDevicesCache()
                 let currentRate = self.doubleProperty(objectID: deviceID, selector: kAudioDevicePropertyNominalSampleRate) ?? 44100.0
                 if !AudioEngineController.shared.isActivePipelineHook,
                    !DLNADiscoveryManager.shared.hasActiveRenderer,

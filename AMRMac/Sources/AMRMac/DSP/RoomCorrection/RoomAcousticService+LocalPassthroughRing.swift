@@ -44,6 +44,17 @@ extension RoomAcousticService {
         }
     }
 
+    /// Lock-free (`O(1)`) оценка текущей задержки локального Pre-DSP кольца (`RoomEQ` / `DRC` / `Mastering Restoration`) в режиме `Bit-Perfect`.
+    public func estimatedLocalPassthroughLatencySeconds() -> Double {
+        os_unfair_lock_lock(&localEQRingLock)
+        let active = localEQRingUnitActiveFlag
+        let count = localEQRingCount
+        let sr = max(44_100.0, localEQSampleRate)
+        os_unfair_lock_unlock(&localEQRingLock)
+        guard active && count > 0 else { return 0.0 }
+        return min(0.25, Double(count) / sr)
+    }
+
     public func feedLocalPassthroughPlanarFloat32(
         left: UnsafePointer<Float>,
         right: UnsafePointer<Float>,
@@ -80,13 +91,13 @@ extension RoomAcousticService {
         }
 
         let effectiveSR = max(44_100, sampleRate)
-        let maxBuffered = min(Self.localEQRingCapacity - 1024, max(8192, effectiveSR / 5))
+        let maxBuffered = min(Self.localEQRingCapacity - 1024, max(12_288, effectiveSR / 4))
         let countToWrite = min(frames, maxBuffered)
         let srcOffset = frames - countToWrite
 
         if localEQRingCount + countToWrite > maxBuffered {
-            // Trim oldest samples back to a ~40 ms cushion so clock drift never causes chop-dropping
-            let targetKeep = min(localEQRingCount, max(2048, effectiveSR / 25))
+            // Trim oldest samples back to a ~100 ms / >=4608-frame cushion so 4096-frame tap blocks never chop-drop
+            let targetKeep = min(localEQRingCount, max(4608, effectiveSR / 10))
             let dropCount = max(0, localEQRingCount - targetKeep)
             localEQRingReadIdx = (localEQRingReadIdx + dropCount) & Self.localEQRingMask
             localEQRingCount -= dropCount
@@ -94,13 +105,19 @@ extension RoomAcousticService {
             localEQFadeInStep = Float(0.65 / max(32.0, Double(effectiveSR) * 0.006))
         }
 
-        var w = localEQRingWriteIdx
-        for i in 0..<countToWrite {
-            localEQRingL[w] = left[srcOffset + i]
-            localEQRingR[w] = right[srcOffset + i]
-            w = (w + 1) & Self.localEQRingMask
+        let firstWrite = min(countToWrite, Self.localEQRingCapacity - localEQRingWriteIdx)
+        let secondWrite = countToWrite - firstWrite
+        if firstWrite > 0 {
+            let byteLen1 = firstWrite * MemoryLayout<Float>.stride
+            memcpy(localEQRingL.advanced(by: localEQRingWriteIdx), left.advanced(by: srcOffset), byteLen1)
+            memcpy(localEQRingR.advanced(by: localEQRingWriteIdx), right.advanced(by: srcOffset), byteLen1)
         }
-        localEQRingWriteIdx = w
+        if secondWrite > 0 {
+            let byteLen2 = secondWrite * MemoryLayout<Float>.stride
+            memcpy(localEQRingL, left.advanced(by: srcOffset + firstWrite), byteLen2)
+            memcpy(localEQRingR, right.advanced(by: srcOffset + firstWrite), byteLen2)
+        }
+        localEQRingWriteIdx = (localEQRingWriteIdx + countToWrite) & Self.localEQRingMask
         localEQRingCount += countToWrite
         os_unfair_lock_unlock(&localEQRingLock)
 
@@ -147,12 +164,12 @@ extension RoomAcousticService {
         }
 
         let effectiveSR = max(44_100, sampleRate)
-        let maxBuffered = min(Self.localEQRingCapacity - 1024, max(8192, effectiveSR / 5))
+        let maxBuffered = min(Self.localEQRingCapacity - 1024, max(12_288, effectiveSR / 4))
         let countToWrite = min(frames, maxBuffered)
         let srcOffset = frames - countToWrite
 
         if localEQRingCount + countToWrite > maxBuffered {
-            let targetKeep = min(localEQRingCount, max(2048, effectiveSR / 25))
+            let targetKeep = min(localEQRingCount, max(4608, effectiveSR / 10))
             let dropCount = max(0, localEQRingCount - targetKeep)
             localEQRingReadIdx = (localEQRingReadIdx + dropCount) & Self.localEQRingMask
             localEQRingCount -= dropCount
@@ -206,8 +223,23 @@ extension RoomAcousticService {
     ) {
         guard frames > 0 else { return }
 
+        let isTestNoise = isTestSignalPlaying
+
         os_unfair_lock_lock(&localEQRingLock)
         let sr = max(44_100, Int(localEQSampleRate.rounded()))
+        if isTestNoise {
+            // Drain incoming tap samples while Pink Noise is active so music is 100% muted during room calibration,
+            // and arm a smooth 12 ms fade-in for the exact moment Pink Noise stops and music resumes.
+            let toDrain = min(frames, localEQRingCount)
+            localEQRingReadIdx = (localEQRingReadIdx + toDrain) & Self.localEQRingMask
+            localEQRingCount -= toDrain
+            localEQFadeInCurrent = 0.0
+            localEQFadeInStep = Float(1.0 / max(64.0, Double(sr) * 0.012))
+            os_unfair_lock_unlock(&localEQRingLock)
+            memset(leftOut, 0, frames * MemoryLayout<Float>.size)
+            memset(rightOut, 0, frames * MemoryLayout<Float>.size)
+            return
+        }
         if useStartupCushion && !localEQRingPrimed {
             let primeThreshold = max(frames, sr / 60)
             if localEQRingCount < primeThreshold {
@@ -220,13 +252,19 @@ extension RoomAcousticService {
         }
 
         let toCopy = min(frames, localEQRingCount)
-        var rIdx = localEQRingReadIdx
-        for i in 0..<toCopy {
-            leftOut[i] = localEQRingL[rIdx]
-            rightOut[i] = localEQRingR[rIdx]
-            rIdx = (rIdx + 1) & Self.localEQRingMask
+        let firstRead = min(toCopy, Self.localEQRingCapacity - localEQRingReadIdx)
+        let secondRead = toCopy - firstRead
+        if firstRead > 0 {
+            let byteLen1 = firstRead * MemoryLayout<Float>.stride
+            memcpy(leftOut, localEQRingL.advanced(by: localEQRingReadIdx), byteLen1)
+            memcpy(rightOut, localEQRingR.advanced(by: localEQRingReadIdx), byteLen1)
         }
-        localEQRingReadIdx = rIdx
+        if secondRead > 0 {
+            let byteLen2 = secondRead * MemoryLayout<Float>.stride
+            memcpy(leftOut.advanced(by: firstRead), localEQRingL, byteLen2)
+            memcpy(rightOut.advanced(by: firstRead), localEQRingR, byteLen2)
+        }
+        localEQRingReadIdx = (localEQRingReadIdx + toCopy) & Self.localEQRingMask
         localEQRingCount -= toCopy
 
         let fadeStart = localEQFadeInCurrent
@@ -239,6 +277,8 @@ extension RoomAcousticService {
             localEQFadeInCurrent = 0.0
             localEQFadeInStep = Float(1.0 / max(64.0, Double(sr) * 0.012))
         }
+        var ditherL = localEQDitherSeedL
+        var ditherR = localEQDitherSeedR
         os_unfair_lock_unlock(&localEQRingLock)
 
         if toCopy < frames {
@@ -247,9 +287,8 @@ extension RoomAcousticService {
         }
 
         let srDouble = Double(sr)
-        let isTestNoise = isTestSignalPlaying
         let applyFade = fadeStart < 0.99999 && fadeStep > 0.0
-        if toCopy > 0 && !isTestNoise {
+        if toCopy > 0 {
             if customDRCProcessor == nil {
                 MasteringRestorationService.shared.processLocalPassthroughPlanarFloat32IfEnabled(
                     left: leftOut,
@@ -285,6 +324,26 @@ extension RoomAcousticService {
                 let g = min(1.0, fadeStart + fadeStep * Float(i))
                 leftOut[i] *= g
                 rightOut[i] *= g
+            }
+        }
+        // Apply 24-bit TPDF dither (±1 / 2^23, -144 dBFS) before CoreAudio's output driver quantizes Float32 -> 24-bit DAC
+        if toCopy > 0 {
+            let lsb24: Float = 1.0 / 8_388_608.0
+            var hadNonSilent = false
+            for i in 0..<toCopy {
+                let sL = leftOut[i]
+                let sR = rightOut[i]
+                if abs(sL) > 1.0e-12 || abs(sR) > 1.0e-12 {
+                    hadNonSilent = true
+                    leftOut[i] = sL + AudioProcessTapService.nextTPDFSample(&ditherL) * lsb24
+                    rightOut[i] = sR + AudioProcessTapService.nextTPDFSample(&ditherR) * lsb24
+                }
+            }
+            if hadNonSilent {
+                os_unfair_lock_lock(&localEQRingLock)
+                localEQDitherSeedL = ditherL
+                localEQDitherSeedR = ditherR
+                os_unfair_lock_unlock(&localEQRingLock)
             }
         }
     }

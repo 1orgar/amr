@@ -144,7 +144,7 @@ public final class DigitalBookletService: @unchecked Sendable {
     internal var renderedPageCache: [String: Data] = [:]
     internal var renderedPageOrder: [String] = []
     internal let maxRenderedPageCacheEntries = 60
-    internal let session: URLSession
+    internal var session: URLSession
 
     /// Additional local directories to scan for Apple Digital Booklet PDFs (used by unit tests).
     internal var _additionalSearchDirectories: [URL] = []
@@ -284,6 +284,13 @@ public final class DigitalBookletService: @unchecked Sendable {
         if let localPdfUrl = findAppleDigitalBookletPdf(album: effAlbum, artist: effArtist),
            let data = try? Data(contentsOf: localPdfUrl),
            let doc = PDFDocument(data: data), doc.pageCount > 0 {
+            var localEditorial: BookletEditorialContent? = nil
+            if !PlaybackRouter.shared.isTestingEnvironment {
+                let meta = await fetchAlbumCatalogMetadata(album: effAlbum, artist: effArtist, albumId: albumId)
+                if !meta.tracks.isEmpty || !meta.recordLabel.isEmpty || !meta.recordingStudios.isEmpty {
+                    localEditorial = buildEditorialContentPayload(from: meta)
+                }
+            }
             let info = buildBookletInfo(
                 bookletId: bookletId,
                 doc: doc,
@@ -294,6 +301,10 @@ public final class DigitalBookletService: @unchecked Sendable {
                 sourceTitle: "Apple Digital Booklet (PDF)",
                 isOriginalPdf: true,
                 hasEditorialNotes: true,
+                recordLabel: localEditorial?.recordLabel.isEmpty == false ? localEditorial?.recordLabel : nil,
+                copyright: localEditorial?.copyright.isEmpty == false ? localEditorial?.copyright : nil,
+                releaseDate: localEditorial?.releaseDate.isEmpty == false ? localEditorial?.releaseDate : nil,
+                editorial: localEditorial,
                 fileURL: localPdfUrl
             )
             storeInCache(bookletId: bookletId, info: info, pdfData: data, fileURL: localPdfUrl)
@@ -315,6 +326,9 @@ public final class DigitalBookletService: @unchecked Sendable {
            pdfBytes.count <= 50 * 1024 * 1024,
            let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
            let doc = PDFDocument(data: pdfBytes), doc.pageCount > 0 {
+            let catalogPdfEditorial = (!meta.tracks.isEmpty || !meta.recordLabel.isEmpty || !meta.recordingStudios.isEmpty)
+                ? buildEditorialContentPayload(from: meta)
+                : nil
             let info = buildBookletInfo(
                 bookletId: bookletId,
                 doc: doc,
@@ -328,6 +342,7 @@ public final class DigitalBookletService: @unchecked Sendable {
                 recordLabel: meta.recordLabel.isEmpty ? nil : meta.recordLabel,
                 copyright: meta.copyright.isEmpty ? nil : meta.copyright,
                 releaseDate: meta.releaseDate.isEmpty ? nil : meta.releaseDate,
+                editorial: catalogPdfEditorial,
                 fileURL: nil
             )
             storeInCache(bookletId: bookletId, info: info, pdfData: pdfBytes, fileURL: nil)

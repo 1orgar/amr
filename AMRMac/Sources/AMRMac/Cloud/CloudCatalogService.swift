@@ -18,7 +18,7 @@ public final class CloudCatalogService: @unchecked Sendable {
     private static let artworkDimensionsRegex = try? NSRegularExpression(pattern: "/\\d+x\\d+bb\\.(jpg|png|webp)", options: [])
     private static let bracketQualifierRegex = try? NSRegularExpression(pattern: "\\s*[\\[\\(].*?[\\]\\)]", options: [])
 
-    internal let session: URLSession
+    internal var session: URLSession
     internal var cachedFeed: [String: (timestamp: Date, feed: [String: Any])] = [:]
     internal var inFlightFeedTasks: [String: Task<UncheckedFeedBox, Never>] = [:]
     internal let feedLock = NSLock()

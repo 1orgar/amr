@@ -47,7 +47,7 @@ extension UPnPMediaRendererServer {
                         NSLog("[UPnPMediaRendererServer] 🔄 Renewed subscription for %@ (SID: %@)", self.subscriptions[idx].path, renewSid)
                         let response = """
                         HTTP/1.1 200 OK\r
-                        SERVER: macOS/14.0 UPnP/1.0 AMR/3.0\r
+                        SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.0\r
                         SID: \(renewSid)\r
                         TIMEOUT: Second-1800\r
                         Content-Length: 0\r
@@ -59,7 +59,7 @@ extension UPnPMediaRendererServer {
                         NSLog("[UPnPMediaRendererServer] ⚠️ Unknown subscription renewal SID: %@, returning 412", renewSid)
                         let response = """
                         HTTP/1.1 412 Precondition Failed\r
-                        SERVER: macOS/14.0 UPnP/1.0 AMR/3.0\r
+                        SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.0\r
                         Content-Length: 0\r
                         Connection: close\r
                         \r\n
@@ -132,7 +132,7 @@ extension UPnPMediaRendererServer {
 
                 let response = """
                 HTTP/1.1 200 OK\r
-                SERVER: macOS/14.0 UPnP/1.0 AMR/3.0\r
+                SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.0\r
                 SID: \(activeSub.sid)\r
                 TIMEOUT: Second-1800\r
                 Content-Length: 0\r
@@ -163,7 +163,7 @@ extension UPnPMediaRendererServer {
             }
             let response = """
             HTTP/1.1 200 OK\r
-            SERVER: macOS/14.0 UPnP/1.0 AMR/3.0\r
+            SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.0\r
             Content-Length: 0\r
             Connection: close\r
             \r\n
@@ -298,6 +298,7 @@ extension UPnPMediaRendererServer {
             let playModeStr = self.resolveUPnPPlayMode(for: currentStatus)
             let curVol = currentStatus.volume
             let isDLNAMuted = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isDLNAMuted }
+                || DLNADiscoveryManager.shared.isRendererMuted
             let curMute = ExternalAmpTCPController.shared.isActive
                 ? ExternalAmpTCPController.shared.isMuted
                 : (isDLNAMuted || curVol == 0)
@@ -363,6 +364,7 @@ extension UPnPMediaRendererServer {
     private func sendRenderingControlNotification(for subscription: EventSubscription, status: PlayerStatus? = nil, completion: (() -> Void)? = nil) {
         let currentStatus = status ?? getFastDMRStatus()
         let isDLNAMuted = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isDLNAMuted }
+            || DLNADiscoveryManager.shared.isRendererMuted
         let isMutedBool = ExternalAmpTCPController.shared.isActive
             ? ExternalAmpTCPController.shared.isMuted
             : (isDLNAMuted || currentStatus.volume == 0)

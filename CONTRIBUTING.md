@@ -15,7 +15,7 @@ Thank you for your interest in contributing to **AMR — Audio & Music Remote**!
 - **Xcode 15.2+** (`Swift 5.9+`)
 
 ```bash
-# Run the full unit & DSP verification suite (410+ tests)
+# Run the full unit & DSP verification suite (540+ tests)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path AMRMac --parallel
 
 # If you modified Web PWA sources under AMRMac/Web/src/{html,css,js}/:

@@ -118,29 +118,4 @@ extension MusicKitManager {
         }
         return nil
     }
-
-    /// Cleans up any legacy staged temporary tracks left over from older versions on launch.
-    public func reconcilePendingStagedCatalogTracksOnLaunch() {
-        guard !PlaybackRouter.shared.isTestingEnvironment else { return }
-        let pending = PlaybackStateStore.shared.pendingStagedCatalogTracksSnapshot()
-        if !pending.isEmpty && !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty {
-            for item in pending {
-                if !PlaybackStateStore.shared.isTrackPermanentlySaved(id: item.catalogId, name: item.name, artist: item.artist),
-                   let found = findTrackDatabaseIdDetailedInMusicApp(
-                       name: item.name,
-                       artist: item.artist,
-                       checkSubscriptionPlaylists: false
-                   ), found.dbId > 0 {
-                    PlaybackStateStore.shared.registerStagedTemporaryTrack(dbId: found.dbId)
-                }
-                PlaybackStateStore.shared.clearPendingStagedCatalogTrack(
-                    catalogId: item.catalogId,
-                    name: item.name,
-                    artist: item.artist
-                )
-            }
-        }
-        PlaybackStateStore.shared.cleanupStagedTemporaryTracks(keepingActiveQueue: false)
-        cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false, synchronous: false)
-    }
 }

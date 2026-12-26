@@ -47,6 +47,7 @@ extension SettingsWindow {
         serverRightStack.alignment = .leading
         serverRightStack.spacing = 5
         serverDescLabel.widthAnchor.constraint(equalTo: serverRightStack.widthAnchor).isActive = true
+        clientsLabel.widthAnchor.constraint(equalTo: serverRightStack.widthAnchor).isActive = true
 
         launchAtLoginSwitch = makeCheckbox(
             title: isEn ? "Launch Audio & Music Remote at login" : "Запускать Audio & Music Remote при входе в macOS",
@@ -78,9 +79,14 @@ extension SettingsWindow {
             )
         }
 
-        permissionsStatusLabel = NSTextField(labelWithString: SystemPermissionsManager.shared.formattedStatusLine(isEn: isEn))
+        permissionsStatusLabel = NSTextField(wrappingLabelWithString: SystemPermissionsManager.shared.formattedStatusLine(isEn: isEn))
         permissionsStatusLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
         permissionsStatusLabel.textColor = .labelColor
+        permissionsStatusLabel.usesSingleLineMode = false
+        permissionsStatusLabel.cell?.wraps = true
+        permissionsStatusLabel.lineBreakMode = .byWordWrapping
+        permissionsStatusLabel.maximumNumberOfLines = 0
+        permissionsStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         checkPermissionsButton = NSButton(
             title: isEn ? "Verify / System Settings…" : "Проверить / Настройки…",
@@ -115,16 +121,68 @@ extension SettingsWindow {
         )
 
         let devicesRow = buildClientDevicesRow()
-        let versionSubcaption = makeMusicSubcaption("AMR — Audio & Music Remote v3.0.1 • \(ClientDeviceManager.shared.gitCommitShort)")
+        let curVer = SoftwareUpdateService.shared.currentVersion
+        let versionSubcaption = makeMusicSubcaption("AMR — Audio & Music Remote v\(curVer) • \(ClientDeviceManager.shared.gitCommitShort)")
         let musicRightStack = NSStackView(views: [musicStatusControls, versionSubcaption])
         musicRightStack.orientation = .vertical
         musicRightStack.alignment = .leading
         musicRightStack.spacing = 3
 
+        softwareUpdateStatusLabel = NSTextField(wrappingLabelWithString: "")
+        softwareUpdateStatusLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        softwareUpdateStatusLabel.textColor = .labelColor
+        softwareUpdateStatusLabel.usesSingleLineMode = false
+        softwareUpdateStatusLabel.cell?.wraps = true
+        softwareUpdateStatusLabel.lineBreakMode = .byWordWrapping
+        softwareUpdateStatusLabel.maximumNumberOfLines = 0
+        softwareUpdateStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        checkUpdatesButton = NSButton(
+            title: isEn ? "Check for Updates" : "Проверить обновления",
+            target: self,
+            action: #selector(checkForUpdatesClicked)
+        )
+        checkUpdatesButton.bezelStyle = .rounded
+        checkUpdatesButton.controlSize = .small
+
+        installUpdateButton = MusicPillButton(
+            title: isEn ? "Update & Restart" : "Обновить и перезапустить",
+            isPrimary: true,
+            width: 182,
+            target: self,
+            action: #selector(installSoftwareUpdateClicked)
+        )
+        installUpdateButton.isHidden = true
+
+        openReleasePageButton = NSButton(
+            title: isEn ? "GitHub Release…" : "Страница релиза…",
+            target: self,
+            action: #selector(openLatestReleasePageClicked)
+        )
+        openReleasePageButton.bezelStyle = .rounded
+        openReleasePageButton.controlSize = .small
+        openReleasePageButton.isHidden = true
+
+        let updateBtnStack = NSStackView(views: [checkUpdatesButton, installUpdateButton, openReleasePageButton])
+        updateBtnStack.orientation = .horizontal
+        updateBtnStack.alignment = .centerY
+        updateBtnStack.spacing = 8
+
+        softwareUpdateNotesLabel = makeMusicSubcaption("")
+        let updateRightStack = NSStackView(views: [softwareUpdateStatusLabel, updateBtnStack, softwareUpdateNotesLabel])
+        updateRightStack.orientation = .vertical
+        updateRightStack.alignment = .leading
+        updateRightStack.spacing = 5
+        softwareUpdateStatusLabel.widthAnchor.constraint(equalTo: updateRightStack.widthAnchor).isActive = true
+        softwareUpdateNotesLabel.widthAnchor.constraint(equalTo: updateRightStack.widthAnchor).isActive = true
+
+        refreshSoftwareUpdateControls(updateWindowSize: false)
+
         return makeMusicPreferencePage(sections: [
             [
                 makeMusicTwoColumnRow(category: "Music.app:", rightContent: musicRightStack, topLabelOffset: 1),
-                makeMusicTwoColumnRow(category: isEn ? "Web Remote:" : "Веб-пульт:", rightContent: serverRightStack, topLabelOffset: 3)
+                makeMusicTwoColumnRow(category: isEn ? "Web Remote:" : "Веб-пульт:", rightContent: serverRightStack, topLabelOffset: 3),
+                makeMusicTwoColumnRow(category: isEn ? "Updates:" : "Обновление ПО:", rightContent: updateRightStack, topLabelOffset: 2)
             ],
             systemSectionRows,
             [devicesRow]
@@ -284,16 +342,21 @@ extension SettingsWindow {
             statusText = "\(onlineBadge)\(permPart)\(ipPart)"
         }
 
-        let subField = NSTextField(labelWithString: statusText)
+        let subField = NSTextField(wrappingLabelWithString: statusText)
         subField.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         subField.textColor = !dev.isAuthorized ? .systemOrange : .secondaryLabelColor
-        subField.lineBreakMode = .byTruncatingTail
+        subField.usesSingleLineMode = false
+        subField.cell?.wraps = true
+        subField.lineBreakMode = .byWordWrapping
+        subField.maximumNumberOfLines = 0
+        subField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let textStack = NSStackView(views: [titleField, subField])
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 1
         textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        subField.widthAnchor.constraint(equalTo: textStack.widthAnchor).isActive = true
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -386,5 +449,132 @@ extension SettingsWindow {
         _ = WebSocketServer.shared.start(port: port)
         refreshState()
         MenuManager.shared.updateMenuState()
+    }
+
+    // MARK: - Software Update Controls (GitHub Releases Headless OTA)
+
+    internal func refreshSoftwareUpdateControls(updateWindowSize: Bool = true) {
+        guard softwareUpdateStatusLabel != nil else { return }
+        let isEn = SettingsTab.isEn
+        let svc = SoftwareUpdateService.shared
+        let snap = svc.statusDictionary()
+        let curVer = (snap["current_version"] as? String) ?? svc.currentVersion
+        let latestVer = (snap["latest_version"] as? String) ?? curVer
+        let hasUpdate = (snap["update_available"] as? Bool) ?? false
+        let isBusy = (snap["is_busy"] as? Bool) ?? false
+        let canInstall = (snap["can_install_remotely"] as? Bool) ?? false
+        let cannotReason = snap["cannot_install_reason"] as? String
+        let errText = snap["error"] as? String
+        let progress = (snap["progress"] as? Double) ?? 0.0
+        let phase = svc.phase
+        let rel = svc.latestRelease
+
+        let defaultHint = isEn
+            ? "Verified via SHA-256 & Apple Notarization — installs and restarts cleanly with no macOS quarantine prompts."
+            : "Проверяется по SHA-256 и нотаризации Apple — устанавливается и перезапускается без предупреждений macOS."
+
+        switch phase {
+        case .checking:
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "🔄 Checking GitHub Releases for updates…"
+                : "🔄 Проверка обновлений на GitHub Releases…"
+            softwareUpdateStatusLabel.textColor = .secondaryLabelColor
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .downloading:
+            let pct = Int((progress * 100.0).rounded())
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "⏬ Downloading AMR v\(latestVer) (\(pct)%)…"
+                : "⏬ Загрузка AMR v\(latestVer) (\(pct)%)…"
+            softwareUpdateStatusLabel.textColor = MusicSettingsPalette.accent
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .verifying:
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "🔐 Verifying SHA-256, Apple Developer ID & Gatekeeper…"
+                : "🔐 Проверка SHA-256, цифровой подписи Apple и Gatekeeper…"
+            softwareUpdateStatusLabel.textColor = MusicSettingsPalette.accent
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .installing, .restarting:
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "🚀 Installing AMR v\(latestVer) and restarting server…"
+                : "🚀 Установка AMR v\(latestVer) и перезапуск сервера…"
+            softwareUpdateStatusLabel.textColor = .systemGreen
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .updateAvailable:
+            let titleSuffix = (rel?.title.isEmpty == false && rel?.title != "v\(latestVer)") ? " — \(rel!.title)" : ""
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "⬆️ New version available: AMR v\(latestVer)\(titleSuffix)"
+                : "⬆️ Доступна новая версия: AMR v\(latestVer)\(titleSuffix)"
+            softwareUpdateStatusLabel.textColor = .systemGreen
+            if !canInstall, let reason = cannotReason, !reason.isEmpty {
+                softwareUpdateNotesLabel.stringValue = "ℹ️ \(reason)"
+            } else if let notes = rel?.notesSummary, !notes.isEmpty {
+                let firstLine = notes.components(separatedBy: .newlines).first ?? notes
+                softwareUpdateNotesLabel.stringValue = firstLine
+            } else {
+                softwareUpdateNotesLabel.stringValue = defaultHint
+            }
+
+        case .upToDate:
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "🟢 AMR v\(curVer) is up to date"
+                : "🟢 Установлена актуальная версия AMR v\(curVer)"
+            softwareUpdateStatusLabel.textColor = .labelColor
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .error:
+            let msg = (errText?.isEmpty == false) ? errText! : (isEn ? "Update check failed" : "Не удалось проверить обновления")
+            softwareUpdateStatusLabel.stringValue = "⚠️ \(msg)"
+            softwareUpdateStatusLabel.textColor = .systemOrange
+            softwareUpdateNotesLabel.stringValue = defaultHint
+
+        case .idle:
+            softwareUpdateStatusLabel.stringValue = isEn
+                ? "Installed version: AMR v\(curVer)"
+                : "Установленная версия: AMR v\(curVer)"
+            softwareUpdateStatusLabel.textColor = .labelColor
+            softwareUpdateNotesLabel.stringValue = defaultHint
+        }
+
+        checkUpdatesButton.isEnabled = !isBusy
+        checkUpdatesButton.title = isEn ? "Check for Updates" : "Проверить обновления"
+
+        if hasUpdate && canInstall {
+            installUpdateButton.isHidden = false
+            installUpdateButton.isEnabled = !isBusy
+            installUpdateButton.title = isEn ? "Update to v\(latestVer)" : "Обновить до v\(latestVer)"
+            installUpdateButton.needsDisplay = true
+        } else {
+            installUpdateButton.isHidden = true
+        }
+
+        openReleasePageButton.isHidden = (rel == nil && !hasUpdate)
+
+        if updateWindowSize && currentTab == .general && (window?.isVisible == true) {
+            refreshClientDevicesSection(updateWindowSize: true)
+        }
+    }
+
+    @objc internal func checkForUpdatesClicked() {
+        Task.detached(priority: .userInitiated) {
+            _ = await SoftwareUpdateService.shared.checkForUpdates(userInitiated: true)
+        }
+    }
+
+    @objc internal func installSoftwareUpdateClicked() {
+        Task.detached(priority: .userInitiated) {
+            _ = await SoftwareUpdateService.shared.startInstallUpdate()
+        }
+    }
+
+    @objc internal func openLatestReleasePageClicked() {
+        let rawStr = SoftwareUpdateService.shared.latestRelease?.htmlURL ?? SoftwareUpdateService.defaultReleasePageURLString
+        let safeURLStr = SoftwareUpdateService.sanitizeGitHubReleasePageURL(rawStr)
+        if let url = URL(string: safeURLStr) {
+            NSWorkspace.shared.open(url)
+        }
     }
 }

@@ -194,7 +194,8 @@ public struct RoomBiquadCoefficients: Sendable, Equatable {
     }
 }
 
-/// RT-safe 64-bit stereo biquad cascade (up to 8 stages, zero heap allocations in process calls).
+/// RT-safe 64-bit stereo biquad cascade (up to 8 stages, zero heap allocations in process calls)
+/// with C¹ raised-cosine clickless live A/B profile & ON/OFF crossfading.
 public final class RoomEQProcessor: @unchecked Sendable {
     public static let maxStages = 8
 
@@ -210,32 +211,102 @@ public final class RoomEQProcessor: @unchecked Sendable {
     private var z1R: [Double] = Array(repeating: 0.0, count: 8)
     private var z2R: [Double] = Array(repeating: 0.0, count: 8)
 
+    // Pre-allocated shadow cascade for zero-allocation C¹ clickless live transitions (OFF<->ON & Profile A<->B)
+    private var hasProcessedSinceReset: Bool = false
+    private var pendingCrossfade: Bool = false
+    private var isCrossfading: Bool = false
+    private var fadePos: Int = 0
+    private var fadeLen: Int = 0
+    private var prevWasEnabled: Bool = false
+    private var prevStageCount: Int = 0
+    private var prevPreampLinear: Double = 1.0
+    private var prevCoeffs: [RoomBiquadCoefficients] = Array(repeating: RoomBiquadCoefficients(), count: 8)
+    private var prevZ1L: [Double] = Array(repeating: 0.0, count: 8)
+    private var prevZ2L: [Double] = Array(repeating: 0.0, count: 8)
+    private var prevZ1R: [Double] = Array(repeating: 0.0, count: 8)
+    private var prevZ2R: [Double] = Array(repeating: 0.0, count: 8)
+
     public init() {}
 
     public func configure(enabled: Bool, bands: [RoomEQBand], preampGainDB: Double) {
         let clampedBands = Array(bands.prefix(Self.maxStages))
         let gainLin = pow(10.0, max(-15.0, min(0.0, preampGainDB)) / 20.0)
+        let nextEnabled = enabled && !clampedBands.isEmpty
+
         os_unfair_lock_lock(&spinLock)
-        self.enabled = enabled && !clampedBands.isEmpty
+        if nextEnabled == self.enabled
+            && clampedBands == self.configuredBands
+            && abs(gainLin - self.preampLinear) <= 1.0e-12 {
+            os_unfair_lock_unlock(&spinLock)
+            return
+        }
+
+        if hasProcessedSinceReset {
+            // Snapshot warm active cascade (or dry passthrough if currently OFF) into pre-allocated shadow bank
+            let takeCurrentCascade = self.enabled && self.currentSampleRate > 0 && self.activeStageCount > 0
+                && (!self.isCrossfading || self.fadePos * 2 >= max(1, self.fadeLen))
+            if takeCurrentCascade {
+                prevWasEnabled = true
+                prevStageCount = activeStageCount
+                prevPreampLinear = preampLinear
+                for idx in 0..<Self.maxStages {
+                    prevCoeffs[idx] = coeffs[idx]
+                    prevZ1L[idx] = z1L[idx]
+                    prevZ2L[idx] = z2L[idx]
+                    prevZ1R[idx] = z1R[idx]
+                    prevZ2R[idx] = z2R[idx]
+                }
+            } else if !self.isCrossfading {
+                prevWasEnabled = false
+                prevStageCount = 0
+                prevPreampLinear = 1.0
+            }
+            pendingCrossfade = (nextEnabled || prevWasEnabled)
+            isCrossfading = false
+            fadePos = 0
+            fadeLen = 0
+        } else {
+            pendingCrossfade = false
+            isCrossfading = false
+            prevWasEnabled = false
+            fadePos = 0
+            fadeLen = 0
+        }
+
+        self.enabled = nextEnabled
         self.configuredBands = clampedBands
         self.preampLinear = gainLin
-        self.currentSampleRate = 0 // Force coefficient rebuild on next audio block
+        let knownSR = self.currentSampleRate
+        self.currentSampleRate = 0 // Force coefficient rebuild on next active audio block
         for idx in 0..<Self.maxStages {
             z1L[idx] = 0.0
             z2L[idx] = 0.0
             z1R[idx] = 0.0
             z2R[idx] = 0.0
         }
+        if !nextEnabled && !pendingCrossfade {
+            self.currentSampleRate = knownSR
+        }
         os_unfair_lock_unlock(&spinLock)
     }
 
     public func resetState() {
         os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = false
+        pendingCrossfade = false
+        isCrossfading = false
+        prevWasEnabled = false
+        fadePos = 0
+        fadeLen = 0
         for idx in 0..<Self.maxStages {
             z1L[idx] = 0.0
             z2L[idx] = 0.0
             z1R[idx] = 0.0
             z2R[idx] = 0.0
+            prevZ1L[idx] = 0.0
+            prevZ2L[idx] = 0.0
+            prevZ1R[idx] = 0.0
+            prevZ2R[idx] = 0.0
         }
         os_unfair_lock_unlock(&spinLock)
     }
@@ -261,6 +332,120 @@ public final class RoomEQProcessor: @unchecked Sendable {
         }
     }
 
+    @inline(__always)
+    private func prepareBlockLocked(sampleRate: Int) -> Bool {
+        hasProcessedSinceReset = true
+        if !enabled && !pendingCrossfade && !isCrossfading {
+            return false
+        }
+        if enabled && currentSampleRate != sampleRate {
+            rebuildCoefficientsLocked(sampleRate: sampleRate)
+        }
+        if pendingCrossfade {
+            pendingCrossfade = false
+            let hasPrev = prevWasEnabled && prevStageCount > 0
+            let hasCurr = enabled && activeStageCount > 0
+            if hasPrev || hasCurr {
+                isCrossfading = true
+                fadePos = 0
+                fadeLen = max(256, Int(0.024 * Double(max(8_000, sampleRate)))) // 24 ms C¹ raised-cosine crossfade
+            } else {
+                isCrossfading = false
+                prevWasEnabled = false
+            }
+        }
+        if !isCrossfading && (!enabled || activeStageCount == 0) {
+            return false
+        }
+        return true
+    }
+
+    @inline(__always)
+    private func stepSamplePairLocked(inL: Double, inR: Double) -> (Double, Double) {
+        let curOutL: Double
+        let curOutR: Double
+        if enabled && activeStageCount > 0 {
+            var xl = inL * preampLinear
+            var xr = inR * preampLinear
+            let stages = activeStageCount
+            for s in 0..<stages {
+                let c = coeffs[s]
+                let rawYl = c.b0 * xl + z1L[s]
+                let yl = rawYl.isFinite ? rawYl : 0.0
+                let n1L = c.b1 * xl - c.a1 * yl + z2L[s]
+                let n2L = c.b2 * xl - c.a2 * yl
+                z1L[s] = n1L.isFinite ? n1L : 0.0
+                z2L[s] = n2L.isFinite ? n2L : 0.0
+                xl = yl
+
+                let rawYr = c.b0 * xr + z1R[s]
+                let yr = rawYr.isFinite ? rawYr : 0.0
+                let n1R = c.b1 * xr - c.a1 * yr + z2R[s]
+                let n2R = c.b2 * xr - c.a2 * yr
+                z1R[s] = n1R.isFinite ? n1R : 0.0
+                z2R[s] = n2R.isFinite ? n2R : 0.0
+                xr = yr
+            }
+            curOutL = xl
+            curOutR = xr
+        } else {
+            curOutL = inL
+            curOutR = inR
+        }
+
+        guard isCrossfading else {
+            return (curOutL, curOutR)
+        }
+
+        let prevOutL: Double
+        let prevOutR: Double
+        if prevWasEnabled && prevStageCount > 0 {
+            var pxl = inL * prevPreampLinear
+            var pxr = inR * prevPreampLinear
+            let pStages = prevStageCount
+            for s in 0..<pStages {
+                let c = prevCoeffs[s]
+                let rawYl = c.b0 * pxl + prevZ1L[s]
+                let yl = rawYl.isFinite ? rawYl : 0.0
+                let n1L = c.b1 * pxl - c.a1 * yl + prevZ2L[s]
+                let n2L = c.b2 * pxl - c.a2 * yl
+                prevZ1L[s] = n1L.isFinite ? n1L : 0.0
+                prevZ2L[s] = n2L.isFinite ? n2L : 0.0
+                pxl = yl
+
+                let rawYr = c.b0 * pxr + prevZ1R[s]
+                let yr = rawYr.isFinite ? rawYr : 0.0
+                let n1R = c.b1 * pxr - c.a1 * yr + prevZ2R[s]
+                let n2R = c.b2 * pxr - c.a2 * yr
+                prevZ1R[s] = n1R.isFinite ? n1R : 0.0
+                prevZ2R[s] = n2R.isFinite ? n2R : 0.0
+                pxr = yr
+            }
+            prevOutL = pxl
+            prevOutR = pxr
+        } else {
+            prevOutL = inL
+            prevOutR = inR
+        }
+
+        fadePos &+= 1
+        let total = max(1, fadeLen)
+        let w: Double
+        if fadePos >= total {
+            w = 1.0
+            isCrossfading = false
+            prevWasEnabled = false
+            fadePos = 0
+            fadeLen = 0
+        } else {
+            w = 0.5 * (1.0 - cos((Double(fadePos) * Double.pi) / Double(total)))
+        }
+        return (
+            prevOutL + w * (curOutL - prevOutL),
+            prevOutR + w * (curOutR - prevOutR)
+        )
+    }
+
     public func processPlanarDouble(
         left: UnsafeMutablePointer<Double>,
         right: UnsafeMutablePointer<Double>,
@@ -270,31 +455,49 @@ public final class RoomEQProcessor: @unchecked Sendable {
         guard frameCount > 0 else { return }
         os_unfair_lock_lock(&spinLock)
         defer { os_unfair_lock_unlock(&spinLock) }
-        guard enabled else { return }
-        if currentSampleRate != sampleRate {
-            rebuildCoefficientsLocked(sampleRate: sampleRate)
+        guard prepareBlockLocked(sampleRate: sampleRate) else { return }
+
+        if !isCrossfading && enabled && activeStageCount > 0 {
+            let stages = activeStageCount
+            let pre = preampLinear
+            for i in 0..<frameCount {
+                let inL = left[i].isFinite ? left[i] : 0.0
+                let inR = right[i].isFinite ? right[i] : 0.0
+                var xl = inL * pre
+                var xr = inR * pre
+                for s in 0..<stages {
+                    let c = coeffs[s]
+                    let rawYl = c.b0 * xl + z1L[s]
+                    let yl = rawYl.isFinite ? rawYl : 0.0
+                    let n1L = c.b1 * xl - c.a1 * yl + z2L[s]
+                    let n2L = c.b2 * xl - c.a2 * yl
+                    z1L[s] = n1L.isFinite ? n1L : 0.0
+                    z2L[s] = n2L.isFinite ? n2L : 0.0
+                    xl = yl
+
+                    let rawYr = c.b0 * xr + z1R[s]
+                    let yr = rawYr.isFinite ? rawYr : 0.0
+                    let n1R = c.b1 * xr - c.a1 * yr + z2R[s]
+                    let n2R = c.b2 * xr - c.a2 * yr
+                    z1R[s] = n1R.isFinite ? n1R : 0.0
+                    z2R[s] = n2R.isFinite ? n2R : 0.0
+                    xr = yr
+                }
+                left[i] = xl
+                right[i] = xr
+            }
+            return
         }
-        let stages = activeStageCount
-        guard stages > 0 else { return }
-        let pre = preampLinear
 
         for i in 0..<frameCount {
-            var xl = left[i] * pre
-            var xr = right[i] * pre
-            for s in 0..<stages {
-                let c = coeffs[s]
-                let yl = c.b0 * xl + z1L[s]
-                z1L[s] = c.b1 * xl - c.a1 * yl + z2L[s]
-                z2L[s] = c.b2 * xl - c.a2 * yl
-                xl = yl
-
-                let yr = c.b0 * xr + z1R[s]
-                z1R[s] = c.b1 * xr - c.a1 * yr + z2R[s]
-                z2R[s] = c.b2 * xr - c.a2 * yr
-                xr = yr
+            if !isCrossfading && (!enabled || activeStageCount == 0) {
+                break // Disengage crossfade reached 1.0 dry -> leave remaining samples 100% bit-exact untouched!
             }
-            left[i] = xl
-            right[i] = xr
+            let inL = left[i].isFinite ? left[i] : 0.0
+            let inR = right[i].isFinite ? right[i] : 0.0
+            let (outL, outR) = stepSamplePairLocked(inL: inL, inR: inR)
+            left[i] = outL
+            right[i] = outR
         }
     }
 
@@ -307,29 +510,15 @@ public final class RoomEQProcessor: @unchecked Sendable {
         guard frameCount > 0 else { return }
         os_unfair_lock_lock(&spinLock)
         defer { os_unfair_lock_unlock(&spinLock) }
-        guard enabled else { return }
-        if currentSampleRate != sampleRate {
-            rebuildCoefficientsLocked(sampleRate: sampleRate)
-        }
-        let stages = activeStageCount
-        guard stages > 0 else { return }
-        let pre = preampLinear
+        guard prepareBlockLocked(sampleRate: sampleRate) else { return }
 
         for i in 0..<frameCount {
-            var xl = Double(left[i]) * pre
-            var xr = Double(right[i]) * pre
-            for s in 0..<stages {
-                let c = coeffs[s]
-                let yl = c.b0 * xl + z1L[s]
-                z1L[s] = c.b1 * xl - c.a1 * yl + z2L[s]
-                z2L[s] = c.b2 * xl - c.a2 * yl
-                xl = yl
-
-                let yr = c.b0 * xr + z1R[s]
-                z1R[s] = c.b1 * xr - c.a1 * yr + z2R[s]
-                z2R[s] = c.b2 * xr - c.a2 * yr
-                xr = yr
+            if !isCrossfading && (!enabled || activeStageCount == 0) {
+                break
             }
+            let fl = left[i].isFinite ? Double(left[i]) : 0.0
+            let fr = right[i].isFinite ? Double(right[i]) : 0.0
+            let (xl, xr) = stepSamplePairLocked(inL: fl, inR: fr)
             left[i] = Float(max(-1.0, min(1.0, xl)))
             right[i] = Float(max(-1.0, min(1.0, xr)))
         }
@@ -344,30 +533,18 @@ public final class RoomEQProcessor: @unchecked Sendable {
         guard frameCount > 0, channels >= 1 else { return }
         os_unfair_lock_lock(&spinLock)
         defer { os_unfair_lock_unlock(&spinLock) }
-        guard enabled else { return }
-        if currentSampleRate != sampleRate {
-            rebuildCoefficientsLocked(sampleRate: sampleRate)
-        }
-        let stages = activeStageCount
-        guard stages > 0 else { return }
-        let pre = preampLinear
+        guard prepareBlockLocked(sampleRate: sampleRate) else { return }
 
         for i in 0..<frameCount {
-            let base = i * channels
-            var xl = Double(interleaved[base]) * pre
-            var xr = Double(channels >= 2 ? interleaved[base + 1] : interleaved[base]) * pre
-            for s in 0..<stages {
-                let c = coeffs[s]
-                let yl = c.b0 * xl + z1L[s]
-                z1L[s] = c.b1 * xl - c.a1 * yl + z2L[s]
-                z2L[s] = c.b2 * xl - c.a2 * yl
-                xl = yl
-
-                let yr = c.b0 * xr + z1R[s]
-                z1R[s] = c.b1 * xr - c.a1 * yr + z2R[s]
-                z2R[s] = c.b2 * xr - c.a2 * yr
-                xr = yr
+            if !isCrossfading && (!enabled || activeStageCount == 0) {
+                break
             }
+            let base = i * channels
+            let sL = interleaved[base]
+            let sR = channels >= 2 ? interleaved[base + 1] : sL
+            let inL = sL.isFinite ? Double(sL) : 0.0
+            let inR = sR.isFinite ? Double(sR) : 0.0
+            let (xl, xr) = stepSamplePairLocked(inL: inL, inR: inR)
             interleaved[base] = Float(max(-1.0, min(1.0, xl)))
             if channels >= 2 {
                 interleaved[base + 1] = Float(max(-1.0, min(1.0, xr)))
@@ -382,26 +559,10 @@ public final class RoomEQProcessor: @unchecked Sendable {
     ) {
         os_unfair_lock_lock(&spinLock)
         defer { os_unfair_lock_unlock(&spinLock) }
-        guard enabled else { return }
-        if currentSampleRate != sampleRate {
-            rebuildCoefficientsLocked(sampleRate: sampleRate)
-        }
-        let stages = activeStageCount
-        guard stages > 0 else { return }
-        var xl = Double(left) * preampLinear
-        var xr = Double(right) * preampLinear
-        for s in 0..<stages {
-            let c = coeffs[s]
-            let yl = c.b0 * xl + z1L[s]
-            z1L[s] = c.b1 * xl - c.a1 * yl + z2L[s]
-            z2L[s] = c.b2 * xl - c.a2 * yl
-            xl = yl
-
-            let yr = c.b0 * xr + z1R[s]
-            z1R[s] = c.b1 * xr - c.a1 * yr + z2R[s]
-            z2R[s] = c.b2 * xr - c.a2 * yr
-            xr = yr
-        }
+        guard prepareBlockLocked(sampleRate: sampleRate) else { return }
+        let inL = left.isFinite ? Double(left) : 0.0
+        let inR = right.isFinite ? Double(right) : 0.0
+        let (xl, xr) = stepSamplePairLocked(inL: inL, inR: inR)
         left = Float(max(-1.0, min(1.0, xl)))
         right = Float(max(-1.0, min(1.0, xr)))
     }
@@ -418,6 +579,11 @@ internal struct PinkNoiseGeneratorState {
     @usableFromInline var b4: Double = 0.0
     @usableFromInline var b5: Double = 0.0
     @usableFromInline var b6: Double = 0.0
+    @usableFromInline var hp1PrevIn: Double = 0.0
+    @usableFromInline var hp1PrevOut: Double = 0.0
+    @usableFromInline var hp2PrevIn: Double = 0.0
+    @usableFromInline var hp2PrevOut: Double = 0.0
+    @usableFromInline var fadeInCounter: Int = 0
     @usableFromInline var rngState: UInt64 = 0x9E37_79B9_7F4A_7C15
 
     @usableFromInline
@@ -450,7 +616,21 @@ internal struct PinkNoiseGeneratorState {
         b5 = -0.7616 * b5 - white * 0.0168980
         let pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11
         b6 = white * 0.115926
-        let scaled = max(-0.92, min(0.92, pink * amplitude))
+
+        // 2-stage sub-20 Hz DC & infra-sonic excursion blocker (R = 0.9972 -> f_c ~ 20 Hz @ 48 kHz, -inf dB @ DC)
+        let hp1 = pink - hp1PrevIn + 0.9972 * hp1PrevOut
+        hp1PrevIn = pink
+        hp1PrevOut = hp1
+        let hp2 = hp1 - hp2PrevIn + 0.9972 * hp2PrevOut
+        hp2PrevIn = hp1
+        hp2PrevOut = hp2
+
+        var env = 1.0
+        if fadeInCounter < 480 {
+            fadeInCounter &+= 1
+            env = 0.5 * (1.0 - cos((Double(fadeInCounter) * Double.pi) / 480.0))
+        }
+        let scaled = max(-0.92, min(0.92, hp2 * amplitude * env))
         return Float(scaled)
     }
 }

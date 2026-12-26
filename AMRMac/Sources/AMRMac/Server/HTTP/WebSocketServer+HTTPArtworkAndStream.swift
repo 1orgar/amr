@@ -9,7 +9,7 @@
 import Foundation
 import Network
 
-private final class LiveStreamBackpressureState: @unchecked Sendable {
+internal final class LiveStreamBackpressureState: @unchecked Sendable {
     private let lock = NSLock()
     private var _isClosed = false
     private var _pendingChunks = 0
@@ -80,7 +80,8 @@ extension WebSocketServer {
             let tName = curStatus.track?.name ?? ""
             let tArtist = curStatus.track?.artist ?? ""
             let tAlbum = curStatus.track?.album ?? ""
-            if !tName.isEmpty, let cloudUrlStr = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum), !cloudUrlStr.isEmpty {
+            let tCid = curStatus.track?.catalogId
+            if (!tName.isEmpty || tCid != nil), let cloudUrlStr = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum, catalogId: tCid), !cloudUrlStr.isEmpty {
                 self.serveArtworkURLOrRedirect(cloudUrlStr, preferDirectBytes: true, connection: connection)
                 return
             }
@@ -90,8 +91,8 @@ extension WebSocketServer {
                 return
             }
 
-            if !tName.isEmpty,
-               let searchedUrlStr = await MusicKitManager.shared.searchTrackArtwork(name: tName, artist: tArtist, album: tAlbum),
+            if (!tName.isEmpty || tCid != nil),
+               let searchedUrlStr = await MusicKitManager.shared.searchTrackArtwork(name: tName, artist: tArtist, album: tAlbum, catalogId: tCid),
                !searchedUrlStr.isEmpty {
                 self.serveArtworkURLOrRedirect(searchedUrlStr, preferDirectBytes: true, connection: connection)
                 return
@@ -116,6 +117,7 @@ extension WebSocketServer {
         let tName = extractQueryParameter(named: "name", from: fullPath) ?? ""
         let tArtist = extractQueryParameter(named: "artist", from: fullPath) ?? ""
         let tAlbum = extractQueryParameter(named: "album", from: fullPath) ?? ""
+        let tCid = extractQueryParameter(named: "cid", from: fullPath)
         let lowName = tName.lowercased()
         if lowName.contains("моя станция") || lowName.contains("my station") {
             serveStationCoverAssetOrRedirect(assetPath: "/assets/stations/CoverPersonal.png", preferDirectBytes: preferDirect, connection: connection)
@@ -131,7 +133,7 @@ extension WebSocketServer {
             return
         }
 
-        if let cached = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum), !cached.isEmpty {
+        if let cached = MusicKitManager.shared.getCachedTrackArtwork(name: tName, artist: tArtist, album: tAlbum, catalogId: tCid), !cached.isEmpty {
             serveArtworkURLOrRedirect(cached, preferDirectBytes: preferDirect, connection: connection)
         } else if !tAlbum.isEmpty,
                   let localAlbArt = ArtworkService.shared.getCachedLocalAlbumArtwork(album: tAlbum, artist: tArtist),
@@ -140,7 +142,7 @@ extension WebSocketServer {
         } else {
             Task { [weak self] in
                 guard let self = self else { return }
-                if let cloudArt = await MusicKitManager.shared.searchTrackArtwork(name: tName, artist: tArtist, album: tAlbum) {
+                if let cloudArt = await MusicKitManager.shared.searchTrackArtwork(name: tName, artist: tArtist, album: tAlbum, catalogId: tCid) {
                     self.serveArtworkURLOrRedirect(cloudArt, preferDirectBytes: preferDirect, connection: connection)
                 } else {
                     self.sendDefaultArtwork(connection: connection)
@@ -535,7 +537,7 @@ extension WebSocketServer {
     }
 
     internal func handleRoomMeasurementAnalyzeHTTP(fullPath: String, headerString: String, bodyData: Data, connection: NWConnection) {
-        guard isHTTPRequestAuthorized(headerString: headerString, fullPath: fullPath, bodyData: Data(), connection: connection) else {
+        guard let principal = authenticateHTTPRequest(headerString: headerString, fullPath: fullPath, bodyData: Data(), connection: connection) else {
             let errText = AMRLocalization.tr("Device not authorized", "Устройство не авторизовано")
             sendHTTPResponse(
                 status: "403 Forbidden",
@@ -546,21 +548,18 @@ extension WebSocketServer {
             return
         }
 
-        let queryDeviceId = extractQueryParameter(named: "device_id", from: fullPath)
-            ?? extractQueryParameter(named: "deviceId", from: fullPath)
         let queryExt = extractQueryParameter(named: "ext", from: fullPath)
         let queryName = extractQueryParameter(named: "name", from: fullPath)
         let queryDeviceName = extractQueryParameter(named: "device_name", from: fullPath)
-
-        let resolvedDeviceId = nonEmpty(extractHeader(named: "x-amr-device-id", from: headerString))
-            ?? nonEmpty(extractCookie(named: "amr_device_uid", from: headerString))
-            ?? nonEmpty(queryDeviceId)
 
         let roomDisabledErr = AMRLocalization.tr(
             "Room acoustic measurement is disabled for this device in Mac settings",
             "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
         )
-        if let devId = resolvedDeviceId {
+        let authenticatedDeviceId: String?
+        switch principal {
+        case .pairedDevice(let devId):
+            authenticatedDeviceId = devId
             guard ClientDeviceManager.shared.canDeviceMeasureRoom(deviceId: devId) else {
                 sendHTTPResponse(
                     status: "403 Forbidden",
@@ -570,24 +569,8 @@ extension WebSocketServer {
                 )
                 return
             }
-        } else if isLocalhostConnection(connection) {
-            guard canLocalhostMeasureRoom() else {
-                sendHTTPResponse(
-                    status: "403 Forbidden",
-                    contentType: "application/json; charset=utf-8",
-                    body: Data("{\"status\":\"error\",\"error\":\"\(roomDisabledErr)\"}".utf8),
-                    connection: connection
-                )
-                return
-            }
-        } else {
-            sendHTTPResponse(
-                status: "403 Forbidden",
-                contentType: "application/json; charset=utf-8",
-                body: Data("{\"status\":\"error\",\"error\":\"Missing device_id for room measurement\"}".utf8),
-                connection: connection
-            )
-            return
+        case .localAPIToken:
+            authenticatedDeviceId = nil
         }
 
         RoomAcousticService.shared.stopTestSignal()
@@ -598,12 +581,15 @@ extension WebSocketServer {
             if contentType.contains("wav") { return "wav" }
             if contentType.contains("caf") { return "caf" }
             if contentType.contains("aiff") { return "aiff" }
+            if contentType.contains("flac") { return "flac" }
+            if contentType.contains("quicktime") { return "mov" }
+            if contentType.contains("mp4") { return "mp4" }
             if contentType.contains("aac") { return "aac" }
             if contentType.contains("mp3") || contentType.contains("mpeg") { return "mp3" }
             return "m4a"
         }()
 
-        let clientRecordName = resolvedDeviceId.flatMap { ClientDeviceManager.shared.getDevice(deviceId: $0)?.deviceName }
+        let clientRecordName = authenticatedDeviceId.flatMap { ClientDeviceManager.shared.getDevice(deviceId: $0)?.deviceName }
         let deviceLabel = clientRecordName ?? queryDeviceName ?? "iPhone / iPad"
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -636,17 +622,351 @@ extension WebSocketServer {
         }
     }
 
+    internal func handleRoomMeasurementRawPCMHTTP(fullPath: String, headerString: String, bodyData: Data, connection: NWConnection) {
+        guard let principal = authenticateHTTPRequest(headerString: headerString, fullPath: fullPath, bodyData: Data(), connection: connection) else {
+            let errText = AMRLocalization.tr("Device not authorized", "Устройство не авторизовано")
+            sendHTTPResponse(
+                status: "403 Forbidden",
+                contentType: "application/json; charset=utf-8",
+                body: Data("{\"status\":\"error\",\"error\":\"\(errText)\"}".utf8),
+                connection: connection
+            )
+            return
+        }
+
+        let roomDisabledErr = AMRLocalization.tr(
+            "Room acoustic measurement is disabled for this device in Mac settings",
+            "Измерение АЧХ комнаты отключено для этого устройства в настройках Mac"
+        )
+        let authenticatedDeviceId: String?
+        switch principal {
+        case .pairedDevice(let devId):
+            authenticatedDeviceId = devId
+            guard ClientDeviceManager.shared.canDeviceMeasureRoom(deviceId: devId) else {
+                sendHTTPResponse(
+                    status: "403 Forbidden",
+                    contentType: "application/json; charset=utf-8",
+                    body: Data("{\"status\":\"error\",\"error\":\"\(roomDisabledErr)\"}".utf8),
+                    connection: connection
+                )
+                return
+            }
+        case .localAPIToken:
+            authenticatedDeviceId = nil
+        }
+
+        let queryRate = extractQueryParameter(named: "sample_rate", from: fullPath).flatMap(Double.init) ?? 48_000.0
+        let queryMEMSRaw = extractQueryParameter(named: "mems", from: fullPath)?.lowercased() ?? "1"
+        let applyMEMS = !(queryMEMSRaw == "0" || queryMEMSRaw == "false" || queryMEMSRaw == "no")
+        let queryName = extractQueryParameter(named: "name", from: fullPath)
+        let queryDeviceName = extractQueryParameter(named: "device_name", from: fullPath)
+
+        RoomAcousticService.shared.stopTestSignal()
+
+        let clientRecordName = authenticatedDeviceId.flatMap { ClientDeviceManager.shared.getDevice(deviceId: $0)?.deviceName }
+        let deviceLabel = clientRecordName ?? queryDeviceName ?? "Web PWA Mic"
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            do {
+                let profile = try RoomAcousticService.shared.analyzeRawFloat32PCMData(
+                    bodyData,
+                    sampleRate: queryRate,
+                    profileName: queryName,
+                    deviceName: deviceLabel,
+                    applyMEMSMicCompensation: applyMEMS,
+                    autoSaveAndEnable: true
+                )
+                var statusPayload = RoomAcousticService.shared.statusDictionary()
+                statusPayload["status"] = "ok"
+                statusPayload["created_profile"] = profile.dictionary
+                self.broadcastEvent(name: "room_acoustic_settings", data: statusPayload)
+                self.broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
+                self.broadcastStatus(includeQueue: false)
+                DispatchQueue.main.async {
+                    MenuManager.shared.updateMenuState()
+                    SettingsWindow.refreshIfVisible()
+                }
+                let respData = (try? JSONSerialization.data(withJSONObject: statusPayload)) ?? Data("{\"status\":\"ok\"}".utf8)
+                self.sendHTTPResponse(status: "200 OK", contentType: "application/json; charset=utf-8", body: respData, connection: connection)
+            } catch {
+                let errPayload: [String: Any] = ["status": "error", "error": error.localizedDescription]
+                let errData = (try? JSONSerialization.data(withJSONObject: errPayload)) ?? Data("{\"status\":\"error\"}".utf8)
+                self.sendHTTPResponse(status: "400 Bad Request", contentType: "application/json; charset=utf-8", body: errData, connection: connection)
+            }
+        }
+    }
+
     // MARK: - Live Audio Stream (/stream/live.wav) with Leak-Free Backpressure
 
-    private func cleanupLiveAudioStream(subscriberID: UUID, streamState: LiveStreamBackpressureState, streamInstanceID: String? = nil, wasBackpressureClose: Bool = false) {
+    private func cleanupLiveAudioStream(
+        subscriberID: UUID,
+        streamState: LiveStreamBackpressureState,
+        streamInstanceID: String? = nil,
+        wasBackpressureClose: Bool = false,
+        fallbackConnection: NWConnection? = nil
+    ) {
         guard streamState.markClosed() else { return }
         AudioProcessTapService.shared.removeSubscriber(id: subscriberID)
+        AudioEngineController.shared.removeNetworkDSPStreamSubscriber(id: subscriberID)
         if let conn = removeLiveStreamConnection(id: subscriberID) {
             if !wasBackpressureClose {
                 DLNADiscoveryManager.shared.noteDLNALiveStreamClientDisconnected(sid: streamInstanceID)
             }
             untrackTCPConnection(conn)
             conn.cancel()
+        } else if let fallback = fallbackConnection {
+            untrackTCPConnection(fallback)
+        }
+    }
+
+    internal static func resolveValidatedNetworkDSPMime(
+        path: String,
+        requestedMime: String?,
+        userAgent: String? = nil
+    ) -> String {
+        let isMPDClient = (userAgent ?? "").lowercased().contains("music player daemon")
+        let cleaned = (requestedMime ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch path {
+        case "/stream/live.dff":
+            // MPD's native 1-bit `DsdiffDecoderPlugin` registers `application/x-dff` in `dsdiff_mime_types[]` across all MPD versions (0.17..0.24)
+            if isMPDClient {
+                return "application/x-dff"
+            }
+            let allowed: Set<String> = ["audio/x-dff", "audio/dff", "application/x-dff", "audio/x-dsd", "audio/dsd"]
+            return allowed.contains(cleaned) ? cleaned : "audio/x-dff"
+        case "/stream/live.dsf":
+            // MPD's native 1-bit `DsfDecoderPlugin` registers `application/x-dsf` in `dsf_mime_types[]` across all MPD versions
+            if isMPDClient {
+                return "application/x-dsf"
+            }
+            let allowed: Set<String> = ["audio/x-dsf", "audio/dsf", "application/x-dsf", "audio/x-dsd", "audio/dsd"]
+            return allowed.contains(cleaned) ? cleaned : "audio/x-dsf"
+        default:
+            let allowed: Set<String> = ["audio/wav", "audio/x-wav"]
+            return allowed.contains(cleaned) ? cleaned : "audio/wav"
+        }
+    }
+
+    internal func handleLiveNetworkDSPStream(
+        connection: NWConnection,
+        headerString: String,
+        fullPath: String,
+        path: String
+    ) {
+        let subscriberID = UUID()
+        // 512 tiles provides ~1.37 s @ 192 kHz (~5.94 s @ 44.1 kHz) cushion during XMOS / Amanero ALSA DSD512 PLL clock lock
+        let streamState = LiveStreamBackpressureState(maxPendingChunks: 512)
+        let streamInstanceID = extractQueryParameter(named: "sid", from: fullPath)
+
+        let isAuthorizedCaller = isHTTPRequestAuthorized(headerString: headerString, fullPath: fullPath, bodyData: Data(), connection: connection)
+        let isAuthorizedDLNA = isAllowedDLNAStreamRequest(connection: connection, fullPath: fullPath)
+        guard isAuthorizedCaller || isAuthorizedDLNA else {
+            sendHTTPResponse(status: "403 Forbidden", contentType: "application/json; charset=utf-8", body: Data("{\"status\":\"error\",\"error\":\"Device not authorized\"}".utf8), connection: connection)
+            return
+        }
+        if isAuthorizedDLNA && !isAuthorizedCaller && DLNADiscoveryManager.shared.isSupersededDLNAStreamInstance(sid: streamInstanceID) {
+            NSLog("[WebSocketServer] 🛡 Dropped superseded DLNA DSP stream request (%@, sid=%@)", path, streamInstanceID ?? "-")
+            sendHTTPResponse(status: "409 Conflict", contentType: "text/plain; charset=utf-8", body: Data("Superseded stream sid".utf8), connection: connection)
+            return
+        }
+
+        cancelConnectionIdleTimeout(for: connection)
+        liveStreamLock.lock()
+        liveStreamConnections[subscriberID] = connection
+        liveStreamStates[subscriberID] = streamState
+        liveStreamLock.unlock()
+
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            switch state {
+            case .cancelled, .failed:
+                NSLog("[WebSocketServer] 🔌 Network DSP stream client disconnected (%@, subscriber: %@)", path, subscriberID.uuidString)
+                self?.cleanupLiveAudioStream(
+                    subscriberID: subscriberID,
+                    streamState: streamState,
+                    streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil,
+                    fallbackConnection: connection
+                )
+            default:
+                break
+            }
+        }
+
+        switch connection.state {
+        case .cancelled, .failed:
+            cleanupLiveAudioStream(
+                subscriberID: subscriberID,
+                streamState: streamState,
+                streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil,
+                fallbackConnection: connection
+            )
+            return
+        default:
+            break
+        }
+
+        let validInputRates: Set<Int> = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000]
+        let rawRequestedInRate: Int = {
+            if let inStr = extractQueryParameter(named: "in_rate", from: fullPath),
+               let r = Int(inStr),
+               validInputRates.contains(r) {
+                return r
+            }
+            return max(44_100, AudioProcessTapService.shared.currentFormatSync().sampleRate)
+        }()
+        let requestedInRate = PlaybackRouter.shared.isTestingEnvironment
+            ? rawRequestedInRate
+            : AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: rawRequestedInRate)
+
+        let dspCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+        let route = SampleRateRouter.resolveRoute(
+            inputSampleRateHz: requestedInRate,
+            configuration: dspCfg,
+            supportedDeviceSampleRates: [],
+            allowDSD512: true
+        )
+
+        let validDSDRates: Set<Int> = [
+            2_822_400, 3_072_000,
+            5_644_800, 6_144_000,
+            11_289_600, 12_288_000,
+            22_579_200, 24_576_000
+        ]
+        let validNOSRates: Set<Int> = [176_400, 192_000, 352_800, 384_000, 705_600, 768_000]
+
+        let chunkFormat: NetworkDSPChunkFormat
+        let containerHeader: Data
+        let initialZeroDCDSDBridge: Data
+        let effectiveOutRateHz: Int
+
+        switch path {
+        case "/stream/live.dff":
+            chunkFormat = .dsdiff
+            let qRate = extractQueryParameter(named: "rate", from: fullPath).flatMap(Int.init)
+            effectiveOutRateHz = (qRate != nil && validDSDRates.contains(qRate!)) ? qRate! : max(2_822_400, route.targetModulatorRateHz)
+            containerHeader = NetworkDSDStreamFormatter.makeDSDIFFHeader(dsdSampleRateHz: effectiveOutRateHz)
+            let bridgePairs = AudioEngineController.computeZeroDCDSDBridgeBytesPerChannel(
+                modulatorRateHz: effectiveOutRateHz,
+                durationMs: 12.0,
+                maxBytesPerChannel: 131_072
+            )
+            initialZeroDCDSDBridge = NetworkDSDStreamFormatter.makeSilentStereoDSDIFFData(bytePairs: bridgePairs)
+
+        case "/stream/live.dsf":
+            chunkFormat = .dsf
+            let qRate = extractQueryParameter(named: "rate", from: fullPath).flatMap(Int.init)
+            effectiveOutRateHz = (qRate != nil && validDSDRates.contains(qRate!)) ? qRate! : max(2_822_400, route.targetModulatorRateHz)
+            containerHeader = NetworkDSDStreamFormatter.makeDSFHeader(dsdSampleRateHz: effectiveOutRateHz)
+            let dsfBlocks = max(
+                1,
+                Int(((Double(effectiveOutRateHz) / 8.0 * 0.012) / Double(NetworkDSDStreamFormatter.dsfChannelBlockBytes)).rounded())
+            )
+            initialZeroDCDSDBridge = NetworkDSDStreamFormatter.makeSilentStereoDSFBlocks(blockCount: dsfBlocks)
+
+        default:
+            chunkFormat = .pcm24LE
+            let qRate = extractQueryParameter(named: "rate", from: fullPath).flatMap(Int.init)
+            effectiveOutRateHz = (qRate != nil && validNOSRates.contains(qRate!)) ? qRate! : max(176_400, route.targetModulatorRateHz)
+            containerHeader = AudioProcessTapService.shared.makeWAVHeader(
+                sampleRate: effectiveOutRateHz,
+                bitDepth: 24,
+                dataLength: AudioProcessTapService.frameAlignedStreamingWAVDataLength
+            )
+            initialZeroDCDSDBridge = Data()
+        }
+
+        let contentType = Self.resolveValidatedNetworkDSPMime(
+            path: path,
+            requestedMime: extractQueryParameter(named: "mime", from: fullPath),
+            userAgent: extractHeader(named: "user-agent", from: headerString)
+        )
+        let httpHeader = "HTTP/1.1 200 OK\r\nContent-Type: \(contentType)\r\ntransferMode.dlna.org: Streaming\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: none\r\nCache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n"
+        var initData = Data(httpHeader.utf8)
+        initData.append(containerHeader)
+        if !initialZeroDCDSDBridge.isEmpty {
+            initData.append(initialZeroDCDSDBridge)
+        }
+
+        NSLog("[WebSocketServer] 🌐 UPnP DMR connected to %@ at %d Hz (%@, source=%d Hz, subscriber: %@)",
+              path, effectiveOutRateHz, contentType, requestedInRate, subscriberID.uuidString)
+
+        connection.send(content: initData, isComplete: false, completion: .contentProcessed({ [weak self] error in
+            if let error = error {
+                NSLog("[WebSocketServer] ❌ Failed to send network DSP stream header (%@): %@", path, error.localizedDescription)
+                self?.cleanupLiveAudioStream(subscriberID: subscriberID, streamState: streamState, streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil)
+            }
+        }))
+
+        guard !streamState.isClosed else { return }
+
+        let registerSubscriber: @Sendable () -> Void = { [weak self] in
+            guard let self = self, !streamState.isClosed else { return }
+            AudioEngineController.shared.addNetworkDSPStreamSubscriber(id: subscriberID, format: chunkFormat) { [weak self] chunk in
+                guard let self = self, let conn = self.liveStreamConnection(id: subscriberID) else {
+                    AudioEngineController.shared.removeNetworkDSPStreamSubscriber(id: subscriberID)
+                    self?.removeLiveStreamConnection(id: subscriberID)
+                    return
+                }
+                guard streamState.tryAcquireSendSlot() else {
+                    if streamState.isClosed { return }
+                    let isPaused = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isUserPaused }
+                        || DLNADiscoveryManager.shared.isRendererPausedOrStopped
+                    if isPaused {
+                        return
+                    }
+                    NSLog("[WebSocketServer] ⚠️ Network DSP stream backpressure exceeded (> 512 chunks); closing subscriber %@", subscriberID.uuidString)
+                    self.cleanupLiveAudioStream(subscriberID: subscriberID, streamState: streamState, streamInstanceID: nil, wasBackpressureClose: true)
+                    return
+                }
+                conn.send(content: chunk, isComplete: false, completion: .contentProcessed({ [weak self] error in
+                    streamState.releaseSendSlot()
+                    if let error = error {
+                        if !streamState.isClosed {
+                            NSLog("[WebSocketServer] ⚠️ Failed to send network DSP chunk (%@): %@. Closing stream.", path, error.localizedDescription)
+                        }
+                        self?.cleanupLiveAudioStream(subscriberID: subscriberID, streamState: streamState, streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil)
+                    }
+                }))
+            }
+
+            if streamState.isClosed {
+                AudioEngineController.shared.removeNetworkDSPStreamSubscriber(id: subscriberID)
+                if let removed = self.removeLiveStreamConnection(id: subscriberID) {
+                    self.untrackTCPConnection(removed)
+                }
+                return
+            }
+
+            if !PlaybackRouter.shared.isTestingEnvironment && !AudioProcessTapService.shared.isCapturing {
+                AudioProcessTapService.shared.startCapture()
+            }
+            if isAuthorizedDLNA {
+                DLNADiscoveryManager.shared.noteDLNALiveStreamConnected(sid: streamInstanceID)
+            }
+        }
+
+        Task {
+            if isAuthorizedDLNA && !isAuthorizedCaller && DLNADiscoveryManager.shared.isSupersededDLNAStreamInstance(sid: streamInstanceID) {
+                self.cleanupLiveAudioStream(
+                    subscriberID: subscriberID,
+                    streamState: streamState,
+                    streamInstanceID: streamInstanceID
+                )
+                return
+            }
+            await AudioEngineController.shared.ensureNetworkPipelineReady(
+                inputSampleRateHz: requestedInRate,
+                expectedOutputRateHz: effectiveOutRateHz
+            )
+            if isAuthorizedDLNA && !isAuthorizedCaller && DLNADiscoveryManager.shared.isSupersededDLNAStreamInstance(sid: streamInstanceID) {
+                self.cleanupLiveAudioStream(
+                    subscriberID: subscriberID,
+                    streamState: streamState,
+                    streamInstanceID: streamInstanceID
+                )
+                return
+            }
+            registerSubscriber()
         }
     }
 
@@ -703,18 +1023,29 @@ extension WebSocketServer {
             sendHTTPResponse(status: "403 Forbidden", contentType: "application/json; charset=utf-8", body: Data("{\"status\":\"error\",\"error\":\"Device not authorized\"}".utf8), connection: connection)
             return
         }
+        if isAuthorizedDLNA && !isAuthorizedCaller && DLNADiscoveryManager.shared.isSupersededDLNAStreamInstance(sid: streamInstanceID) {
+            NSLog("[WebSocketServer] 🛡 Dropped superseded DLNA PCM stream request (sid=%@)", streamInstanceID ?? "-")
+            sendHTTPResponse(status: "409 Conflict", contentType: "text/plain; charset=utf-8", body: Data("Superseded stream sid".utf8), connection: connection)
+            return
+        }
 
         cancelConnectionIdleTimeout(for: connection)
         liveStreamLock.lock()
         liveStreamConnections[subscriberID] = connection
+        liveStreamStates[subscriberID] = streamState
         liveStreamLock.unlock()
 
         // Install stateUpdateHandler BEFORE adding tap subscriber so early cancellation cannot leak!
-        connection.stateUpdateHandler = { [weak self] state in
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
             switch state {
             case .cancelled, .failed:
                 NSLog("[WebSocketServer] 🔌 Live stream client disconnected (subscriber: \(subscriberID))")
-                self?.cleanupLiveAudioStream(subscriberID: subscriberID, streamState: streamState, streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil)
+                self?.cleanupLiveAudioStream(
+                    subscriberID: subscriberID,
+                    streamState: streamState,
+                    streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil,
+                    fallbackConnection: connection
+                )
             default:
                 break
             }
@@ -722,7 +1053,12 @@ extension WebSocketServer {
 
         switch connection.state {
         case .cancelled, .failed:
-            cleanupLiveAudioStream(subscriberID: subscriberID, streamState: streamState, streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil)
+            cleanupLiveAudioStream(
+                subscriberID: subscriberID,
+                streamState: streamState,
+                streamInstanceID: isAuthorizedDLNA ? streamInstanceID : nil,
+                fallbackConnection: connection
+            )
             return
         default:
             break
@@ -744,8 +1080,12 @@ extension WebSocketServer {
         }
 
         let detectedDepth = BitPerfectLogMonitor.shared.currentDetectedBitDepth
-        let canConfigureCapture = (!AudioProcessTapService.shared.isCapturing || AudioProcessTapService.shared.subscriberCount == 0)
-            && (isAuthorizedCaller || isAuthorizedDLNA)
+        let hasAuthoritativeDLNAFormat = isAuthorizedDLNA && requestedRate != nil
+        let canConfigureCapture = (
+            hasAuthoritativeDLNAFormat
+            || !AudioProcessTapService.shared.isCapturing
+            || AudioProcessTapService.shared.subscriberCount == 0
+        ) && (isAuthorizedCaller || isAuthorizedDLNA)
         let effectiveRate: Int
         let effectiveBits: Int
         if canConfigureCapture {
@@ -824,7 +1164,9 @@ extension WebSocketServer {
 
         if streamState.isClosed {
             AudioProcessTapService.shared.removeSubscriber(id: subscriberID)
-            removeLiveStreamConnection(id: subscriberID)
+            if let removed = removeLiveStreamConnection(id: subscriberID) {
+                untrackTCPConnection(removed)
+            }
         }
     }
 

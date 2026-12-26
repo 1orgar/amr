@@ -40,4 +40,36 @@ static inline __attribute__((always_inline)) void amr_atomic_store_u32_release(u
     __atomic_store_n(ptr, val, __ATOMIC_RELEASE);
 }
 
+void amr_sdmp_push_planar_f32(
+    int slot,
+    uint32_t sample_rate,
+    const float *left,
+    const float *right,
+    int frames
+);
+
+void amr_sdmp_push_interleaved_f32(
+    int slot,
+    uint32_t sample_rate,
+    const float *interleaved,
+    int channels,
+    int frames
+);
+
+void amr_sdmp_push_planar_f64(
+    int slot,
+    uint32_t sample_rate,
+    const double *left,
+    const double *right,
+    int frames
+);
+
+void amr_sdmp_push_interleaved_i32(
+    int slot,
+    uint32_t sample_rate,
+    int is_dop,
+    const int32_t *interleaved_lr,
+    int frames
+);
+
 #endif /* AMR_ATOMICS_H */

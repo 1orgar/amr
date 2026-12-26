@@ -7,6 +7,70 @@
         </header>
 
         <div class="scroll-pane home-scroll-pane">
+          <!-- Remote Server Software Update Available Plaque on Home -->
+          <div class="home-sw-update-banner hidden" id="home-software-update-banner" role="status" aria-live="polite">
+            <div class="sw-update-left">
+              <div class="sw-update-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <path d="M5 21h14"></path>
+                </svg>
+                <span class="sw-update-dot"></span>
+              </div>
+              <div class="sw-update-info">
+                <div class="sw-update-title-row">
+                  <span class="sw-update-title" id="home-sw-update-title">Доступна новая версия AMR</span>
+                  <span class="sw-update-badge" id="home-sw-update-badge">ОБНОВЛЕНИЕ</span>
+                </div>
+                <div class="sw-update-subtext" id="home-sw-update-subtext">Проверяется по SHA-256 и нотаризации Apple • перезапуск без предупреждений macOS</div>
+                <div class="sw-update-progress-track hidden" id="home-sw-update-progress-track">
+                  <div class="sw-update-progress-fill" id="home-sw-update-progress-fill" style="width: 0%;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="sw-update-actions">
+              <button class="btn-sw-update-details" id="btn-home-sw-update-details" type="button" title="Открыть сведения о версии и обновлении">Подробнее</button>
+              <button class="btn-sw-update-install" id="btn-home-sw-update-install" type="button" title="Скачать, проверить подпись Apple и перезапустить сервер">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <path d="M5 21h14"></path>
+                </svg>
+                <span id="btn-home-sw-update-install-label">Обновить сервер</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- External Amplifier Disconnected Warning Plaque on Home -->
+          <div class="home-amp-offline-banner hidden" id="home-amp-offline-banner" role="status" aria-live="polite">
+            <div class="amp-offline-left">
+              <div class="amp-offline-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                  <line x1="12" y1="2" x2="12" y2="12"></line>
+                </svg>
+                <span class="amp-offline-dot"></span>
+              </div>
+              <div class="amp-offline-info">
+                <div class="amp-offline-title-row">
+                  <span class="amp-offline-title" id="home-amp-offline-title">Нет связи с усилителем</span>
+                  <span class="amp-offline-badge" id="home-amp-offline-badge">НЕТ СВЯЗИ</span>
+                </div>
+                <div class="amp-offline-subtext" id="home-amp-offline-subtext">Проверка подключения по TCP…</div>
+              </div>
+            </div>
+            <div class="amp-offline-actions">
+              <button class="btn-amp-reconnect" id="btn-home-amp-reconnect" type="button" title="Немедленно повторить подключение к усилителю">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span id="btn-home-amp-reconnect-label">Переподключить</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Account Status Card on Home -->
           <div class="home-account-card" id="home-account-card">
             <div class="account-card-left">
@@ -177,6 +241,12 @@
       <!-- Search View -->
       <section id="view-search" class="view-panel content-view">
         <header class="section-header search-header-wrap">
+          <button id="btn-back-search-booklet" class="btn-back hidden" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            <span>Буклет</span>
+          </button>
           <div class="search-input-box">
             <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"/>

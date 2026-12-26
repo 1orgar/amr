@@ -564,12 +564,14 @@ extension WebSocketServer {
     // MARK: - IP Address Detection
 
     public func getLANIPAddresses() -> [String] {
-        var addresses = [String]()
+        var primaryEN = [String]()
+        var secondary = [String]()
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         if getifaddrs(&ifaddr) == 0 {
             var ptr = ifaddr
             while ptr != nil {
                 let flags = Int32(ptr!.pointee.ifa_flags)
+                let ifName = ptr!.pointee.ifa_name.map { String(cString: $0) } ?? ""
                 var addr = ptr!.pointee.ifa_addr.pointee
                 if (flags & (IFF_UP | IFF_RUNNING | IFF_LOOPBACK)) == (IFF_UP | IFF_RUNNING) {
                     if addr.sa_family == UInt8(AF_INET) {
@@ -577,7 +579,13 @@ extension WebSocketServer {
                         if getnameinfo(&addr, socklen_t(addr.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 {
                             let ip = String(cString: hostname)
                             if ip != "127.0.0.1" && !ip.hasPrefix("169.254") {
-                                addresses.append(ip)
+                                let isPhysicalEN = ifName.hasPrefix("en")
+                                let isRFC1918 = ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || ip.hasPrefix("172.")
+                                if isPhysicalEN && isRFC1918 {
+                                    if !primaryEN.contains(ip) { primaryEN.append(ip) }
+                                } else {
+                                    if !secondary.contains(ip) && !primaryEN.contains(ip) { secondary.append(ip) }
+                                }
                             }
                         }
                     }
@@ -586,6 +594,53 @@ extension WebSocketServer {
             }
             freeifaddrs(ifaddr)
         }
-        return addresses.isEmpty ? ["127.0.0.1"] : addresses
+        let combined = primaryEN + secondary
+        return combined.isEmpty ? ["127.0.0.1"] : combined
+    }
+
+    /// Returns the exact local Mac IPv4 address routed by the macOS kernel FIB toward `peerHost`
+    /// (zero network packets sent via `SOCK_DGRAM` `connect()` + `getsockname()`), ensuring multi-NIC Macs
+    /// (Wi-Fi + USB Ethernet to NanoPi NEO3, VPN `utun*`, VM `bridge*`) always emit a reachable stream URL.
+    public func preferredLANIPAddress(forPeerHost peerHost: String?) -> String {
+        if let rawPeer = peerHost?.trimmingCharacters(in: .whitespacesAndNewlines), !rawPeer.isEmpty {
+            let cleanPeer = rawPeer
+                .replacingOccurrences(of: "[", with: "")
+                .replacingOccurrences(of: "]", with: "")
+            var dst = sockaddr_in()
+            dst.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            dst.sin_family = sa_family_t(AF_INET)
+            dst.sin_port = UInt16(80).bigEndian
+            if inet_pton(AF_INET, cleanPeer, &dst.sin_addr) == 1 {
+                let fd = socket(AF_INET, SOCK_DGRAM, 0)
+                if fd >= 0 {
+                    defer { close(fd) }
+                    let connected = withUnsafePointer(to: &dst) {
+                        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
+                    }
+                    if connected == 0 {
+                        var local = sockaddr_in()
+                        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+                        let named = withUnsafeMutablePointer(to: &local) {
+                            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                                getsockname(fd, $0, &len)
+                            }
+                        }
+                        if named == 0 {
+                            var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                            var localAddr = local.sin_addr
+                            if inet_ntop(AF_INET, &localAddr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                                let ip = String(cString: buf)
+                                if !ip.isEmpty && ip != "0.0.0.0" && ip != "127.0.0.1" && !ip.hasPrefix("169.254.") {
+                                    return ip
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return getLANIPAddresses().first ?? "127.0.0.1"
     }
 }

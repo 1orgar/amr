@@ -98,12 +98,27 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
     private static let lookAheadSamples: Int = 64
     private static let ceilingLinear: Double = 0.8912509381337456 // -1.0 dBFS
 
+    private enum DRCTransitionPhase {
+        case idle
+        case engagingWarmup
+        case engagingFade
+        case disengagingFade
+    }
+
     private var spinLock = os_unfair_lock_s()
     private var modeSpinLock = os_unfair_lock_s()
     private var telemetrySpinLock = os_unfair_lock_s()
     private var currentMode: LateNightDRCMode = .off
     private var cachedModeFast: LateNightDRCMode = .off
+    private var cachedActiveOrTransitioningFast: Bool = false
     private var configuredSampleRate: Double = 0.0
+
+    private var hasProcessedSinceReset: Bool = false
+    private var transitionPhase: DRCTransitionPhase = .idle
+    private var disengagingMode: LateNightDRCMode = .off
+    private var warmupRemaining: Int = 0
+    private var fadePos: Int = 0
+    private var fadeLen: Int = 0
 
     // Pre-allocated 64-sample stereo look-ahead buffer (allocated once in init)
     private var delayL: [Double]
@@ -120,6 +135,9 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
     private var envRawFloor: Double = 0.0
     private var currentProgramGainDB: Double = 0.0
     private var limiterGainLin: Double = 1.0
+    private var limHoldMinCurr: Double = 1.0
+    private var limHoldMinPrev: Double = 1.0
+    private var limHoldSampleCounter: Int = 0
     private var lastTotalGainLin: Double = 1.0
     private var lastSlowLUFS: Double = -70.0
 
@@ -156,15 +174,48 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         var didReset = false
         os_unfair_lock_lock(&spinLock)
         if currentMode != mode {
-            let wasOff = (currentMode == .off)
+            let prevMode = currentMode
+            let wasOff = (prevMode == .off)
             currentMode = mode
+            if hasProcessedSinceReset {
+                if wasOff && mode != .off {
+                    resetStateLocked()
+                    transitionPhase = .engagingWarmup
+                    warmupRemaining = Self.lookAheadSamples
+                    fadePos = 0
+                    fadeLen = 0
+                } else if !wasOff && mode == .off {
+                    if transitionPhase == .engagingWarmup {
+                        resetStateLocked()
+                        transitionPhase = .idle
+                        didReset = true
+                    } else {
+                        disengagingMode = prevMode
+                        transitionPhase = .disengagingFade
+                        fadePos = 0
+                        fadeLen = 0
+                        didReset = true
+                    }
+                } else if mode != .off && transitionPhase == .disengagingFade {
+                    transitionPhase = .engagingFade
+                    fadePos = 0
+                    fadeLen = 0
+                }
+            } else {
+                if mode == .off || wasOff {
+                    resetStateLocked()
+                    didReset = true
+                }
+                transitionPhase = .idle
+                warmupRemaining = 0
+                fadePos = 0
+                fadeLen = 0
+            }
+            let activeOrFading = (mode != .off) || (transitionPhase != .idle)
             os_unfair_lock_lock(&modeSpinLock)
             cachedModeFast = mode
+            cachedActiveOrTransitioningFast = activeOrFading
             os_unfair_lock_unlock(&modeSpinLock)
-            if mode == .off || wasOff {
-                resetStateLocked()
-                didReset = true
-            }
         }
         os_unfair_lock_unlock(&spinLock)
         if didReset {
@@ -179,9 +230,33 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         return m
     }
 
+    public var isActiveOrTransitioning: Bool {
+        os_unfair_lock_lock(&modeSpinLock)
+        let active = cachedActiveOrTransitioningFast
+        os_unfair_lock_unlock(&modeSpinLock)
+        return active
+    }
+
+    @inline(__always)
+    public func notifyBypassedAudioBlock() {
+        os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = true
+        os_unfair_lock_unlock(&spinLock)
+    }
+
     public func resetState() {
         os_unfair_lock_lock(&spinLock)
+        hasProcessedSinceReset = false
+        transitionPhase = .idle
+        disengagingMode = .off
+        warmupRemaining = 0
+        fadePos = 0
+        fadeLen = 0
         resetStateLocked()
+        let active = (currentMode != .off)
+        os_unfair_lock_lock(&modeSpinLock)
+        cachedActiveOrTransitioningFast = active
+        os_unfair_lock_unlock(&modeSpinLock)
         os_unfair_lock_unlock(&spinLock)
         publishTelemetry(gainDB: 0.0, shortTermLUFS: -70.0)
     }
@@ -214,12 +289,43 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         envRawFloor = 0.0
         currentProgramGainDB = 0.0
         limiterGainLin = 1.0
+        limHoldMinCurr = 1.0
+        limHoldMinPrev = 1.0
+        limHoldSampleCounter = 0
         lastTotalGainLin = 1.0
         lastSlowLUFS = -70.0
     }
 
+    @inline(__always)
+    private func updateLookAheadMinHold(_ neededLim: Double) -> Double {
+        if neededLim < limHoldMinCurr {
+            limHoldMinCurr = neededLim
+        }
+        let windowMin = min(limHoldMinCurr, limHoldMinPrev)
+        limHoldSampleCounter += 1
+        if limHoldSampleCounter >= Self.lookAheadSamples {
+            limHoldMinPrev = limHoldMinCurr
+            limHoldMinCurr = 1.0
+            limHoldSampleCounter = 0
+        }
+        return windowMin
+    }
+
+    @inline(__always)
+    private static func smoothCeiling(_ x: Double) -> Double {
+        let c = Self.ceilingLinear
+        let knee = c * 0.94
+        let ax = abs(x)
+        guard ax > knee else { return x }
+        let span = c - knee
+        let excess = ax - knee
+        let compressed = knee + span * (excess / (excess + span))
+        return x >= 0.0 ? compressed : -compressed
+    }
+
     private func ensureSampleRateConfiguredLocked(_ sampleRate: Double) {
         guard sampleRate > 8000.0, abs(sampleRate - configuredSampleRate) > 0.5 else { return }
+        let hadPriorSampleRate = (configuredSampleRate > 8000.0)
         configuredSampleRate = sampleRate
 
         kShelfStage = Self.makeHighShelfBiquad(
@@ -245,10 +351,18 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         coeffGainUp = exp(-1.0 / (0.550 * sampleRate))
 
         let lookAheadSec = max(0.0003, Double(Self.lookAheadSamples) / sampleRate)
-        coeffLimAttack = exp(-3.5 / (lookAheadSec * sampleRate))
+        coeffLimAttack = exp(-4.8 / (lookAheadSec * sampleRate))
         coeffLimRelease = exp(-1.0 / (0.120 * sampleRate))
 
-        resetStateLocked()
+        if hadPriorSampleRate {
+            transitionPhase = .idle
+            warmupRemaining = 0
+            fadePos = 0
+            fadeLen = 0
+            resetStateLocked()
+        } else if transitionPhase == .idle {
+            resetStateLocked()
+        }
     }
 
     private static func makeHighShelfBiquad(
@@ -410,8 +524,9 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         let fastLUFS = -0.691 + 10.0 * log10(max(1e-14, envFastK))
         let rawFloorDB = 10.0 * log10(max(1e-14, envRawFloor))
 
+        let activeEvalMode = (currentMode != .off) ? currentMode : disengagingMode
         let targetDB = Self.computeTargetGainDB(
-            mode: currentMode,
+            mode: activeEvalMode,
             slowLUFS: slowLUFS,
             fastLUFS: fastLUFS,
             rawFloorDB: rawFloorDB
@@ -428,11 +543,12 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         let neededLim = incomingPeakAfterGain > Self.ceilingLinear
             ? (Self.ceilingLinear / incomingPeakAfterGain)
             : 1.0
+        let windowMinLim = updateLookAheadMinHold(neededLim)
 
-        if neededLim < limiterGainLin {
-            limiterGainLin = coeffLimAttack * limiterGainLin + (1.0 - coeffLimAttack) * neededLim
+        if windowMinLim < limiterGainLin {
+            limiterGainLin = coeffLimAttack * limiterGainLin + (1.0 - coeffLimAttack) * windowMinLim
         } else {
-            limiterGainLin = coeffLimRelease * limiterGainLin + (1.0 - coeffLimRelease) * neededLim
+            limiterGainLin = coeffLimRelease * limiterGainLin + (1.0 - coeffLimRelease) * windowMinLim
         }
 
         let delayedL = delayL[delayWriteIndex]
@@ -445,13 +561,8 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         }
 
         let totalGain = programGainLin * limiterGainLin
-        var outL = delayedL * totalGain
-        var outR = delayedR * totalGain
-
-        if outL > Self.ceilingLinear { outL = Self.ceilingLinear }
-        else if outL < -Self.ceilingLinear { outL = -Self.ceilingLinear }
-        if outR > Self.ceilingLinear { outR = Self.ceilingLinear }
-        else if outR < -Self.ceilingLinear { outR = -Self.ceilingLinear }
+        let outL = Self.smoothCeiling(delayedL * totalGain)
+        let outR = Self.smoothCeiling(delayedR * totalGain)
 
         lastTotalGainLin = totalGain
         lastSlowLUFS = slowLUFS
@@ -493,8 +604,9 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         let fastLUFS = Double(-0.691 + 10.0 * log10f(Float(max(1e-14, envFastK))))
         let rawFloorDB = Double(10.0 * log10f(Float(max(1e-14, envRawFloor))))
 
+        let activeEvalMode = (currentMode != .off) ? currentMode : disengagingMode
         let targetDB = Self.computeTargetGainDB(
-            mode: currentMode,
+            mode: activeEvalMode,
             slowLUFS: slowLUFS,
             fastLUFS: fastLUFS,
             rawFloorDB: rawFloorDB
@@ -511,11 +623,12 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         let neededLim = incomingPeakAfterGain > Self.ceilingLinear
             ? (Self.ceilingLinear / incomingPeakAfterGain)
             : 1.0
+        let windowMinLim = updateLookAheadMinHold(neededLim)
 
-        if neededLim < limiterGainLin {
-            limiterGainLin = coeffLimAttack * limiterGainLin + (1.0 - coeffLimAttack) * neededLim
+        if windowMinLim < limiterGainLin {
+            limiterGainLin = coeffLimAttack * limiterGainLin + (1.0 - coeffLimAttack) * windowMinLim
         } else {
-            limiterGainLin = coeffLimRelease * limiterGainLin + (1.0 - coeffLimRelease) * neededLim
+            limiterGainLin = coeffLimRelease * limiterGainLin + (1.0 - coeffLimRelease) * windowMinLim
         }
 
         let delayedL = delayL[delayWriteIndex]
@@ -528,18 +641,69 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         }
 
         let totalGain = programGainLin * limiterGainLin
-        var outL = delayedL * totalGain
-        var outR = delayedR * totalGain
-
-        if outL > Self.ceilingLinear { outL = Self.ceilingLinear }
-        else if outL < -Self.ceilingLinear { outL = -Self.ceilingLinear }
-        if outR > Self.ceilingLinear { outR = Self.ceilingLinear }
-        else if outR < -Self.ceilingLinear { outR = -Self.ceilingLinear }
+        let outL = Self.smoothCeiling(delayedL * totalGain)
+        let outR = Self.smoothCeiling(delayedR * totalGain)
 
         lastTotalGainLin = totalGain
         lastSlowLUFS = slowLUFS
 
         return (Float(outL), Float(outR))
+    }
+
+    @inline(__always)
+    private func blendTransitionLocked(
+        dryL: Double,
+        dryR: Double,
+        wetL: Double,
+        wetR: Double,
+        fadeTotalFrames: Int
+    ) -> (Double, Double) {
+        switch transitionPhase {
+        case .idle:
+            return (wetL, wetR)
+        case .engagingWarmup:
+            if warmupRemaining > 1 {
+                warmupRemaining &-= 1
+            } else {
+                warmupRemaining = 0
+                transitionPhase = .engagingFade
+                fadePos = 0
+                fadeLen = fadeTotalFrames
+            }
+            return (dryL, dryR)
+        case .engagingFade:
+            if fadeLen <= 0 {
+                fadeLen = fadeTotalFrames
+            }
+            fadePos &+= 1
+            if fadePos >= fadeLen {
+                transitionPhase = .idle
+                fadePos = 0
+                fadeLen = 0
+                return (wetL, wetR)
+            }
+            let w = 0.5 * (1.0 - cos((Double(fadePos) * Double.pi) / Double(fadeLen)))
+            return (dryL + w * (wetL - dryL), dryR + w * (wetR - dryR))
+        case .disengagingFade:
+            if fadeLen <= 0 {
+                fadeLen = fadeTotalFrames
+            }
+            fadePos &+= 1
+            if fadePos >= fadeLen {
+                resetStateLocked()
+                transitionPhase = .idle
+                disengagingMode = .off
+                fadePos = 0
+                fadeLen = 0
+                let active = (currentMode != .off)
+                os_unfair_lock_lock(&modeSpinLock)
+                cachedActiveOrTransitioningFast = active
+                os_unfair_lock_unlock(&modeSpinLock)
+                return (dryL, dryR)
+            }
+            let w = 0.5 * (1.0 + cos((Double(fadePos) * Double.pi) / Double(fadeLen)))
+            return (dryL + w * (wetL - dryL), dryR + w * (wetR - dryR))
+        }
     }
 
     @inline(__always)
@@ -551,19 +715,42 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
         os_unfair_lock_lock(&spinLock)
-        guard currentMode != .off else {
+        hasProcessedSinceReset = true
+        guard currentMode != .off || transitionPhase != .idle else {
             os_unfair_lock_unlock(&spinLock)
             return
         }
         ensureSampleRateConfiguredLocked(sampleRate)
+        let fadeTotalFrames = max(256, Int(0.024 * max(8000.0, sampleRate)))
 
-        for i in 0..<frameCount {
-            let (outL, outR) = processSamplePairLocked(inL: left[i], inR: right[i])
-            left[i] = outL
-            right[i] = outR
+        if transitionPhase == .idle && currentMode != .off {
+            for i in 0..<frameCount {
+                let (outL, outR) = processSamplePairLocked(inL: left[i], inR: right[i])
+                left[i] = outL
+                right[i] = outR
+            }
+        } else {
+            for i in 0..<frameCount {
+                if currentMode == .off && transitionPhase == .idle {
+                    break // Disengage crossfade finished -> leave remaining samples 100% bit-identical!
+                }
+                let dryL = left[i].isFinite ? left[i] : 0.0
+                let dryR = right[i].isFinite ? right[i] : 0.0
+                let (wetL, wetR) = processSamplePairLocked(inL: dryL, inR: dryR)
+                let (outL, outR) = blendTransitionLocked(
+                    dryL: dryL,
+                    dryR: dryR,
+                    wetL: wetL,
+                    wetR: wetR,
+                    fadeTotalFrames: fadeTotalFrames
+                )
+                left[i] = outL
+                right[i] = outR
+            }
         }
-        let finalGainDB = 20.0 * log10(max(1e-6, lastTotalGainLin))
-        let finalLUFS = max(-70.0, min(0.0, lastSlowLUFS))
+        let isNowOff = (currentMode == .off)
+        let finalGainDB = isNowOff ? 0.0 : 20.0 * log10(max(1e-6, lastTotalGainLin))
+        let finalLUFS = isNowOff ? -70.0 : max(-70.0, min(0.0, lastSlowLUFS))
         os_unfair_lock_unlock(&spinLock)
 
         publishTelemetry(gainDB: finalGainDB, shortTermLUFS: finalLUFS)
@@ -578,19 +765,42 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
         os_unfair_lock_lock(&spinLock)
-        guard currentMode != .off else {
+        hasProcessedSinceReset = true
+        guard currentMode != .off || transitionPhase != .idle else {
             os_unfair_lock_unlock(&spinLock)
             return
         }
         ensureSampleRateConfiguredLocked(sampleRate)
+        let fadeTotalFrames = max(256, Int(0.024 * max(8000.0, sampleRate)))
 
-        for i in 0..<frameCount {
-            let (outL, outR) = processSamplePairFloat32Locked(inL: left[i], inR: right[i])
-            left[i] = outL
-            right[i] = outR
+        if transitionPhase == .idle && currentMode != .off {
+            for i in 0..<frameCount {
+                let (outL, outR) = processSamplePairFloat32Locked(inL: left[i], inR: right[i])
+                left[i] = outL
+                right[i] = outR
+            }
+        } else {
+            for i in 0..<frameCount {
+                if currentMode == .off && transitionPhase == .idle {
+                    break
+                }
+                let dryL = left[i].isFinite ? Double(left[i]) : 0.0
+                let dryR = right[i].isFinite ? Double(right[i]) : 0.0
+                let (wFL, wFR) = processSamplePairFloat32Locked(inL: left[i], inR: right[i])
+                let (outL, outR) = blendTransitionLocked(
+                    dryL: dryL,
+                    dryR: dryR,
+                    wetL: Double(wFL),
+                    wetR: Double(wFR),
+                    fadeTotalFrames: fadeTotalFrames
+                )
+                left[i] = Float(outL)
+                right[i] = Float(outR)
+            }
         }
-        let finalGainDB = Double(20.0 * log10f(Float(max(1e-6, lastTotalGainLin))))
-        let finalLUFS = max(-70.0, min(0.0, lastSlowLUFS))
+        let isNowOff = (currentMode == .off)
+        let finalGainDB = isNowOff ? 0.0 : Double(20.0 * log10f(Float(max(1e-6, lastTotalGainLin))))
+        let finalLUFS = isNowOff ? -70.0 : max(-70.0, min(0.0, lastSlowLUFS))
         os_unfair_lock_unlock(&spinLock)
 
         publishTelemetry(gainDB: finalGainDB, shortTermLUFS: finalLUFS)
@@ -603,17 +813,29 @@ public final class LateNightDRCProcessor: @unchecked Sendable {
         sampleRate: Double
     ) {
         os_unfair_lock_lock(&spinLock)
-        guard currentMode != .off else {
+        hasProcessedSinceReset = true
+        guard currentMode != .off || transitionPhase != .idle else {
             os_unfair_lock_unlock(&spinLock)
             return
         }
         ensureSampleRateConfiguredLocked(sampleRate)
+        let fadeTotalFrames = max(256, Int(0.024 * max(8000.0, sampleRate)))
 
-        let (outL, outR) = processSamplePairFloat32Locked(inL: left, inR: right)
-        left = outL
-        right = outR
-        let finalGainDB = Double(20.0 * log10f(Float(max(1e-6, lastTotalGainLin))))
-        let finalLUFS = max(-70.0, min(0.0, lastSlowLUFS))
+        let dryL = left.isFinite ? Double(left) : 0.0
+        let dryR = right.isFinite ? Double(right) : 0.0
+        let (wFL, wFR) = processSamplePairFloat32Locked(inL: left, inR: right)
+        let (outL, outR) = blendTransitionLocked(
+            dryL: dryL,
+            dryR: dryR,
+            wetL: Double(wFL),
+            wetR: Double(wFR),
+            fadeTotalFrames: fadeTotalFrames
+        )
+        left = Float(outL)
+        right = Float(outR)
+        let isNowOff = (currentMode == .off)
+        let finalGainDB = isNowOff ? 0.0 : Double(20.0 * log10f(Float(max(1e-6, lastTotalGainLin))))
+        let finalLUFS = isNowOff ? -70.0 : max(-70.0, min(0.0, lastSlowLUFS))
         os_unfair_lock_unlock(&spinLock)
 
         publishTelemetry(gainDB: finalGainDB, shortTermLUFS: finalLUFS)

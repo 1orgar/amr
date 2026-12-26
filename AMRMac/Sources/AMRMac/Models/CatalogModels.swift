@@ -33,6 +33,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
     public var bitRate: Int?
     public var catalogId: String?
     public var persistentId: String?
+    public var inLibrary: Bool?
 
     public var formattedDuration: String {
         guard duration > 0 else { return "0:00" }
@@ -66,6 +67,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         case bitRate = "bit_rate"
         case catalogId = "catalog_id"
         case persistentId = "persistent_id"
+        case inLibrary = "in_library"
     }
 
     public init(
@@ -91,7 +93,8 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         bitDepth: Int? = nil,
         bitRate: Int? = nil,
         catalogId: String? = nil,
-        persistentId: String? = nil
+        persistentId: String? = nil,
+        inLibrary: Bool? = nil
     ) {
         self.id = id
         self.numericId = numericId
@@ -116,6 +119,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         self.bitRate = bitRate
         self.catalogId = catalogId
         self.persistentId = persistentId
+        self.inLibrary = inLibrary
     }
 
     public init(from decoder: Decoder) throws {
@@ -143,6 +147,7 @@ public struct TrackInfo: Codable, Sendable, Identifiable {
         self.bitRate = try container.decodeIfPresent(Int.self, forKey: .bitRate)
         self.catalogId = try container.decodeIfPresent(String.self, forKey: .catalogId)
         self.persistentId = try container.decodeIfPresent(String.self, forKey: .persistentId)
+        self.inLibrary = try container.decodeIfPresent(Bool.self, forKey: .inLibrary)
     }
 }
 
@@ -400,6 +405,8 @@ public struct PlaybackQueueInfo: Codable, Sendable {
     public var currentIndex: Int
     public var totalTracks: Int
     public var shuffle: Bool
+    public var revision: UInt64
+    public var stopAfterCurrent: Bool
     public var upcomingTracks: [TrackInfo]
     public var tracks: [TrackInfo]
     public var historyTracks: [TrackInfo]
@@ -409,6 +416,8 @@ public struct PlaybackQueueInfo: Codable, Sendable {
         case currentIndex = "current_index"
         case totalTracks = "total_tracks"
         case shuffle
+        case revision
+        case stopAfterCurrent = "stop_after_current"
         case upcomingTracks = "upcoming_tracks"
         case tracks
         case historyTracks = "history_tracks"
@@ -419,6 +428,8 @@ public struct PlaybackQueueInfo: Codable, Sendable {
         currentIndex: Int = 0,
         totalTracks: Int = 0,
         shuffle: Bool = false,
+        revision: UInt64 = 0,
+        stopAfterCurrent: Bool = false,
         upcomingTracks: [TrackInfo] = [],
         tracks: [TrackInfo] = [],
         historyTracks: [TrackInfo] = []
@@ -427,8 +438,23 @@ public struct PlaybackQueueInfo: Codable, Sendable {
         self.currentIndex = currentIndex
         self.totalTracks = totalTracks
         self.shuffle = shuffle
+        self.revision = revision
+        self.stopAfterCurrent = stopAfterCurrent
         self.upcomingTracks = upcomingTracks
         self.tracks = tracks
         self.historyTracks = historyTracks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.playlist = try container.decodeIfPresent(String.self, forKey: .playlist) ?? "Очередь"
+        self.currentIndex = try container.decodeIfPresent(Int.self, forKey: .currentIndex) ?? 0
+        self.totalTracks = try container.decodeIfPresent(Int.self, forKey: .totalTracks) ?? 0
+        self.shuffle = try container.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
+        self.revision = try container.decodeIfPresent(UInt64.self, forKey: .revision) ?? 0
+        self.stopAfterCurrent = try container.decodeIfPresent(Bool.self, forKey: .stopAfterCurrent) ?? false
+        self.upcomingTracks = try container.decodeIfPresent([TrackInfo].self, forKey: .upcomingTracks) ?? []
+        self.tracks = try container.decodeIfPresent([TrackInfo].self, forKey: .tracks) ?? []
+        self.historyTracks = try container.decodeIfPresent([TrackInfo].self, forKey: .historyTracks) ?? []
     }
 }

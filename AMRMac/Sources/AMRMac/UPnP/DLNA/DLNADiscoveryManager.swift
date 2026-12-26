@@ -16,9 +16,11 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
 
     public static let defaultsKey = "DiscoverDLNARenderers"
     public static let activeRendererDefaultsKey = "ActiveDLNARendererUID"
+    public static let sdmLinkEnabledDefaultsKey = "SDMLinkTransportEnabled"
     internal static let rendererVolumesDefaultsKey = "amr.dlna.rendererVolumes.v1"
     internal static let streamSessionTokenDefaultsKey = "amr.dlna.streamSessionToken.v1"
     internal static let maxDiscoveredRenderers = 64
+    public static let startupOfflineRendererFallbackTimeout: TimeInterval = 4.5
 
     internal let lock = NSLock()
     internal let queue = DispatchQueue(label: "org.ksholokhov.amr.dlna.discovery", qos: .utility)
@@ -28,6 +30,8 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
     internal var readSource: DispatchSourceRead?
     internal var netServiceBrowser: NetServiceBrowser?
     internal var netServiceDelegate: BluOSNetServiceDelegate?
+    internal var sdmLinkNetServiceBrowser: NetServiceBrowser?
+    internal var sdmLinkNetServiceDelegate: SDMLinkNetServiceDelegate?
 
     internal var discoveredRenderers: [String: DiscoveredDLNARenderer] = [:]
     internal var resolvedHostIPs: [String: Set<String>] = [:]
@@ -43,6 +47,7 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
     }()
     internal var _previousStreamSessionToken: String? = nil
     internal var broadcastDebounceWorkItem: DispatchWorkItem?
+    internal var pendingRendererFallbackWorkItem: DispatchWorkItem?
 
     private let handlersLock = NSLock()
     private var _onDevicesChanged: (([DiscoveredDLNARenderer]) -> Void)?
@@ -59,17 +64,52 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
     internal var rendererVolumesByUID: [String: Int] = (AppStorageProvider.shared.dictionary(forKey: "amr.dlna.rendererVolumes.v1") as? [String: Int]) ?? [:]
     internal var rendererMutedState: Bool = false
     internal var lastTrackId: String = ""
+    internal var lastTrackCatalogId: String = ""
     internal var lastTrackTitle: String = ""
     internal var lastTrackArtist: String = ""
+    internal var lastObservedTrackPosition: Double = 0.0
+    internal var lastObservedTrackDuration: Double = 0.0
+    internal var lastObservedTrackPositionDate: Date = Date.distantPast
+    internal var lastObservedTrackWasPlaying: Bool = false
+    internal var lastManualDiscontinuityDate: Date = Date.distantPast
     internal var lastSentStreamRate: Int = 0
     internal var lastSentStreamDepth: Int = 0
     internal var lastSentStreamTitle: String = ""
+    internal var lastSentStreamPath: String = ""
     internal var lastSentStreamDate: Date = Date.distantPast
     internal var seekRefreshWorkItem: DispatchWorkItem?
     internal var activeStreamInstanceID: String = ""
     internal var activeStreamFirstConnectedAt: Date? = nil
     internal var activeStreamLastClientDisconnectedAt: Date? = nil
     internal var lastBluOSPrevTriggerDate: Date = Date.distantPast
+    internal var avTransportTransitionGeneration: UInt64 = 0
+    internal var inFlightAVTransportTransitionGen: UInt64 = 0
+    internal var inFlightTransitionPendingStop: Bool = false
+    internal var upnpHoldSafetyWorkItem: DispatchWorkItem? = nil
+    internal var allowTransportStopBeforeSwitchInTesting: Bool = false
+
+    internal struct ProbedSDMLinkHardwareCaps: Sendable, Equatable {
+        let hasConnectedDAC: Bool
+        let maxPCMRateHz: Int
+        let maxDSDRate: Int
+        let dsdFormats: [String]
+        let probedAt: Date
+    }
+    internal var probedSDMLinkCapsByHost: [String: ProbedSDMLinkHardwareCaps] = [:]
+    internal var lastSDMLinkStatusProbeAtByHost: [String: Date] = [:]
+    internal var sdmLinkStatusBaseURLByHost: [String: URL] = [:]
+
+    /// Returns `true` if `sid` belongs to an older UPnP `SetAVTransportURI` stream URL that has already been
+    /// superseded by a newer `activeStreamInstanceID` (preventing stale renderer HTTP GETs from flipping the DSP/Tap rate backwards).
+    public func isSupersededDLNAStreamInstance(sid: String?) -> Bool {
+        guard let cleanSid = sid?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cleanSid.isEmpty else {
+            return false
+        }
+        return lock.withLock {
+            !activeStreamInstanceID.isEmpty && activeStreamInstanceID != cleanSid
+        }
+    }
 
     public var currentStreamSessionToken: String {
         lock.lock()
@@ -179,6 +219,34 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
         return activeRendererUID != nil
     }
 
+    public func noteManualTrackDiscontinuity() {
+        lock.lock()
+        lastManualDiscontinuityDate = Date()
+        lock.unlock()
+    }
+
+    internal func resetSentStreamTrackingLocked() {
+        lastTrackId = ""
+        lastTrackCatalogId = ""
+        lastTrackTitle = ""
+        lastTrackArtist = ""
+        lastObservedTrackPosition = 0.0
+        lastObservedTrackDuration = 0.0
+        lastObservedTrackPositionDate = .distantPast
+        lastObservedTrackWasPlaying = false
+        lastManualDiscontinuityDate = .distantPast
+        lastSentStreamRate = 0
+        lastSentStreamDepth = 0
+        lastSentStreamTitle = ""
+        lastSentStreamPath = ""
+        lastSentStreamDate = .distantPast
+        activeStreamInstanceID = ""
+        activeStreamFirstConnectedAt = nil
+        activeStreamLastClientDisconnectedAt = nil
+        inFlightAVTransportTransitionGen = 0
+        inFlightTransitionPendingStop = false
+    }
+
     @discardableResult
     public func selectRenderer(uid: String) -> DiscoveredDLNARenderer? {
         lock.lock()
@@ -189,7 +257,26 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
         }
         let targetStoredUID = "dlna:\(renderer.id)"
         let previousUID = AppStorageProvider.shared.string(forKey: Self.activeRendererDefaultsKey)
-        if previousUID != targetStoredUID {
+        let didSwitchRenderer = (previousUID != targetStoredUID)
+        var previousRendererToStop: DiscoveredDLNARenderer? = nil
+        var supersededVolumeCompletion: ((Bool, String) -> Void)? = nil
+
+        if didSwitchRenderer {
+            if let prevUID = previousUID {
+                let prevClean = prevUID.hasPrefix("dlna:") ? String(prevUID.dropFirst(5)) : prevUID
+                previousRendererToStop = discoveredRenderers[prevClean]
+                    ?? discoveredRenderers.values.first(where: { $0.id == prevClean || "dlna:\($0.id)" == prevUID })
+            }
+            supersededVolumeCompletion = pendingVolumeCompletion
+            pendingVolumeCompletion = nil
+            pendingVolumeWorkItem?.cancel()
+            pendingVolumeWorkItem = nil
+            seekRefreshWorkItem?.cancel()
+            seekRefreshWorkItem = nil
+            isExplicitlyPaused = false
+            rendererMutedState = false
+            resetSentStreamTrackingLocked()
+
             _previousStreamSessionToken = _streamSessionToken
             let rotated = ClientDeviceRecord.generateRandomHexSecret(byteCount: 16)
             _streamSessionToken = rotated
@@ -198,7 +285,23 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
             }
         }
         AppStorageProvider.shared.set(targetStoredUID, forKey: Self.activeRendererDefaultsKey)
+        pendingRendererFallbackWorkItem?.cancel()
+        pendingRendererFallbackWorkItem = nil
         lock.unlock()
+
+        supersededVolumeCompletion?(true, "superseded")
+        if didSwitchRenderer {
+            if !CoreAudioDeviceManager.shared.isMutingGuardActive,
+               !PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted }) {
+                AudioProcessTapService.shared.setMutingGuardZeroFill(false)
+            }
+            if previousUID != nil {
+                closeLiveStreamConnectionsForFormatSwitch()
+                if let prevRenderer = previousRendererToStop {
+                    stopSpecificRenderer(prevRenderer)
+                }
+            }
+        }
 
         resolveAndCacheHostIfNeeded(renderer.locationURL.host)
         resolveAndCacheHostIfNeeded(renderer.bluOSBaseURL?.host)
@@ -213,17 +316,22 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
         if renderer.isBluOS {
             startBluOSStatusMonitoring(renderer: renderer)
         } else {
+            stopBluOSStatusMonitoring()
             fetchUPnPRendererVolume(renderer: renderer)
+            if renderer.hasSDMLinkCapability {
+                refreshSDMLinkLiveCapabilitiesIfNeeded(for: renderer, force: true)
+            }
         }
         return renderer
     }
 
     internal static func normalizeHost(_ raw: String) -> String {
-        var h = raw
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "[", with: "")
-            .replacingOccurrences(of: "]", with: "")
+        var h = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if h.hasPrefix("["), let closeBracket = h.firstIndex(of: "]") {
+            h = String(h[h.index(after: h.startIndex)..<closeBracket])
+        } else {
+            h = h.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+        }
         if let pct = h.firstIndex(of: "%") {
             h = String(h[..<pct])
         }
@@ -308,6 +416,12 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
                 candidateHosts.append(norm)
             }
         }
+        if let sdmHost = selected.sdmLink?.host {
+            let norm = Self.normalizeHost(sdmHost)
+            if !norm.isEmpty && !candidateHosts.contains(norm) {
+                candidateHosts.append(norm)
+            }
+        }
         guard !candidateHosts.isEmpty else { return false }
 
         for host in candidateHosts {
@@ -327,11 +441,18 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
 
     public func deselectRenderer() {
         lock.lock()
+        let hadActiveRenderer = !(AppStorageProvider.shared.string(forKey: Self.activeRendererDefaultsKey) ?? "").isEmpty
         let supersededCompletion = pendingVolumeCompletion
         pendingVolumeCompletion = nil
         pendingVolumeWorkItem?.cancel()
         pendingVolumeWorkItem = nil
+        seekRefreshWorkItem?.cancel()
+        seekRefreshWorkItem = nil
+        pendingRendererFallbackWorkItem?.cancel()
+        pendingRendererFallbackWorkItem = nil
         isExplicitlyPaused = false
+        rendererMutedState = false
+        resetSentStreamTrackingLocked()
         _previousStreamSessionToken = nil
         let rotated = ClientDeviceRecord.generateRandomHexSecret(byteCount: 16)
         _streamSessionToken = rotated
@@ -341,7 +462,18 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
         AppStorageProvider.shared.removeObject(forKey: Self.activeRendererDefaultsKey)
         lock.unlock()
         supersededCompletion?(false, "Renderer deselected")
+        if !CoreAudioDeviceManager.shared.isMutingGuardActive,
+           !PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.isDLNAMuted }) {
+            AudioProcessTapService.shared.setMutingGuardZeroFill(false)
+        }
         stopBluOSStatusMonitoring()
+        SDMLinkTransportManager.shared.stopSession(sendEOS: true)
+        if hadActiveRenderer {
+            _ = DSPPresetManager.shared.resetToBitPerfectIfLeavingNetworkDSD512()
+        }
+        if !AudioEngineController.shared.isActivePipelineHook || AudioEngineController.shared.isNetworkTransportActive {
+            AMRHiResBridgeManager.shared.disengageFromHogDSP()
+        }
         RoomAcousticService.shared.refreshLocalPassthroughEQPipeline()
     }
 
@@ -427,7 +559,7 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
 
         NSLog("[DLNADiscovery] 🔍 Starting DLNA & BluOS MediaRenderer discovery...")
         setupUDPSocket()
-        sendMSearch()
+        sendMSearchOnQueue()
 
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -438,16 +570,26 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
             browser.searchForServices(ofType: "_musc._tcp.", inDomain: "local.")
             self.netServiceBrowser = browser
             self.netServiceDelegate = delegate
-            NSLog("[DLNADiscovery] 🔍 Started Bonjour discovery for BluOS streamers (_musc._tcp)")
+
+            let sdmBrowser = NetServiceBrowser()
+            let sdmDelegate = SDMLinkNetServiceDelegate(manager: self)
+            sdmBrowser.delegate = sdmDelegate
+            sdmBrowser.schedule(in: .main, forMode: .common)
+            sdmBrowser.searchForServices(ofType: SDMLinkConstants.bonjourServiceType, inDomain: "local.")
+            self.sdmLinkNetServiceBrowser = sdmBrowser
+            self.sdmLinkNetServiceDelegate = sdmDelegate
+            NSLog("[DLNADiscovery] 🔍 Started Bonjour discovery for BluOS (_musc._tcp) & SDM-Link (_sdmlink._tcp)")
         }
 
+        probeKnownDLNAHosts()
         probeKnownBluOSHosts()
 
         if !PlaybackRouter.shared.isTestingEnvironment {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 30.0, repeating: 30.0)
             timer.setEventHandler { [weak self] in
-                self?.sendMSearch()
+                self?.sendMSearchOnQueue()
+                self?.probeKnownDLNAHosts()
                 self?.probeKnownBluOSHosts()
             }
             timer.resume()
@@ -460,10 +602,99 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
             }
             cTimer.resume()
             self.cleanupTimer = cTimer
+
+            schedulePendingRendererFallbackIfNeeded()
         }
     }
 
+    internal func schedulePendingRendererFallbackIfNeeded() {
+        lock.lock()
+        pendingRendererFallbackWorkItem?.cancel()
+        pendingRendererFallbackWorkItem = nil
+        let persistedUID = AppStorageProvider.shared.string(forKey: Self.activeRendererDefaultsKey) ?? ""
+        guard !persistedUID.isEmpty else {
+            lock.unlock()
+            return
+        }
+        let cleanId = persistedUID.hasPrefix("dlna:") ? String(persistedUID.dropFirst(5)) : persistedUID
+        let alreadyDiscovered = (discoveredRenderers[cleanId] != nil)
+            || discoveredRenderers.values.contains(where: { $0.id == cleanId || "dlna:\($0.id)" == persistedUID })
+        guard !alreadyDiscovered else {
+            lock.unlock()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.isEnabled else { return }
+            _ = self.fallbackFromOfflinePersistedRendererIfNeeded()
+        }
+        pendingRendererFallbackWorkItem = work
+        lock.unlock()
+        queue.asyncAfter(deadline: .now() + Self.startupOfflineRendererFallbackTimeout, execute: work)
+    }
+
+    /// If a previously selected DLNA/SDM-Link renderer UID was persisted in `UserDefaults`,
+    /// but the endpoint is offline / unreachable on the current network (`getActiveRenderer() == nil`),
+    /// cleanly deselects the offline renderer and restores unmuted local macOS CoreAudio output.
+    @discardableResult
+    public func fallbackFromOfflinePersistedRendererIfNeeded() -> Bool {
+        guard let staleUID = activeRendererUID, !staleUID.isEmpty else {
+            return false
+        }
+        guard getActiveRenderer() == nil else {
+            return false
+        }
+        NSLog(
+            "[DLNADiscovery] ⚠️ Persisted network renderer (%@) is offline after discovery timeout — falling back to local macOS CoreAudio output.",
+            staleUID
+        )
+        deselectRenderer()
+        let (wasMuted, restoreVol) = PlaybackStateStore.shared.withLock { () -> (Bool, Int) in
+            let m = PlaybackStateStore.shared.isDLNAMuted
+            let v = PlaybackStateStore.shared.preDLNAVolume > 0 ? PlaybackStateStore.shared.preDLNAVolume : 100
+            PlaybackStateStore.shared.isDLNAMuted = false
+            return (m, v)
+        }
+        if !CoreAudioDeviceManager.shared.isMutingGuardActive {
+            AudioProcessTapService.shared.setMutingGuardZeroFill(false)
+        }
+        if wasMuted, !PlaybackRouter.shared.isTestingEnvironment {
+            if let app = MusicAppProvider.shared.getMusicApp() {
+                app.soundVolume = PlaybackStateStore.shared.isVolumeLockedTo100 ? 100 : restoreVol
+            }
+        }
+        if !PlaybackRouter.shared.isTestingEnvironment {
+            AudioProcessTapService.shared.reconcileCaptureAfterRouteChange()
+            let postCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+            if postCfg.mode != .bitPerfectPassthrough {
+                Task {
+                    _ = await AudioEngineController.shared.startOrReconfigurePipeline()
+                    WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
+                    WebSocketServer.shared.broadcastAudioDevices()
+                    WebSocketServer.shared.broadcastStatus(includeQueue: false)
+                    await MainActor.run {
+                        MenuManager.shared.updateMenuState()
+                        SettingsWindow.refreshIfVisible()
+                    }
+                }
+            }
+            WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
+            WebSocketServer.shared.broadcastAudioDevices()
+            WebSocketServer.shared.broadcastStatus(includeQueue: false)
+            WebSocketServer.shared.broadcastEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary())
+            Task { @MainActor in
+                MenuManager.shared.updateMenuState()
+                SettingsWindow.refreshIfVisible()
+            }
+        }
+        return true
+    }
+
     internal func stopInternal(clearDevices: Bool = true) {
+        lock.lock()
+        pendingRendererFallbackWorkItem?.cancel()
+        pendingRendererFallbackWorkItem = nil
+        lock.unlock()
+
         scanTimer?.cancel()
         scanTimer = nil
 
@@ -483,15 +714,115 @@ public final class DLNADiscoveryManager: @unchecked Sendable {
             self?.netServiceBrowser?.stop()
             self?.netServiceBrowser = nil
             self?.netServiceDelegate = nil
+            self?.sdmLinkNetServiceBrowser?.stop()
+            self?.sdmLinkNetServiceBrowser = nil
+            self?.sdmLinkNetServiceDelegate = nil
         }
 
-        if clearDevices && !isEnabled {
-            lock.lock()
-            discoveredRenderers.removeAll()
-            lock.unlock()
+        if clearDevices {
+            if !isEnabled {
+                lock.lock()
+                discoveredRenderers.removeAll()
+                lock.unlock()
+            }
+            SDMLinkTransportManager.shared.stopSession(sendEOS: true)
         }
 
         stopBluOSStatusMonitoring()
         NSLog("[DLNADiscovery] ⏹ DLNA discovery stopped and cleared.")
+    }
+
+    // MARK: - SDM-Link v1 Transport Toggle (DMR Direct :49153 vs UPnP HTTP Files)
+
+    /// Controls whether dual-stack DMRs advertising `SDM-Link v1` use direct `:49153` (`UDP-ISO` / `TCP`)
+    /// or fall back to standard UPnP `AVTransport` HTTP file streams (`.dff` / `.dsf` / `.wav`).
+    public var isSDMLinkEnabled: Bool {
+        if AppStorageProvider.shared.object(forKey: Self.sdmLinkEnabledDefaultsKey) == nil {
+            return true
+        }
+        return AppStorageProvider.shared.bool(forKey: Self.sdmLinkEnabledDefaultsKey)
+    }
+
+    /// Returns all currently discovered dual-stack DMRs that advertise both `SDM-Link v1` and UPnP `AVTransport`.
+    public var discoveredSDMLinkDMRs: [DiscoveredDLNARenderer] {
+        getDiscoveredRenderers().filter { $0.hasSDMLinkCapability && $0.hasUPnPAVTransport }
+    }
+
+    public func setSDMLinkEnabled(_ enabled: Bool) {
+        let previous = isSDMLinkEnabled
+        AppStorageProvider.shared.set(enabled, forKey: Self.sdmLinkEnabledDefaultsKey)
+        guard previous != enabled else { return }
+
+        lock.withLock {
+            resetSentStreamTrackingLocked()
+        }
+        PlaybackStateStore.shared.invalidateStatusCache()
+
+        let currentRenderers = getDiscoveredRenderers()
+        let activeDualStack: DiscoveredDLNARenderer? = {
+            guard let active = getActiveRenderer(),
+                  active.hasSDMLinkCapability && active.hasUPnPAVTransport else {
+                return nil
+            }
+            return active
+        }()
+
+        NSLog(
+            "[DLNADiscovery] ⚙️ SDM-Link v1 transport on DMRs set to %@ (active dual-stack DMR: %@)",
+            enabled ? "ENABLED (:49153 direct)" : "DISABLED (UPnP HTTP .dff/.dsf/.wav files)",
+            activeDualStack?.friendlyName ?? "none"
+        )
+
+        onDevicesChanged?(currentRenderers)
+
+        if PlaybackRouter.shared.isTestingEnvironment {
+            return
+        }
+
+        if activeDualStack != nil {
+            let resumeAfterHandoff: @Sendable () -> Void = { [weak self] in
+                Task.detached(priority: .userInitiated) {
+                    await AudioEngineController.shared.suspendForDLNARouting()
+                    let status = MusicBridge.shared.getPlayerStatus()
+                    let isPinkNoise = RoomAcousticService.shared.isTestSignalPlaying
+                    if status.isPlaying || isPinkNoise {
+                        self?.play(forceStreamRefresh: true)
+                    }
+                    WebSocketServer.shared.broadcastAudioDevices()
+                    WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
+                    WebSocketServer.shared.broadcastStatus(includeQueue: false)
+                    await MainActor.run {
+                        MenuManager.shared.updateMenuState()
+                        SettingsWindow.refreshIfVisible()
+                    }
+                }
+            }
+
+            if !enabled {
+                // Switching SDM-Link (:49153) -> UPnP HTTP files (.dff/.dsf/.wav):
+                // Send 0-byte EOS and close :49153 first so ALSA hw: is released before SetAVTransportURI + Play.
+                SDMLinkTransportManager.shared.stopSession(sendEOS: true) { _, _ in
+                    resumeAfterHandoff()
+                }
+            } else {
+                // Switching UPnP HTTP files -> SDM-Link (:49153):
+                // Close live HTTP stream sockets and stop UPnP AVTransport first so ALSA hw: is released before :49153 handshake.
+                if let active = activeDualStack {
+                    refreshSDMLinkLiveCapabilitiesIfNeeded(for: active, force: true)
+                }
+                closeLiveStreamConnectionsForFormatSwitch()
+                sendAVTransportAction(action: "Stop", bodyContent: "") { _, _ in
+                    resumeAfterHandoff()
+                }
+            }
+        } else {
+            WebSocketServer.shared.broadcastAudioDevices()
+            WebSocketServer.shared.broadcastEvent(name: "dsp_settings", data: WebSocketServer.buildDSPSettingsDictionary())
+            WebSocketServer.shared.broadcastStatus(includeQueue: false)
+            Task { @MainActor in
+                MenuManager.shared.updateMenuState()
+                SettingsWindow.refreshIfVisible()
+            }
+        }
     }
 }

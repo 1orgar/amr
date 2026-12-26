@@ -101,8 +101,8 @@ public final class DSPPresetManager: @unchecked Sendable {
                 id: "builtin_dsd256_sacd",
                 name: isEn ? "SACD Reference (DSD256 • 7EC-Balanced)" : "SACD Эталон (DSD256 • 7EC-Balanced)",
                 subtitle: isEn
-                    ? "DoP 705.6 kHz • Trellis M=8 • AMX Min-Phase • ISI • Reference balance"
-                    : "DoP 705.6 кГц • Trellis M=8 • AMX Min-Phase • ISI • Референсный баланс",
+                    ? "DoP 705.6 kHz (SACD 44.1k) • 256-tap FP64 ASRC • Trellis M=8 (16 branches, L=20) • AMX Min-Phase"
+                    : "DoP 705.6 кГц (SACD 44.1k) • 256-tap FP64 ASRC • Trellis M=8 (16 ветвей, L=20) • AMX Min-Phase",
                 isBuiltIn: true,
                 configuration: EngineConfiguration(
                     mode: .sdmDoP,
@@ -125,15 +125,15 @@ public final class DSPPresetManager: @unchecked Sendable {
                 id: "builtin_dsd256_super_metal",
                 name: isEn ? "Max Stage & Air (DSD256 • 7EC-Super • Metal)" : "Макс. сцена и воздух (DSD256 • 7EC-Super • Metal)",
                 subtitle: isEn
-                    ? "DoP 705.6 kHz • Trellis M=16 • Metal GPU Sinc-M (262k) • Deep soundstage"
-                    : "DoP 705.6 кГц • Trellis M=16 • Metal GPU Sinc-M (262k) • Глубокая сцена",
+                    ? "DoP 705.6 kHz (SACD 44.1k) / UPnP Dual-Grid • Trellis M=16 (32 branches) • Metal Sinc-M (262k)"
+                    : "DoP 705.6 кГц (SACD 44.1k) / UPnP Dual-Grid • Trellis M=16 (32 ветви) • Metal Sinc-M (262k)",
                 isBuiltIn: true,
                 configuration: EngineConfiguration(
                     mode: .sdmDoP,
                     profile: .superWide,
                     dsdRate: .dsd256,
                     maxNOSPCMRateHz: 768_000,
-                    clockPolicy: .strictSACD44k1,
+                    clockPolicy: .adaptiveDualGrid,
                     oversamplerBackend: .metalOverlapSave,
                     phaseMode: .linearPhase,
                     trellisOrder: .m16,
@@ -146,18 +146,42 @@ public final class DSPPresetManager: @unchecked Sendable {
                 )
             ),
             DSPPreset(
+                id: "builtin_dsd512_upnp_naa",
+                name: isEn ? "Network Native DSD512 (UPnP / AMR NAA • 7EC-Balanced)" : "Сетевой Native DSD512 (UPnP / AMR NAA • 7EC-Balanced)",
+                subtitle: isEn
+                    ? "Native DSD 22.58/24.58 MHz (.dff/.dsf) • Dual-Grid (0 ASRC) • Trellis M=8 (auto M=4 on M1) • Linux UPnP / MPD"
+                    : "Native DSD 22.58/24.58 МГц (.dff/.dsf) • Dual-Grid (без ресемплинга) • Trellis M=8 (авто M=4 на M1) • Linux UPnP / MPD",
+                isBuiltIn: true,
+                configuration: EngineConfiguration(
+                    mode: .sdmDoP,
+                    profile: .balanced,
+                    dsdRate: .dsd512,
+                    maxNOSPCMRateHz: 768_000,
+                    clockPolicy: .adaptiveDualGrid,
+                    oversamplerBackend: .accelerateAMX,
+                    phaseMode: .minimumPhase,
+                    trellisOrder: .m8,
+                    isiRegularizerEnabled: true,
+                    headroomDB: -3.5,
+                    ispProtectionEnabled: true,
+                    nosDitherMode: .lns15,
+                    chunkDurationMs: 40,
+                    hogModeEnabled: true
+                )
+            ),
+            DSPPreset(
                 id: "builtin_dsd128_transient",
                 name: isEn ? "Attack & Drive (DSD128 • 7EC-Transient)" : "Атака и драйв (DSD128 • 7EC-Transient)",
                 subtitle: isEn
-                    ? "DoP 352.8 kHz • OBG 1.38 • Pre-ring-free Min-Phase • Rock & metal punch"
-                    : "DoP 352.8 кГц • OBG 1.38 • Min-Phase без предзвона • Панч для рока и метала",
+                    ? "DoP 352.8 kHz (SACD 44.1k) / UPnP Dual-Grid • OBG 1.38 • Min-Phase • Rock & metal punch"
+                    : "DoP 352.8 кГц (SACD 44.1k) / UPnP Dual-Grid • OBG 1.38 • Min-Phase • Панч для рока",
                 isBuiltIn: true,
                 configuration: EngineConfiguration(
                     mode: .sdmDoP,
                     profile: .transient,
                     dsdRate: .dsd128,
                     maxNOSPCMRateHz: 768_000,
-                    clockPolicy: .strictSACD44k1,
+                    clockPolicy: .adaptiveDualGrid,
                     oversamplerBackend: .accelerateAMX,
                     phaseMode: .minimumPhase,
                     trellisOrder: .m8,
@@ -195,10 +219,10 @@ public final class DSPPresetManager: @unchecked Sendable {
             ),
             DSPPreset(
                 id: "builtin_hq_nos_r2r",
-                name: isEn ? "Multibit / R2R (HQ PCM NOS • LNS15)" : "Мультибит / R2R (HQ PCM NOS • LNS15)",
+                name: isEn ? "Multibit / R2R 24-bit (Sinc-M 262k • LNS15)" : "Мультибит / R2R 24-bit (Sinc-M 262k • LNS15)",
                 subtitle: isEn
-                    ? "PCM 705.6/768 kHz bypassing DAC digital filter • Metal Linear-Phase • 15th-order shaper"
-                    : "PCM 705.6/768 кГц в обход ЦФ ЦАП • Metal Linear-Phase • Шейпер 15-го порядка",
+                    ? "PCM 705.6/768 kHz • Sinc-M 262k Linear-Phase FP64 • ZOH sinc-1 • Gerzon-Craven LNS15 (-48 dB)"
+                    : "PCM 705.6/768 кГц • Sinc-M 262k Linear-Phase FP64 • ZOH sinc⁻¹ • Gerzon-Craven LNS15 (-48 дБ)",
                 isBuiltIn: true,
                 configuration: EngineConfiguration(
                     mode: .hqNOSPCM,
@@ -210,9 +234,35 @@ public final class DSPPresetManager: @unchecked Sendable {
                     phaseMode: .linearPhase,
                     trellisOrder: .m8,
                     isiRegularizerEnabled: true,
-                    headroomDB: -3.0,
+                    headroomDB: -0.5,
                     ispProtectionEnabled: true,
                     nosDitherMode: .lns15,
+                    zohCompensationEnabled: true,
+                    chunkDurationMs: 40,
+                    hogModeEnabled: true
+                )
+            ),
+            DSPPreset(
+                id: "builtin_hq_nos_r2r20_minphase",
+                name: isEn ? "Discrete R2R 20-bit (Zero Pre-Ring • LNS15)" : "Дискретный R2R 20-bit (0% предзвона • LNS15)",
+                subtitle: isEn
+                    ? "PCM 705.6/768 kHz • True 20-bit R2R MSB ladder • AMX 64k Min-Phase (0% pre-ring) • ZOH sinc-1"
+                    : "PCM 705.6/768 кГц • 20-bit R2R матрица (<<12) • AMX 64k Min-Phase (0% предзвона) • ZOH sinc⁻¹",
+                isBuiltIn: true,
+                configuration: EngineConfiguration(
+                    mode: .hqNOSPCM,
+                    profile: .balanced,
+                    dsdRate: .dsd256,
+                    maxNOSPCMRateHz: 768_000,
+                    clockPolicy: .adaptiveDualGrid,
+                    oversamplerBackend: .accelerateAMX,
+                    phaseMode: .minimumPhase,
+                    trellisOrder: .m8,
+                    isiRegularizerEnabled: true,
+                    headroomDB: -0.5,
+                    ispProtectionEnabled: true,
+                    nosDitherMode: .lns15R2R20,
+                    zohCompensationEnabled: true,
                     chunkDurationMs: 40,
                     hogModeEnabled: true
                 )
@@ -283,7 +333,6 @@ public final class DSPPresetManager: @unchecked Sendable {
         // Общие параметры активного DSP
         guard lhs.oversamplerBackend == rhs.oversamplerBackend,
               lhs.phaseMode == rhs.phaseMode,
-              lhs.clockPolicy == rhs.clockPolicy,
               abs(lhs.headroomDB - rhs.headroomDB) < 0.05,
               lhs.ispProtectionEnabled == rhs.ispProtectionEnabled,
               lhs.hogModeEnabled == rhs.hogModeEnabled else {
@@ -294,15 +343,15 @@ public final class DSPPresetManager: @unchecked Sendable {
         case .bitPerfectPassthrough:
             return true
         case .sdmDoP:
-            let ditherMatches = (lhs.clockPolicy != .hybrid48kPCM) || (lhs.nosDitherMode == rhs.nosDitherMode)
-            return lhs.dsdRate == rhs.dsdRate
+            return lhs.clockPolicy == rhs.clockPolicy
+                && lhs.dsdRate == rhs.dsdRate
                 && lhs.profile == rhs.profile
                 && lhs.trellisOrder == rhs.trellisOrder
                 && lhs.isiRegularizerEnabled == rhs.isiRegularizerEnabled
-                && ditherMatches
         case .hqNOSPCM:
             return lhs.maxNOSPCMRateHz == rhs.maxNOSPCMRateHz
                 && lhs.nosDitherMode == rhs.nosDitherMode
+                && lhs.zohCompensationEnabled == rhs.zohCompensationEnabled
         }
     }
 
@@ -342,20 +391,39 @@ public final class DSPPresetManager: @unchecked Sendable {
             let osStr = (cfg.oversamplerBackend == .metalOverlapSave)
                 ? "Metal Sinc-M"
                 : (cfg.phaseMode == .minimumPhase ? "AMX Min-Phase" : "AMX Lin-Phase")
-            return String(
-                format: isEn ? "DSD%d • %@ • M=%d • %@ • %.1f dB" : "DSD%d • %@ • M=%d • %@ • %.1f дБ",
-                cfg.dsdRate.rawValue,
-                cfg.profile.displayName,
-                cfg.trellisOrder.rawValue,
-                osStr,
-                cfg.headroomDB
-            )
+            let br = cfg.trellisOrder.radix4BranchCount
+            if isEn {
+                return String(
+                    format: "DSD%d • %@ • M=%d (%d branches) • %@ • %.1f dB",
+                    cfg.dsdRate.rawValue,
+                    cfg.profile.displayName,
+                    cfg.trellisOrder.rawValue,
+                    br,
+                    osStr,
+                    cfg.headroomDB
+                )
+            } else {
+                let ruBrWord = (br == 4 || br == 32) ? "ветви" : "ветвей"
+                return String(
+                    format: "DSD%d • %@ • M=%d (%d %@) • %@ • %.1f дБ",
+                    cfg.dsdRate.rawValue,
+                    cfg.profile.displayName,
+                    cfg.trellisOrder.rawValue,
+                    br,
+                    ruBrWord,
+                    osStr,
+                    cfg.headroomDB
+                )
+            }
         case .hqNOSPCM:
             let khz = cfg.maxNOSPCMRateHz / 1000
-            let osStr = (cfg.oversamplerBackend == .metalOverlapSave) ? "Metal Sinc-M" : "AMX FP64"
+            let osStr = (cfg.oversamplerBackend == .metalOverlapSave)
+                ? (cfg.phaseMode == .minimumPhase ? "Sinc-M 262k Min-Phase" : "Sinc-M 262k Lin-Phase")
+                : (cfg.phaseMode == .minimumPhase ? "AMX 64k Min-Phase" : "AMX 64k Lin-Phase")
+            let zohStr = cfg.zohCompensationEnabled ? " • ZOH" : ""
             return isEn
-                ? "HQ NOS PCM \(khz) kHz • \(cfg.nosDitherMode.displayName) • \(osStr)"
-                : "HQ NOS PCM \(khz) кГц • \(cfg.nosDitherMode.displayName) • \(osStr)"
+                ? "HQ NOS PCM \(khz) kHz • \(cfg.nosDitherMode.displayName) • \(osStr)\(zohStr)"
+                : "HQ NOS PCM \(khz) кГц • \(cfg.nosDitherMode.displayName) • \(osStr)\(zohStr)"
         }
     }
 
@@ -374,6 +442,54 @@ public final class DSPPresetManager: @unchecked Sendable {
         nextCfg.targetDeviceUID = currentCfg.targetDeviceUID
         await controller.updateConfiguration(nextCfg)
         return target
+    }
+
+    /// Сбрасывает конфигурацию DSP на `Bit-Perfect Passthrough` (`builtin_passthrough`) при переключении
+    /// с сетевого рендерера (`UPnP` / `SDM-Link`) в режиме `DSD512` на локальный вывод macOS CoreAudio / USB ЦАП,
+    /// чтобы исключить попадание в несохранённый `unsaved_custom` (`DSD512 -> DSD256`).
+    @discardableResult
+    public func resetToBitPerfectIfLeavingNetworkDSD512(
+        controller: AudioEngineController = .shared
+    ) -> Bool {
+        let transition = controller.withStateLock { () -> (didReset: Bool, passthroughCfg: EngineConfiguration, needsAsyncPipelineStop: Bool) in
+            guard controller._cachedConfig.mode == .sdmDoP && controller._cachedConfig.dsdRate == .dsd512 else {
+                return (false, EngineConfiguration(mode: .bitPerfectPassthrough), false)
+            }
+            var passthroughCfg = EngineConfiguration(mode: .bitPerfectPassthrough)
+            passthroughCfg.targetDeviceUID = controller._cachedConfig.targetDeviceUID
+            let isLocalHogActive = controller._isPipelineActive
+                && !controller._isNetworkTransportActive
+                && controller._cachedTelemetry.isHogModeActive
+            if !isLocalHogActive {
+                controller._cachedConfig = passthroughCfg
+                controller._cachedTelemetry.isRunning = false
+                controller._cachedTelemetry.activeMode = .bitPerfectPassthrough
+                controller._cachedTelemetry.outputSampleRateHz = 0
+                controller._cachedTelemetry.dopCarrierRateHz = 0
+            }
+            let needsStop = controller._isPipelineActive || isLocalHogActive
+            return (true, passthroughCfg, needsStop)
+        }
+        guard transition.didReset else { return false }
+
+        AudioEngineController.persistConfiguration(transition.passthroughCfg)
+        lock.withLock {
+            _preferredPresetID = "builtin_passthrough"
+            persistLocked()
+        }
+        PlaybackStateStore.shared.invalidateStatusCache()
+        NSLog("[DSPPresetManager] 🔄 Reset DSP from Network DSD512 to Bit-Perfect Passthrough (builtin_passthrough) for local USB DAC")
+
+        if transition.needsAsyncPipelineStop {
+            let passthroughCfg = transition.passthroughCfg
+            Task {
+                await controller.stopPipeline(
+                    restorePreviousDeviceOutput: false,
+                    committingPassthroughConfig: passthroughCfg
+                )
+            }
+        }
+        return true
     }
 
     /// Создаёт новый или обновляет существующий пользовательский пресет.
@@ -530,7 +646,21 @@ public final class DSPPresetManager: @unchecked Sendable {
                 let winner: DSPPreset
                 switch (loc, rem) {
                 case let (.some(l), .some(r)):
-                    winner = (r.updatedAt > l.updatedAt) ? r : l
+                    if abs(r.updatedAt - l.updatedAt) <= 0.0001 {
+                        if r.name != l.name {
+                            winner = (r.name > l.name) ? r : l
+                        } else if r.subtitle != l.subtitle {
+                            winner = (r.subtitle > l.subtitle) ? r : l
+                        } else {
+                            let enc = JSONEncoder()
+                            enc.outputFormatting = [.sortedKeys]
+                            let lJson = (try? enc.encode(l.configuration)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                            let rJson = (try? enc.encode(r.configuration)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                            winner = (rJson > lJson) ? r : l
+                        }
+                    } else {
+                        winner = (r.updatedAt > l.updatedAt) ? r : l
+                    }
                 case let (.some(l), .none):
                     winner = l
                 case let (.none, .some(r)):
@@ -540,7 +670,7 @@ public final class DSPPresetManager: @unchecked Sendable {
                 }
 
                 let delTs = mergedDeleted[id] ?? 0
-                if delTs > winner.updatedAt && delTs > 0 {
+                if delTs >= winner.updatedAt && delTs > 0 {
                     // Tombstone is newer than preset's last edit — keep deleted
                     continue
                 }

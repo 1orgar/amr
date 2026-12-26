@@ -63,6 +63,23 @@ extension MusicKitManager {
             recentlyAddedLibraryAlbums.removeAll()
             userLibraryAlbumsCache = nil
         }
+        LibraryService.shared.clearRecentlyAddedSongsForTesting()
+        LibraryDeletionTombstoneStore.shared.resetForTesting()
+    }
+
+    internal static func filterOutTombstonedAlbums(_ albums: [AlbumInfo]) -> [AlbumInfo] {
+        guard LibraryDeletionTombstoneStore.shared.hasAnyActiveTombstones, !albums.isEmpty else {
+            return albums
+        }
+        return albums.filter { alb in
+            !LibraryDeletionTombstoneStore.shared.isAlbumTombstoned(
+                albumId: alb.id,
+                catalogAlbumId: alb.catalogAlbumId,
+                name: alb.name,
+                artist: alb.artist,
+                dateAdded: alb.dateAdded
+            )
+        }
     }
 
     public func recordAddedAlbumToLibrary(
@@ -76,6 +93,11 @@ extension MusicKitManager {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanId.isEmpty || !cleanName.isEmpty else { return }
+        LibraryDeletionTombstoneStore.shared.clearForAddedAlbum(
+            albumId: cleanId.isEmpty ? nil : cleanId,
+            name: cleanName,
+            artist: cleanArtist
+        )
 
         let now = Date()
         let catalogId = (Int(cleanId) ?? 0) >= 10_000_000 ? cleanId : nil
@@ -111,15 +133,17 @@ extension MusicKitManager {
     }
 
     public func getCachedUserLibraryAlbumsSnapshot() -> [AlbumInfo] {
-        withLock {
+        let snap = withLock {
             userLibraryAlbumsCache?.albums ?? []
         }
+        return Self.filterOutTombstonedAlbums(snap)
     }
 
     public func getRecentlyAddedAlbums() -> [AlbumInfo] {
-        withLock {
+        let snap = withLock {
             recentlyAddedLibraryAlbums.map(\.album)
         }
+        return Self.filterOutTombstonedAlbums(snap)
     }
 
     public func getRecentlyAddedLibraryAlbumsSnapshot() -> [AlbumInfo] {
@@ -210,6 +234,13 @@ extension MusicKitManager {
         let cleanId = albumId.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if LibraryDeletionTombstoneStore.shared.isAlbumTombstoned(
+            albumId: cleanId.isEmpty ? nil : cleanId,
+            name: cleanName,
+            artist: cleanArtist
+        ) {
+            return false
+        }
 
         return withLock {
             for item in recentlyAddedLibraryAlbums {
@@ -387,6 +418,15 @@ extension MusicKitManager {
                 }()
 
                 let parsedTs = Self.parseISO8601Timestamp(dateAdded)
+                if LibraryDeletionTombstoneStore.shared.isAlbumTombstoned(
+                    albumId: rawLibId.isEmpty ? resolvedId : rawLibId,
+                    catalogAlbumId: catalogAlbumId ?? resolvedId,
+                    name: aName,
+                    artist: aArtist,
+                    dateAdded: parsedTs
+                ) {
+                    continue
+                }
                 let alb = AlbumInfo(
                     id: resolvedId,
                     name: aName,
@@ -443,9 +483,10 @@ extension MusicKitManager {
     }
 
     internal func mergeRecentlyAddedIntoAlbums(_ base: [AlbumInfo]) -> [AlbumInfo] {
+        let filteredBase = Self.filterOutTombstonedAlbums(base)
         let recent = getRecentlyAddedAlbums()
-        guard !recent.isEmpty else { return base }
-        var result = base
+        guard !recent.isEmpty else { return filteredBase }
+        var result = filteredBase
         for r in recent.reversed() {
             if let existingIdx = result.firstIndex(where: { item in
                 (!r.id.isEmpty && !item.id.isEmpty && r.id.caseInsensitiveCompare(item.id) == .orderedSame) ||

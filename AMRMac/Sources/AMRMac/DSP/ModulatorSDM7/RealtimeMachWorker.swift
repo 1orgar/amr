@@ -108,8 +108,28 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
     private let scratchR: UnsafeMutableRawPointer
 
     private var callerPromoted: Bool = false
+    private var configuredTrellisOrder: TrellisOrder
+    private var configuredDSDRate: DSDRateMultiplier
+    private var cushionPressureLatchCount: Int = 0
+    private var governorStepCooldownTiles: Int = 0
+    public private(set) var isAdaptiveTrellisGovernorActive: Bool = false
     public private(set) var lastBlockComputeTimeMs: Double = 0.0
     public private(set) var maxObservedIntegratorPeak: Double = 0.0
+
+    /// Фактически исполняемый уровень ширины дерева Витерби с учётом адаптивного регулятора буфера.
+    public var effectiveTrellisOrder: TrellisOrder {
+        modulatorL.trellisOrder
+    }
+
+    /// Текущее число двухбитных траекторий Radix-4 на шаг модулятора (`4`, `8`, `16` или `32`).
+    public var activeBranchCount: Int {
+        effectiveTrellisOrder.radix4BranchCount
+    }
+
+    /// Настроенное в профиле число двухбитных траекторий Radix-4 (`4`, `8`, `16` или `32`).
+    public var configuredBranchCount: Int {
+        configuredTrellisOrder.radix4BranchCount
+    }
 
     private static func allocateLockedScratch() -> UnsafeMutableRawPointer {
         let bytes = TrellisViterbiModulator.steadyScratchByteCount
@@ -136,6 +156,8 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
         trellisOrder: TrellisOrder = .trellis8,
         isiRegularizerEnabled: Bool = true
     ) {
+        self.configuredTrellisOrder = trellisOrder
+        self.configuredDSDRate = rate
         self.modulatorL = TrellisViterbiModulator(
             profile: profile,
             rate: rate,
@@ -264,6 +286,11 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
         while hasPendingRightJob {
             pthread_cond_wait(&workDoneCond, &mutex)
         }
+        configuredTrellisOrder = trellisOrder
+        configuredDSDRate = rate
+        isAdaptiveTrellisGovernorActive = false
+        cushionPressureLatchCount = 0
+        governorStepCooldownTiles = 0
         modulatorL.trellisOrder = trellisOrder
         modulatorR.trellisOrder = trellisOrder
         modulatorL.isiRegularizerEnabled = isiRegularizerEnabled
@@ -277,6 +304,99 @@ public final class ParallelStereoSDMExecutor: @unchecked Sendable {
             modulatorR.transitionToProfile(profile, rate: rate, grid: grid)
         }
         pthread_mutex_unlock(&mutex)
+    }
+
+    private static func nextLowerOrderForDSD512(_ current: TrellisOrder) -> TrellisOrder? {
+        switch current {
+        case .m16: return .m8
+        case .m8:  return .m4
+        case .m4:  return .m1
+        case .m1:  return nil
+        }
+    }
+
+    private static func nextHigherOrderForDSD512(_ current: TrellisOrder, ceiling: TrellisOrder) -> TrellisOrder? {
+        guard current.rawValue < ceiling.rawValue else { return nil }
+        let candidate: TrellisOrder
+        switch current {
+        case .m1:  candidate = .m4
+        case .m4:  candidate = .m8
+        case .m8:  candidate = .m16
+        case .m16: return nil
+        }
+        return (candidate.rawValue <= ceiling.rawValue) ? candidate : ceiling
+    }
+
+    /// Бесшовный адаптивный регулятор ширины дерева `Trellis` для потоков `DSD256` (`M=16 -> M=8`)
+    /// и `DSD512` (многоступенчатый `M=16 -> M=8 -> M=4 -> M=1` с защитой от возврата при загрузке `>= 42%` на Apple M1):
+    /// переключает модулятор на границе тайла без сброса интеграторов и щелчков.
+    public func updateRingBufferFillPressure(fillPercentage: Double, recentLoadPercent: Double = 0.0) {
+        if configuredDSDRate == .dsd512 {
+            if governorStepCooldownTiles > 0 {
+                governorStepCooldownTiles -= 1
+                return
+            }
+            let currentOrder = modulatorL.trellisOrder
+            if fillPercentage < 35.0 || recentLoadPercent > 82.0 {
+                guard let lowerOrder = Self.nextLowerOrderForDSD512(currentOrder) else { return }
+                pthread_mutex_lock(&mutex)
+                while hasPendingRightJob {
+                    pthread_cond_wait(&workDoneCond, &mutex)
+                }
+                modulatorL.trellisOrder = lowerOrder
+                modulatorR.trellisOrder = lowerOrder
+                isAdaptiveTrellisGovernorActive = (lowerOrder != configuredTrellisOrder)
+                cushionPressureLatchCount += 1
+                governorStepCooldownTiles = 3
+                pthread_mutex_unlock(&mutex)
+            } else if isAdaptiveTrellisGovernorActive
+                        && cushionPressureLatchCount < 3
+                        && fillPercentage >= 62.0
+                        && recentLoadPercent < 42.0,
+                      let higherOrder = Self.nextHigherOrderForDSD512(currentOrder, ceiling: configuredTrellisOrder) {
+                pthread_mutex_lock(&mutex)
+                while hasPendingRightJob {
+                    pthread_cond_wait(&workDoneCond, &mutex)
+                }
+                modulatorL.trellisOrder = higherOrder
+                modulatorR.trellisOrder = higherOrder
+                isAdaptiveTrellisGovernorActive = (higherOrder != configuredTrellisOrder)
+                governorStepCooldownTiles = 3
+                pthread_mutex_unlock(&mutex)
+            }
+            return
+        }
+
+        guard configuredTrellisOrder == .m16 else { return }
+        if governorStepCooldownTiles > 0 {
+            governorStepCooldownTiles -= 1
+            return
+        }
+        if !isAdaptiveTrellisGovernorActive && (fillPercentage < 35.0 || recentLoadPercent > 88.0) {
+            pthread_mutex_lock(&mutex)
+            while hasPendingRightJob {
+                pthread_cond_wait(&workDoneCond, &mutex)
+            }
+            isAdaptiveTrellisGovernorActive = true
+            cushionPressureLatchCount += 1
+            governorStepCooldownTiles = (recentLoadPercent > 0.0) ? 3 : 0
+            modulatorL.trellisOrder = .m8
+            modulatorR.trellisOrder = .m8
+            pthread_mutex_unlock(&mutex)
+        } else if isAdaptiveTrellisGovernorActive
+                    && cushionPressureLatchCount < 3
+                    && fillPercentage >= 62.0
+                    && recentLoadPercent < 46.0 {
+            pthread_mutex_lock(&mutex)
+            while hasPendingRightJob {
+                pthread_cond_wait(&workDoneCond, &mutex)
+            }
+            isAdaptiveTrellisGovernorActive = false
+            governorStepCooldownTiles = (recentLoadPercent > 0.0) ? 3 : 0
+            modulatorL.trellisOrder = configuredTrellisOrder
+            modulatorR.trellisOrder = configuredTrellisOrder
+            pthread_mutex_unlock(&mutex)
+        }
     }
 
     /// Параллельно модулирует блок левого и правого каналов `Double` (на частоте DSD) в массивы байтов DSD (`MSB-first`).

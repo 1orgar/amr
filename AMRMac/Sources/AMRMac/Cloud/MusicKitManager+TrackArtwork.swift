@@ -11,13 +11,24 @@ extension MusicKitManager {
 
     // MARK: - Coalesced Track & Album Artwork Search
 
-    public func searchTrackArtwork(name: String, artist: String, album: String = "", storefront: String = "") async -> String? {
+    public func searchTrackArtwork(
+        name: String,
+        artist: String,
+        album: String = "",
+        catalogId: String? = nil,
+        storefront: String = ""
+    ) async -> String? {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanName.isEmpty || !cleanAlbum.isEmpty else { return nil }
+        let rawCid = (catalogId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let validCid: String? = (Self.isValidResourceIdentifier(rawCid) && rawCid != "0") ? rawCid : nil
+        guard !cleanName.isEmpty || !cleanAlbum.isEmpty || validCid != nil else { return nil }
 
-        if let cached = getCachedTrackArtwork(name: cleanName, artist: cleanArtist, album: cleanAlbum), !cached.isEmpty {
+        if let cached = getCachedTrackArtwork(name: cleanName, artist: cleanArtist, album: cleanAlbum, catalogId: validCid), !cached.isEmpty {
+            if !cleanName.isEmpty {
+                cacheTrackArtworkUrl(cached, name: cleanName, artist: cleanArtist, album: cleanAlbum, catalogId: validCid)
+            }
             return cached
         }
 
@@ -29,17 +40,21 @@ extension MusicKitManager {
         }
 
         let normAlbum = Self.normalizedAlbumTitle(cleanAlbum)
-        let coalescingKey: String = !normAlbum.isEmpty
-            ? "alb|\(normAlbum)|\(mainArtist.lowercased())"
-            : "trk|\(cleanName.lowercased())|\(cleanArtist.lowercased())"
-        let trackNegativeKey = "\(cleanName.lowercased())|\(cleanArtist.lowercased())|\(cleanAlbum.lowercased())"
+        let coalescingKey: String = {
+            if let cid = validCid { return "cid|\(cid)" }
+            return !normAlbum.isEmpty
+                ? "alb|\(normAlbum)|\(mainArtist.lowercased())"
+                : "trk|\(cleanName.lowercased())|\(cleanArtist.lowercased())"
+        }()
+        let trackNegativeKey = validCid.map { "cid|\($0)" }
+            ?? "\(cleanName.lowercased())|\(cleanArtist.lowercased())|\(cleanAlbum.lowercased())"
 
         let isRecentlyNegative: Bool = withLock {
             let now = Date()
             if let negTs = trackArtworkNegativeCache[trackNegativeKey], now.timeIntervalSince(negTs) < 600.0 {
                 return true
             }
-            if !normAlbum.isEmpty, let albNegTs = trackArtworkNegativeCache[coalescingKey], now.timeIntervalSince(albNegTs) < 300.0 {
+            if validCid == nil, !normAlbum.isEmpty, let albNegTs = trackArtworkNegativeCache[coalescingKey], now.timeIntervalSince(albNegTs) < 300.0 {
                 return true
             }
             return false
@@ -50,10 +65,10 @@ extension MusicKitManager {
 
         if let existingTask = withLock({ inFlightTrackArtworkTasks[coalescingKey] }) {
             if let sharedArt = await existingTask.value, !sharedArt.isEmpty {
-                cacheTrackArtworkUrl(sharedArt, name: cleanName, artist: cleanArtist, album: cleanAlbum)
+                cacheTrackArtworkUrl(sharedArt, name: cleanName, artist: cleanArtist, album: cleanAlbum, catalogId: validCid)
                 return sharedArt
             }
-            if !normAlbum.isEmpty, let afterCache = getCachedTrackArtwork(name: cleanName, artist: cleanArtist, album: cleanAlbum), !afterCache.isEmpty {
+            if let afterCache = getCachedTrackArtwork(name: cleanName, artist: cleanArtist, album: cleanAlbum, catalogId: validCid), !afterCache.isEmpty {
                 return afterCache
             }
             return nil
@@ -67,6 +82,7 @@ extension MusicKitManager {
                 cleanArtist: cleanArtist,
                 mainArtist: mainArtist,
                 cleanAlbum: cleanAlbum,
+                catalogId: validCid,
                 primaryStorefront: primarySf
             )
         }
@@ -88,7 +104,7 @@ extension MusicKitManager {
         }
 
         if let artUrl = resolvedUrl, !artUrl.isEmpty {
-            cacheTrackArtworkUrl(artUrl, name: cleanName, artist: cleanArtist, album: cleanAlbum)
+            cacheTrackArtworkUrl(artUrl, name: cleanName, artist: cleanArtist, album: cleanAlbum, catalogId: validCid)
             return artUrl
         }
 
@@ -111,6 +127,7 @@ extension MusicKitManager {
         cleanArtist: String,
         mainArtist: String,
         cleanAlbum: String,
+        catalogId: String? = nil,
         primaryStorefront: String
     ) async -> String? {
         let simplifiedName = cleanName
@@ -123,12 +140,43 @@ extension MusicKitManager {
             .trimmingCharacters(in: .whitespaces)
 
         var storefronts: [String] = []
-        for sf in [primaryStorefront, "us", "ru"] where Self.isValidStorefrontCode(sf) && !storefronts.contains(sf) {
+        for sf in [primaryStorefront, "us", "ru", "jp"] where Self.isValidStorefrontCode(sf) && !storefronts.contains(sf) {
             storefronts.append(sf)
         }
 
         if let token = getDeveloperToken() {
             let lang = getPreferredLanguageTag()
+
+            // 0. Exact Catalog ID lookup (`/v1/catalog/{sf}/songs/{cid}`): zero cross-script/locale mismatch (e.g. `しるし` vs `Shirushi`)
+            if let cid = catalogId, Self.isValidResourceIdentifier(cid), cid != "0" {
+                for sf in storefronts {
+                    if let url = Self.makeAppleMusicAPIURL(
+                        path: "/v1/catalog/\(sf)/songs/\(cid)",
+                        queryItems: [URLQueryItem(name: "l", value: lang)]
+                    ) {
+                        var req = URLRequest(url: url, timeoutInterval: 2.2)
+                        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                        req.setValue("application/json", forHTTPHeaderField: "Accept")
+                        req.setValue(lang, forHTTPHeaderField: "Accept-Language")
+                        if let (data, response) = try? await session.data(for: req),
+                           let http = response as? HTTPURLResponse, http.statusCode == 200,
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let dataArr = json["data"] as? [[String: Any]],
+                           let first = dataArr.first,
+                           let attrs = first["attributes"] as? [String: Any],
+                           let artObj = attrs["artwork"] as? [String: Any],
+                           let artTmpl = artObj["url"] as? String,
+                           let formatted = Self.formatArtworkUrl(artTmpl, width: 600, height: 600),
+                           !formatted.isEmpty {
+                            let sName = (attrs["name"] as? String) ?? cleanName
+                            let sArtist = (attrs["artistName"] as? String) ?? cleanArtist
+                            let sAlbum = (attrs["albumName"] as? String) ?? cleanAlbum
+                            cacheTrackArtworkUrl(formatted, name: sName, artist: sArtist, album: sAlbum, catalogId: cid)
+                            return formatted
+                        }
+                    }
+                }
+            }
 
             for sf in storefronts {
                 // 1. Album-first lookup when album name is known

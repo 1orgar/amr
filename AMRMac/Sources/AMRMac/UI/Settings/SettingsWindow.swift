@@ -11,7 +11,7 @@ import AppKit
 import CoreAudio
 
 @MainActor
-public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+public final class SettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private static var _shared: SettingsWindow?
 
     public static var shared: SettingsWindow {
@@ -43,12 +43,18 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
         instance.refreshCloudSyncStatusLabel()
     }
 
+    public static func refreshSoftwareUpdateIfVisible() {
+        guard let instance = _shared, instance.window?.isVisible == true else { return }
+        instance.refreshSoftwareUpdateControls()
+    }
+
     internal static let standardWindowWidth: CGFloat = 700
     internal static let leftLabelColumnWidth: CGFloat = 164
     internal var isEn: Bool { SettingsTab.isEn }
 
     internal var needsRefreshOnShow: Bool = true
     internal var sessionSnapshot: PreferencesSnapshot?
+    internal var pendingModeInstallPromptSelection: DSPEngineMode?
     internal var cloudStatusRequestGeneration: UInt64 = 0
     internal var logSizeRequestGeneration: UInt64 = 0
 
@@ -66,18 +72,48 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     internal var launchMusicButton: NSButton!
     internal var permissionsStatusLabel: NSTextField!
     internal var checkPermissionsButton: NSButton!
+    internal var softwareUpdateStatusLabel: NSTextField!
+    internal var softwareUpdateNotesLabel: NSTextField!
+    internal var checkUpdatesButton: NSButton!
+    internal var installUpdateButton: MusicPillButton!
+    internal var openReleasePageButton: NSButton!
 
     // UI Elements - Audio
     internal var devicePopUp: NSPopUpButton!
     internal var sampleRatePopUp: NSPopUpButton!
     internal var bitPerfectSwitch: NSButton!
+    internal var stereoMasterSwitch: NSButton!
     internal var dacMutingGuardSwitch: NSButton!
     internal var dacMutingGuardPopUp: NSPopUpButton!
     internal var lockVolume100Switch: NSButton!
     internal var spectralAnalyzerSwitch: NSButton!
     internal var streamQualityLabel: NSTextField!
     internal var discoverDLNASwitch: NSButton!
+    internal var dlnaScanButton: NSButton!
+    internal var dlnaManualHostsField: NSTextField!
+    internal var dlnaApplyHostsButton: NSButton!
     internal var dlnaStatusLabel: NSTextField!
+    internal var dlnaScanResetWorkItem: DispatchWorkItem?
+    internal var sdmLinkTransportSwitch: NSButton!
+    internal var sdmLinkTransportStatusLabel: NSTextField!
+    internal var signalPathConfigButton: NSButton!
+    internal var signalPathSummaryLabel: NSTextField!
+    internal var activeSignalPathSheetWindow: NSWindow?
+    internal var signalPathTargetDevicePopUp: NSPopUpButton?
+    internal var activeSignalPathEditingDeviceKey: String?
+    internal var activeSignalPathEditingDeviceName: String = ""
+    internal var signalPathDeviceTargets: [(key: String, name: String, isActive: Bool, isOffline: Bool)] = []
+    internal var signalPathNodesListStack: NSStackView?
+    internal var signalPathDacOverrideField: NSTextField?
+    internal var signalPathDacConnField: NSTextField?
+    internal var signalPathAmpCard: NSView?
+    internal var signalPathAmpRolePopUp: NSPopUpButton?
+    internal var signalPathAmpOverrideField: NSTextField?
+    internal var signalPathAmpConnField: NSTextField?
+    internal var signalPathNewRolePopUp: NSPopUpButton?
+    internal var signalPathNewPlacementPopUp: NSPopUpButton?
+    internal var signalPathNewNameField: NSTextField?
+    internal var signalPathNewConnField: NSTextField?
 
     // UI Elements - Hybrid DSP Engine + Room Acoustic Auto-PEQ
     internal var dspPresetPopUp: NSPopUpButton!
@@ -100,13 +136,24 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     internal var dspOversamplerPopUp: NSPopUpButton!
     internal var dspClockPolicyPopUp: NSPopUpButton!
     internal var dspHeadroomPopUp: NSPopUpButton!
+    internal var dspNosMaxRatePopUp: NSPopUpButton!
     internal var dspNosDitherPopUp: NSPopUpButton!
     internal var dspDeClipPopUp: NSPopUpButton!
     internal var dspDeEsserPopUp: NSPopUpButton!
     internal var dspLateNightPopUp: NSPopUpButton!
     internal var dspIsiSwitch: NSButton!
+    internal var dspZohSwitch: NSButton!
     internal var dspIspSwitch: NSButton!
     internal var dspHogSwitch: NSButton!
+    internal var dspEngineModeRow: NSView?
+    internal var dspSharedEngineRows: [NSView] = []
+    internal var dspHogModeRow: NSView?
+    internal var dspDsdOptionRows: [NSView] = []
+    internal var dspNosOptionRows: [NSView] = []
+    internal var dspHiResBridgeInstallButton: NSButton!
+    internal var dspHiResBridgeRemoveButton: NSButton!
+    internal var dspHiResBridgeSpinner: NSProgressIndicator!
+    internal var dspHiResBridgeStatusLabel: NSTextField!
     internal var dspStatusLabel: NSTextField!
 
     // UI Elements - External Amplifier TCP Volume Control
@@ -121,6 +168,12 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     internal var extAmpMaxCapStepper: NSStepper!
     internal var saveExtAmpButton: NSButton!
     internal var testExtAmpConnectionButton: NSButton!
+    internal var extAmpAutoWakeSwitch: NSButton!
+    internal var extAmpWarmupDelayPopUp: NSPopUpButton!
+    internal var extAmpIdleStandbyPopUp: NSPopUpButton!
+    internal var extAmpPowerOnButton: NSButton!
+    internal var extAmpStandbyButton: NSButton!
+    internal var extAmpReconnectButton: NSButton!
     internal var extAmpStatusLabel: NSTextField!
 
     // UI Elements - WLED DDP Ambilight
@@ -200,8 +253,10 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
 
     // UI Elements - Diagnostic File Logging
     internal var enableFileLoggingSwitch: NSButton!
+    internal var fileLoggingRotationPopUp: NSPopUpButton!
     internal var openLogFileButton: NSButton!
     internal var revealLogFileButton: NSButton!
+    internal var rotateLogFileButton: NSButton!
     internal var clearLogFileButton: NSButton!
     internal var fileLoggingStatusLabel: NSTextField!
 
@@ -233,6 +288,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
         window.center()
 
         super.init(window: window)
+        window.delegate = self
         setupUI()
         setupListeners()
         selectTab(.general, animated: false)
@@ -310,7 +366,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
 
         let helpButton = NSButton(title: "", target: self, action: #selector(helpButtonClicked))
         helpButton.bezelStyle = .helpButton
-        helpButton.toolTip = "AMR — Audio & Music Remote v3.0.1 • \(ClientDeviceManager.shared.gitCommitShort)"
+        helpButton.toolTip = "AMR — Audio & Music Remote v3.1.0 • \(ClientDeviceManager.shared.gitCommitShort)"
         helpButton.translatesAutoresizingMaskIntoConstraints = false
 
         let cancelButton = MusicPillButton(
@@ -498,6 +554,51 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
         win.setFrame(newFrame, display: true, animate: animated)
     }
 
+    /// Recomputes and updates the active tab's height when a multi-line status label changes line count while visible,
+    /// without interrupting any active `NSTextView` field editor.
+    internal func relayoutCurrentTabHeightIfVisible(animated: Bool = false) {
+        guard let win = window, win.isVisible, let targetView = tabViews[currentTab], targetView.superview != nil else {
+            return
+        }
+        let targetWidth: CGFloat = Self.standardWindowWidth
+        targetView.layoutSubtreeIfNeeded()
+        Self.syncWrappingTextFieldsPreferredWidth(in: targetView, reset: false)
+        targetView.layoutSubtreeIfNeeded()
+        let fittingHeight = max(ceil(targetView.fittingSize.height) + 6, 200)
+        Self.syncWrappingTextFieldsPreferredWidth(in: targetView, reset: true)
+
+        let visibleScreenFrame = (win.screen ?? NSScreen.main)?.visibleFrame
+        let topBarHeight: CGFloat = 66
+        let bottomBarHeight: CGFloat = 54
+        let rawContentHeight = topBarHeight + fittingHeight + bottomBarHeight
+        let targetHeight = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: targetWidth, height: rawContentHeight)).height
+        let maxVisibleHeight = (visibleScreenFrame?.height ?? 900) - 24
+        let clampedHeight = min(targetHeight, max(480, maxVisibleHeight))
+        let clampedContentRect = win.contentRect(forFrameRect: NSRect(x: 0, y: 0, width: targetWidth, height: clampedHeight))
+        let displayedContentHeight = max(200, floor(clampedContentRect.height - topBarHeight - bottomBarHeight))
+
+        let needsScrollView = fittingHeight > displayedContentHeight + 1
+        let hasScrollView = tabContentContainer.subviews.first is NSScrollView
+        if needsScrollView != hasScrollView && !(win.firstResponder is NSTextView) {
+            selectTab(currentTab, animated: animated)
+            return
+        }
+        guard abs(tabContainerHeightConstraint.constant - displayedContentHeight) > 1.5
+            || abs(win.frame.height - clampedHeight) > 1.5 else {
+            return
+        }
+        tabContainerHeightConstraint.constant = displayedContentHeight
+        var newFrame = win.frame
+        newFrame.origin.y += (newFrame.size.height - clampedHeight)
+        newFrame.size.width = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: targetWidth, height: clampedContentRect.height)).width
+        newFrame.size.height = clampedHeight
+        if let vis = visibleScreenFrame, newFrame.maxY > vis.maxY - 12 {
+            newFrame.origin.y = vis.maxY - 12 - newFrame.size.height
+        }
+        newFrame.origin.y = max((visibleScreenFrame?.minY ?? 24) + 16, newFrame.origin.y)
+        win.setFrame(newFrame, display: true, animate: animated)
+    }
+
     // MARK: - Presentation, Listeners & Footer Actions
 
     public func show(tab: SettingsTab? = nil) {
@@ -522,7 +623,18 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
         selectTab(tab, animated: false)
     }
 
+    internal var interceptedAlertHandlerForTesting: ((NSAlert) -> NSApplication.ModalResponse)? = nil
+
     internal func presentAlert(_ alert: NSAlert, completion: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        if let handler = interceptedAlertHandlerForTesting {
+            let response = handler(alert)
+            completion?(response)
+            return
+        }
+        if PlaybackRouter.shared.isTestingEnvironment {
+            completion?(.alertSecondButtonReturn)
+            return
+        }
         if let win = self.window, win.isVisible, win.attachedSheet == nil {
             alert.beginSheetModal(for: win) { response in
                 completion?(response)
@@ -540,6 +652,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
                 self.streamQualityLabel.stringValue = self.isEn
                     ? "Current stream: \(desc)"
                     : "Текущий поток: \(desc)"
+                self.refreshHiResBridgeControlsState()
                 MenuManager.shared.updateMenuState()
             }
         }
@@ -582,6 +695,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     @objc internal func okButtonClicked() {
         window?.makeFirstResponder(nil)
         commitPendingTextFields()
+        closeSignalPathSheet(commitDacFields: true)
         sessionSnapshot = nil
         window?.close()
     }
@@ -589,6 +703,7 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
     @objc internal func cancelButtonClicked() {
         window?.endEditing(for: nil)
         window?.makeFirstResponder(nil)
+        closeSignalPathSheet(commitDacFields: false)
         if let snapshot = sessionSnapshot {
             sessionSnapshot = nil
             restorePreferencesSnapshot(snapshot)
@@ -596,11 +711,19 @@ public final class SettingsWindow: NSWindowController, NSTableViewDataSource, NS
         window?.close()
     }
 
+    public func windowWillClose(_ notification: Notification) {
+        guard sessionSnapshot != nil else { return }
+        commitPendingTextFields()
+        closeSignalPathSheet(commitDacFields: true)
+        sessionSnapshot = nil
+    }
+
     @objc internal func helpButtonClicked() {
         var url = wsUrlField.stringValue
         if url.hasPrefix("ws://") {
             url = "http://" + url.dropFirst(5)
         }
+        guard !AppStorageProvider.isRunningUnderXCTest else { return }
         if let nsUrl = URL(string: url) {
             NSWorkspace.shared.open(nsUrl)
         }

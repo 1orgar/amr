@@ -35,7 +35,7 @@ extension SettingsWindow {
         extAmpProfilePopUp.controlSize = .regular
         extAmpProfilePopUp.target = self
         extAmpProfilePopUp.action = #selector(extAmpProfileChanged(_:))
-        extAmpProfilePopUp.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        extAmpProfilePopUp.widthAnchor.constraint(equalToConstant: 330).isActive = true
         for prof in ExternalAmpProfile.allCases {
             extAmpProfilePopUp.addItem(withTitle: prof.menuTitle)
             extAmpProfilePopUp.lastItem?.representedObject = prof.rawValue
@@ -111,6 +111,106 @@ extension SettingsWindow {
         extAmpNetStack.alignment = .centerY
         extAmpNetStack.spacing = 6
 
+        extAmpAutoWakeSwitch = makeCheckbox(
+            title: isEn ? "Power on amplifier when playback starts" : "Включать усилитель при начале воспроизведения",
+            action: #selector(extAmpAutoWakeToggled(_:))
+        )
+
+        extAmpWarmupDelayPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        extAmpWarmupDelayPopUp.controlSize = .regular
+        extAmpWarmupDelayPopUp.target = self
+        extAmpWarmupDelayPopUp.action = #selector(extAmpWarmupDelayChanged(_:))
+        extAmpWarmupDelayPopUp.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        let warmupOpts: [(title: String, seconds: Int)] = isEn
+            ? [
+                ("No delay (0 sec)", 0),
+                ("2 seconds", 2),
+                ("3 seconds", 3),
+                ("5 seconds (Default)", 5),
+                ("8 seconds", 8),
+                ("10 seconds", 10),
+                ("15 seconds (Tube / Class A)", 15),
+                ("20 seconds", 20),
+                ("30 seconds", 30)
+            ]
+            : [
+                ("Без ожидания (0 сек)", 0),
+                ("2 секунды", 2),
+                ("3 секунды", 3),
+                ("5 секунд (по умолчанию)", 5),
+                ("8 секунд", 8),
+                ("10 секунд", 10),
+                ("15 секунд (лампы / Class A)", 15),
+                ("20 секунд", 20),
+                ("30 секунд", 30)
+            ]
+        for opt in warmupOpts {
+            extAmpWarmupDelayPopUp.addItem(withTitle: opt.title)
+            extAmpWarmupDelayPopUp.lastItem?.tag = opt.seconds
+        }
+
+        extAmpIdleStandbyPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+        extAmpIdleStandbyPopUp.controlSize = .regular
+        extAmpIdleStandbyPopUp.target = self
+        extAmpIdleStandbyPopUp.action = #selector(extAmpIdleStandbyChanged(_:))
+        extAmpIdleStandbyPopUp.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        let ampIdleOpts: [(title: String, seconds: Int)] = isEn
+            ? [
+                ("Never", 0),
+                ("After 1 minute", 60),
+                ("After 3 minutes", 180),
+                ("After 5 minutes", 300),
+                ("After 10 minutes", 600),
+                ("After 15 minutes (Default)", 900),
+                ("After 20 minutes", 1200),
+                ("After 30 minutes", 1800),
+                ("After 60 minutes", 3600)
+            ]
+            : [
+                ("Никогда", 0),
+                ("Через 1 минуту", 60),
+                ("Через 3 минуты", 180),
+                ("Через 5 минут", 300),
+                ("Через 10 минут", 600),
+                ("Через 15 минут (по умолчанию)", 900),
+                ("Через 20 минут", 1200),
+                ("Через 30 минут", 1800),
+                ("Через 60 минут", 3600)
+            ]
+        for opt in ampIdleOpts {
+            extAmpIdleStandbyPopUp.addItem(withTitle: opt.title)
+            extAmpIdleStandbyPopUp.lastItem?.tag = opt.seconds
+        }
+
+        extAmpPowerOnButton = NSButton(
+            title: isEn ? "Wake (Power On)" : "Включить",
+            target: self,
+            action: #selector(extAmpPowerOnClicked)
+        )
+        extAmpPowerOnButton.bezelStyle = .rounded
+        extAmpPowerOnButton.controlSize = .regular
+
+        extAmpStandbyButton = NSButton(
+            title: "Standby",
+            target: self,
+            action: #selector(extAmpStandbyClicked)
+        )
+        extAmpStandbyButton.bezelStyle = .rounded
+        extAmpStandbyButton.controlSize = .regular
+
+        extAmpReconnectButton = NSButton(
+            title: isEn ? "↻ Reconnect" : "↻ Переподключить",
+            target: self,
+            action: #selector(extAmpReconnectClicked)
+        )
+        extAmpReconnectButton.bezelStyle = .rounded
+        extAmpReconnectButton.controlSize = .regular
+
+        let powerButtonsStack = NSStackView(views: [extAmpPowerOnButton, extAmpStandbyButton, extAmpReconnectButton])
+        powerButtonsStack.orientation = .horizontal
+        powerButtonsStack.alignment = .centerY
+        powerButtonsStack.spacing = 8
+
         extAmpStatusLabel = makeStatusCaption(
             isEn
                 ? "Status: External amplifier volume control disabled"
@@ -130,7 +230,29 @@ extension SettingsWindow {
                 makeMusicControlRow(category: isEn ? "Model:" : "Протокол:", control: extAmpProfilePopUp, subtitle: nil),
                 makeMusicControlRow(category: isEn ? "Max Volume:" : "Макс. уровень:", control: extAmpMaxCapStack, subtitle: nil),
                 makeMusicControlRow(category: isEn ? "TCP Address:" : "Сетевой адрес:", control: extAmpNetStack, subtitle: nil),
+                makeMusicControlRow(category: isEn ? "Power:" : "Питание:", control: powerButtonsStack, subtitle: nil),
                 makeMusicTwoColumnRow(category: "", rightContent: extAmpStatusLabel, topLabelOffset: 0)
+            ],
+            [
+                makeMusicCheckboxRow(
+                    category: isEn ? "Power Automation:" : "Автопитание:",
+                    checkbox: extAmpAutoWakeSwitch,
+                    subtitle: isEn
+                        ? "When in Standby, sends Power ON and shows a warm-up spinner before starting audio so opening notes are never clipped."
+                        : "Если усилитель в Standby, включает его и ждёт прогрева со спиннером перед стартом трека, чтобы не съедалось начало."
+                ),
+                makeMusicControlRow(
+                    category: isEn ? "Warm-Up Delay:" : "Ожидание прогрева:",
+                    control: extAmpWarmupDelayPopUp,
+                    subtitle: nil
+                ),
+                makeMusicControlRow(
+                    category: isEn ? "Idle Standby:" : "Автоотключение:",
+                    control: extAmpIdleStandbyPopUp,
+                    subtitle: isEn
+                        ? "Automatically place amplifier into Standby when nothing is playing."
+                        : "Автоматически переводить усилитель в Standby, когда ничего не воспроизводится."
+                )
             ],
             [
                 makeMusicCheckboxRow(
@@ -403,6 +525,7 @@ extension SettingsWindow {
                 self.testExtAmpConnectionButton.isEnabled = PlaybackStateStore.shared.isVolumeLockedTo100 && ExternalAmpTCPController.shared.isEnabled
                 self.extAmpStatusLabel.stringValue = message
                 self.extAmpStatusLabel.textColor = success ? .systemGreen : .systemRed
+                self.relayoutCurrentTabHeightIfVisible()
                 WebSocketServer.shared.broadcastStatus(includeQueue: false)
             }
         }
@@ -442,8 +565,58 @@ extension SettingsWindow {
         WebSocketServer.shared.broadcastStatus(includeQueue: false)
     }
 
+    @objc internal func extAmpAutoWakeToggled(_ sender: NSButton) {
+        guard PlaybackStateStore.shared.isVolumeLockedTo100 && ExternalAmpTCPController.shared.isEnabled else {
+            sender.state = .off
+            refreshState()
+            return
+        }
+        ExternalAmpTCPController.shared.isAutoWakeOnPlayEnabled = (sender.state == .on)
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
+    @objc internal func extAmpWarmupDelayChanged(_ sender: NSPopUpButton) {
+        let secs = sender.selectedItem?.tag ?? 5
+        ExternalAmpTCPController.shared.powerOnDelaySeconds = secs
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
+    @objc internal func extAmpIdleStandbyChanged(_ sender: NSPopUpButton) {
+        let secs = sender.selectedItem?.tag ?? 900
+        ExternalAmpTCPController.shared.idleStandbySeconds = secs
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
+    @objc internal func extAmpPowerOnClicked() {
+        _ = ExternalAmpTCPController.shared.setPower(true, reason: "macos-settings")
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
+    @objc internal func extAmpStandbyClicked() {
+        _ = ExternalAmpTCPController.shared.setPower(false, reason: "macos-settings")
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
+    @objc internal func extAmpReconnectClicked() {
+        commitPendingTextFields()
+        ExternalAmpTCPController.shared.reconnectNow(reason: "macos-settings")
+        refreshState()
+        WebSocketServer.shared.broadcastStatus(includeQueue: false)
+    }
+
     public func refreshAmpStatusLabel() {
         guard extAmpStatusLabel != nil else { return }
+        let prevText = extAmpStatusLabel.stringValue
+        defer {
+            if extAmpStatusLabel.stringValue != prevText && currentTab == .amplifier {
+                relayoutCurrentTabHeightIfVisible()
+            }
+        }
         let isVolLocked = PlaybackStateStore.shared.isVolumeLockedTo100
         let ampCtrl = ExternalAmpTCPController.shared
         if !isVolLocked {
@@ -467,7 +640,7 @@ extension SettingsWindow {
             extAmpStatusLabel.textColor = .systemOrange
             return
         }
-        var soundCheckSuffix = ""
+        var soundCheckLine = ""
         if ampCtrl.isSoundCheckEnabled {
             if let gainDb = ampCtrl.currentTrackGainDb {
                 let offset = ampCtrl.currentTrackVolumeOffset
@@ -488,28 +661,55 @@ extension SettingsWindow {
                     }
                 }
                 let tagStr = tags.isEmpty ? "" : " [\(tags.joined(separator: ", "))]"
-                soundCheckSuffix = isEn
-                    ? String(format: " • SoundCheck%@: %+.1f dB (%@, base %d%%)", tagStr, gainDb, offsetStr, ampCtrl.baseListeningVolume)
-                    : String(format: " • SoundCheck%@: %+.1f дБ (%@, база %d%%)", tagStr, gainDb, offsetStr, ampCtrl.baseListeningVolume)
+                soundCheckLine = isEn
+                    ? String(format: "\nSoundCheck%@: %+.1f dB (%@, base %d%%)", tagStr, gainDb, offsetStr, ampCtrl.baseListeningVolume)
+                    : String(format: "\nSoundCheck%@: %+.1f дБ (%@, база %d%%)", tagStr, gainDb, offsetStr, ampCtrl.baseListeningVolume)
             } else {
-                soundCheckSuffix = isEn ? " • SoundCheck: awaiting track" : " • SoundCheck: ожидание трека"
+                soundCheckLine = isEn ? "\nSoundCheck: awaiting track" : "\nSoundCheck: ожидание трека"
             }
         }
         if ampCtrl.isConnected {
             let muteBadge = ampCtrl.isMuted ? " • MUTE" : ""
+            let pwrBadge: String
+            if ampCtrl.isWarmingUp {
+                let rem = ampCtrl.warmupRemainingSeconds
+                pwrBadge = isEn ? " • WARMING UP (\(rem)s)" : " • ПРОГРЕВ (\(rem) с)"
+            } else if ampCtrl.isPoweredOn == false {
+                pwrBadge = " • STANDBY"
+            } else if ampCtrl.isPoweredOn == true {
+                pwrBadge = isEn ? " • POWER ON" : " • ВКЛ"
+            } else {
+                pwrBadge = ""
+            }
             extAmpStatusLabel.stringValue = isEn
-                ? "🟢 Connected: \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port)) • Volume: \(ampCtrl.currentVolume)% / max \(ampCtrl.maxVolumeCap)%\(muteBadge)\(soundCheckSuffix)"
-                : "🟢 Подключен: \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port)) • Громкость: \(ampCtrl.currentVolume)% / макс. \(ampCtrl.maxVolumeCap)%\(muteBadge)\(soundCheckSuffix)"
+                ? "🟢 Connected: \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(pwrBadge)\nVolume: \(ampCtrl.currentVolume)% / max \(ampCtrl.maxVolumeCap)%\(muteBadge)\(soundCheckLine)"
+                : "🟢 Подключен: \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(pwrBadge)\nГромкость: \(ampCtrl.currentVolume)% / макс. \(ampCtrl.maxVolumeCap)%\(muteBadge)\(soundCheckLine)"
             extAmpStatusLabel.textColor = .systemGreen
         } else if let err = ampCtrl.lastError, !err.isEmpty {
+            let attempt = ampCtrl.reconnectAttemptCount
+            let retryTag: String
+            if ampCtrl.isReconnecting && attempt > 0 {
+                if let rem = ampCtrl.nextReconnectRemainingSeconds {
+                    retryTag = isEn ? " • retry #\(attempt) in \(rem)s" : " • попытка #\(attempt) через \(rem) с"
+                } else {
+                    retryTag = isEn ? " • retry #\(attempt)" : " • попытка #\(attempt)"
+                }
+            } else {
+                retryTag = ""
+            }
+            let cleanErr = ExternalAmpTCPController.conciseUserErrorSummary(err, isEnglish: isEn) ?? err
             extAmpStatusLabel.stringValue = isEn
-                ? "🟠 Waiting for socket \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port)): \(err)\(soundCheckSuffix)"
-                : "🟠 Ожидание сокета \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port)): \(err)\(soundCheckSuffix)"
+                ? "🟠 No connection to \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(retryTag)\n\(cleanErr)\(soundCheckLine)"
+                : "🟠 Нет связи с \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(retryTag)\n\(cleanErr)\(soundCheckLine)"
             extAmpStatusLabel.textColor = .systemOrange
         } else {
+            let attempt = ampCtrl.reconnectAttemptCount
+            let retryTag = (ampCtrl.isReconnecting && attempt > 0)
+                ? (isEn ? " • retry #\(attempt)" : " • попытка #\(attempt)")
+                : ""
             extAmpStatusLabel.stringValue = isEn
-                ? "🟠 Connecting to \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))...\(soundCheckSuffix)"
-                : "🟠 Подключение к \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))...\(soundCheckSuffix)"
+                ? "🟠 Connecting to \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(retryTag)…\(soundCheckLine)"
+                : "🟠 Подключение к \(ampCtrl.profile.displayName) (\(ampCtrl.host):\(ampCtrl.port))\(retryTag)…\(soundCheckLine)"
             extAmpStatusLabel.textColor = .systemOrange
         }
     }

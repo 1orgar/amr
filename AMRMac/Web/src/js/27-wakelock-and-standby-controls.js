@@ -258,6 +258,9 @@
     }
     send({ action: 'get_spectral_analysis' });
     syncSpectralPolling();
+    if (typeof onStandbyModeVisibilityChanged === 'function') {
+      onStandbyModeVisibilityChanged(true);
+    }
     const p = document.getElementById('top-settings-popover');
     if (p) {
       blurFocusedInContainer(p);
@@ -270,6 +273,9 @@
     closeStandbyLibraryModal();
     closeStandbyAiModal();
     if (typeof closeStandbyQueueModal === 'function') closeStandbyQueueModal();
+    if (typeof onStandbyModeVisibilityChanged === 'function') {
+      onStandbyModeVisibilityChanged(false);
+    }
     ScreenWakeLockManager.release();
     document.body.classList.remove('tv-mode-open');
     if (standbyRtaRafId) {
@@ -339,6 +345,9 @@
       if (isHidden || (triggerBtn && lastSettingsTriggerBtn !== triggerBtn)) {
         lastSettingsTriggerBtn = triggerBtn;
         send({ action: 'get_wled_settings' });
+        if (typeof syncTopSettingsPopoverModeUI === 'function') {
+          syncTopSettingsPopoverModeUI(triggerBtn);
+        }
         popover.classList.remove('hidden');
         popover.setAttribute('aria-hidden', 'false');
         if (triggerBtn) {
@@ -351,7 +360,7 @@
       }
     };
 
-    ['btn-top-settings', 'mobile-btn-settings', 'player-btn-settings', 'standby-btn-wled-toggle'].forEach(id => {
+    ['btn-top-settings', 'mobile-btn-settings', 'player-btn-settings', 'standby-btn-display-settings'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.addEventListener('click', togglePopover);
     });
@@ -370,7 +379,7 @@
     document.addEventListener('click', (e) => {
       if (!popover || popover.classList.contains('hidden')) return;
       const insidePopover = popover.contains(e.target);
-      const isTrigger = Boolean(e.target.closest('#btn-top-settings, #mobile-btn-settings, #player-btn-settings, #standby-btn-wled-toggle'));
+      const isTrigger = Boolean(e.target.closest('#btn-top-settings, #mobile-btn-settings, #player-btn-settings, #standby-btn-display-settings'));
       if (!insidePopover && !isTrigger) {
         blurFocusedInContainer(popover);
         popover.classList.add('hidden');
@@ -473,6 +482,30 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const ctxMenu = document.getElementById('amr-context-menu');
+        if (ctxMenu && !ctxMenu.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeAmrContextMenu === 'function') closeAmrContextMenu();
+          return;
+        }
+        const qPopover = document.getElementById('queue-options-popover');
+        if (qPopover && !qPopover.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeQueueOptionsPopover === 'function') closeQueueOptionsPopover();
+          return;
+        }
+        const newPlModal = document.getElementById('new-playlist-modal');
+        if (newPlModal && !newPlModal.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeNewPlaylistModal === 'function') closeNewPlaylistModal();
+          return;
+        }
+        const sleepModal = document.getElementById('sleep-timer-modal');
+        if (sleepModal && !sleepModal.classList.contains('hidden')) {
+          e.stopImmediatePropagation();
+          if (typeof closeSleepTimerModal === 'function') closeSleepTimerModal();
+          return;
+        }
         if (dom.confirmDeleteModal && !dom.confirmDeleteModal.classList.contains('hidden')) {
           e.stopImmediatePropagation();
           closeConfirmDeleteModal();

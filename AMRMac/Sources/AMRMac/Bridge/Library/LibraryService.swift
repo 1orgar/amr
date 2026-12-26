@@ -21,10 +21,12 @@ public final class LibraryService: @unchecked Sendable {
 
     internal var playlistsCache: (timestamp: Date, playlists: [PlaylistInfo])?
     internal var recentlyAddedPlaylists: [(addedAt: Date, playlist: PlaylistInfo)] = []
+    internal var recentlyAddedLibrarySongs: [(addedAt: Date, song: TrackInfo)] = []
     internal var cloudPlaylistMetadataItems: [CloudLibraryPlaylistMetadata] = []
     internal var cloudPlaylistMetaTimestamp: Date?
     internal static let playlistsCacheTTL: TimeInterval = 20.0
     internal static let recentlyAddedPlaylistTTL: TimeInterval = 120.0
+    internal static let recentlyAddedSongTTL: TimeInterval = 180.0
     internal var playlistTracksCache: [String: (timestamp: Date, tracks: [TrackInfo])] = [:]
     internal var rawLibrarySongsCache: (timestamp: Date, tracks: [TrackInfo])?
     internal var subscriptionSongsCache: (timestamp: Date, tracks: [TrackInfo])?

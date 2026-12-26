@@ -261,7 +261,10 @@ public final class MasteringRestorationService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) -> MasteringDeClipMode {
-        guard dspEngineProcessor.isAnyEnabled else { return .off }
+        guard dspEngineProcessor.isActiveOrTransitioning else {
+            dspEngineProcessor.notifyBypassedAudioBlock()
+            return .off
+        }
         return dspEngineProcessor.processPlanarDouble(
             left: left,
             right: right,
@@ -278,7 +281,10 @@ public final class MasteringRestorationService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) {
-        guard streamProcessor.isAnyEnabled else { return }
+        guard streamProcessor.isActiveOrTransitioning else {
+            streamProcessor.notifyBypassedAudioBlock()
+            return
+        }
         streamProcessor.processPlanarFloat32(
             left: left,
             right: right,
@@ -295,7 +301,10 @@ public final class MasteringRestorationService: @unchecked Sendable {
         frameCount: Int,
         sampleRate: Double
     ) {
-        guard localPassthroughProcessor.isAnyEnabled else { return }
+        guard localPassthroughProcessor.isActiveOrTransitioning else {
+            localPassthroughProcessor.notifyBypassedAudioBlock()
+            return
+        }
         localPassthroughProcessor.processPlanarFloat32(
             left: left,
             right: right,

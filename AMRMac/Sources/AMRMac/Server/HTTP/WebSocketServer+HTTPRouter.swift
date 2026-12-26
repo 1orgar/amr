@@ -54,12 +54,42 @@ extension WebSocketServer {
 
     private static let htmlContentSecurityPolicy =
         "default-src 'self' https://*.apple.com https://*.mzstatic.com data: blob:; " +
-        "script-src 'self' https://js-cdn.music.apple.com; " +
+        "script-src 'self' https://js-cdn.music.apple.com blob:; " +
+        "worker-src 'self' blob:; " +
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' https://*.mzstatic.com https://*.apple.com data: blob:; " +
         "media-src 'self' https://*.mzstatic.com https://*.apple.com blob: data:; " +
         "connect-src 'self' ws: wss: https://*.apple.com https://*.mzstatic.com; " +
         "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+
+    private static let roomPCMWorkletJS: String = """
+    class AmrRoomPcmCaptureProcessor extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this._buf = new Float32Array(2048);
+        this._writeIdx = 0;
+      }
+      process(inputs) {
+        const input = inputs && inputs[0];
+        if (!input || !input[0] || input[0].length === 0) {
+          return true;
+        }
+        const ch0 = input[0];
+        const ch1 = input.length > 1 && input[1] ? input[1] : null;
+        const n = ch0.length;
+        for (let i = 0; i < n; i++) {
+          this._buf[this._writeIdx++] = ch1 ? 0.5 * (ch0[i] + ch1[i]) : ch0[i];
+          if (this._writeIdx >= this._buf.length) {
+            const copy = this._buf.slice(0);
+            this.port.postMessage(copy, [copy.buffer]);
+            this._writeIdx = 0;
+          }
+        }
+        return true;
+      }
+    }
+    registerProcessor('amr-room-pcm-capture', AmrRoomPcmCaptureProcessor);
+    """
 
     internal static func gzipCompress(_ data: Data) -> Data? {
         guard !data.isEmpty else { return nil }
@@ -204,6 +234,8 @@ extension WebSocketServer {
             handlePOSTDuckingRequest(path: path, fullPath: fullPath, headerString: headerString, bodyData: bodyData, connection: connection)
         } else if method == "POST" && path == "/api/room-measurement/analyze" {
             handleRoomMeasurementAnalyzeHTTP(fullPath: fullPath, headerString: headerString, bodyData: bodyData, connection: connection)
+        } else if method == "POST" && path == "/api/room-measurement/pcm" {
+            handleRoomMeasurementRawPCMHTTP(fullPath: fullPath, headerString: headerString, bodyData: bodyData, connection: connection)
         } else if method == "POST" && path == "/api/media" {
             guard isHTTPRequestAuthorized(headerString: headerString, fullPath: fullPath, bodyData: bodyData, connection: connection) else {
                 sendHTTPResponse(status: "403 Forbidden", contentType: "application/json; charset=utf-8", body: Data("{\"status\":\"error\",\"error\":\"Device not authorized\"}".utf8), connection: connection)
@@ -280,6 +312,15 @@ extension WebSocketServer {
             let body = (useGzip ? asset.gzip : nil) ?? asset.raw
             sendHTTPResponse(status: "200 OK", contentType: "application/javascript; charset=utf-8", body: body, connection: connection, cacheSeconds: 0, contentEncoding: useGzip ? "gzip" : nil, etag: etag)
 
+        case "/room-pcm-worklet.js":
+            let body = Data(Self.roomPCMWorkletJS.utf8)
+            let etag = Self.computeETag(for: body)
+            if Self.matchesIfNoneMatch(ifNoneMatch, etag: etag) {
+                sendNotModified(etag: etag, cacheSeconds: 3600, varyGzip: false, connection: connection)
+                return
+            }
+            sendHTTPResponse(status: "200 OK", contentType: "application/javascript; charset=utf-8", body: body, connection: connection, cacheSeconds: 3600, etag: etag)
+
         case "/apple-touch-icon.svg":
             let content = loadWebAsset(filename: "apple-touch-icon.svg") ?? WebUIContent.appleTouchIconSVG
             let body = Data(content.utf8)
@@ -341,6 +382,30 @@ extension WebSocketServer {
                 return
             }
             handleLiveAudioStream(connection: connection, headerString: headerString, fullPath: fullPath, rawLPCM: isRawPCM)
+
+        case "/stream/live.dff", "/stream/live.dsf", "/stream/live-dsp.wav":
+            guard isHTTPRequestAuthorized(headerString: headerString, fullPath: fullPath, bodyData: bodyData, connection: connection)
+                    || isAllowedDLNAStreamRequest(connection: connection, fullPath: fullPath) else {
+                sendHTTPResponse(status: "403 Forbidden", contentType: "application/json; charset=utf-8", body: Data("{\"status\":\"error\",\"error\":\"Device not authorized\"}".utf8), connection: connection)
+                return
+            }
+            let headMime = Self.resolveValidatedNetworkDSPMime(
+                path: path,
+                requestedMime: extractQueryParameter(named: "mime", from: fullPath),
+                userAgent: extractHeader(named: "user-agent", from: headerString)
+            )
+            if method == "HEAD" {
+                _ = consumeHeadRequestFlag(for: connection)
+                let headResp = "HTTP/1.1 200 OK\r\nContent-Type: \(headMime)\r\ntransferMode.dlna.org: Streaming\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nAccept-Ranges: none\r\nCache-Control: no-cache, no-store\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(headResp.utf8), completion: .contentProcessed({ [weak self, weak connection] _ in
+                    if let c = connection {
+                        self?.untrackTCPConnection(c)
+                        c.cancel()
+                    }
+                }))
+                return
+            }
+            handleLiveNetworkDSPStream(connection: connection, headerString: headerString, fullPath: fullPath, path: path)
 
         case let p where p == "/api/artwork" || p == "/api/artwork.jpg" || p == "/artwork.jpg" || p.hasPrefix("/api/artwork.jpg?") || p.hasPrefix("/api/artwork?"):
             handleCurrentArtworkHTTP(headerString: headerString, fullPath: fullPath, bodyData: bodyData, connection: connection)

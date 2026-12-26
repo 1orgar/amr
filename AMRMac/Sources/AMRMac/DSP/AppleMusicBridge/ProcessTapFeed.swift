@@ -223,6 +223,14 @@ public final class LocalAudioFileSource: @unchecked Sendable {
         let sampleRate = header.withUnsafeBytes { raw -> Int in
             Int(raw.loadUnaligned(fromByteOffset: 56, as: UInt32.self).littleEndian)
         }
+        guard sampleRate >= 2_822_400 && sampleRate <= 12_288_000 else {
+            try? fh.close()
+            throw NSError(
+                domain: "LocalAudioFileSource",
+                code: -3,
+                userInfo: [NSLocalizedDescriptionKey: "Unsupported DSF DSD rate \(sampleRate) Hz (supported over DoP: DSD64, DSD128, DSD256)"]
+            )
+        }
         let blockSize = header.withUnsafeBytes { raw -> Int in
             Int(raw.loadUnaligned(fromByteOffset: 68, as: UInt32.self).littleEndian)
         }

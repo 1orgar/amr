@@ -4,7 +4,7 @@
 //  AMRMac
 //
 //  Generates crisp @1x (72 DPI) and @2x Retina (144 DPI) DMG installer background PNGs
-//  styled in the AMR 3.0 "Wagner" OLED & Studio Signal Path aesthetic.
+//  styled in the AMR 3.1 "Schumann" OLED & Studio Signal Path aesthetic.
 //
 
 import AppKit
@@ -150,8 +150,8 @@ func renderDMGBackground(scale: Int, outputPath: String) throws {
     let mid = CGPoint(x: logicalWidth * 0.5, y: logicalHeight * 0.5)
     ctx.drawRadialGradient(vigGrad, startCenter: mid, startRadius: 120, endCenter: mid, endRadius: 430, options: [.drawsAfterEndLocation])
 
-    // 4. Top Emerald Release Pill: "● AMR 3.0 · "WAGNER" · UNIVERSAL macOS"
-    let topPillW: CGFloat = 256
+    // 4. Top Emerald Release Pill: "● AMR 3.1 · "SCHUMANN" · UNIVERSAL"
+    let topPillW: CGFloat = 272
     let topPillH: CGFloat = 22
     let topPillRect = CGRect(x: (logicalWidth - topPillW) * 0.5, y: topY(18 + topPillH), width: topPillW, height: topPillH)
     let topPillPath = CGPath(roundedRect: topPillRect, cornerWidth: 11, cornerHeight: 11, transform: nil)
@@ -173,7 +173,7 @@ func renderDMGBackground(scale: Int, outputPath: String) throws {
 
     drawCenteredText(
         ctx,
-        text: "AMR 3.0 · \"WAGNER\" · UNIVERSAL",
+        text: "AMR 3.1 · \"SCHUMANN\" · UNIVERSAL",
         font: makeMonoFont(size: 9.5, weight: .semibold),
         color: srgb(209, 250, 229, 0.95),
         centerX: logicalWidth * 0.5 + 6.5,
@@ -394,9 +394,9 @@ func renderDMGBackground(scale: Int, outputPath: String) throws {
         let width: CGFloat
     }
     let pills: [SpecPill] = [
-        SpecPill(label: "192 kHz / 24-bit ALAC", accent: srgb(52, 211, 153), shape: "dot", width: 162),
-        SpecPill(label: "DSD256 DoP · 7EC SDM", accent: srgb(250, 45, 72), shape: "diamond", width: 168),
-        SpecPill(label: "768 kHz NOS · Room PEQ", accent: srgb(56, 189, 248), shape: "triangle", width: 176)
+        SpecPill(label: "384 kHz · Hi-Res Bridge", accent: srgb(52, 211, 153), shape: "dot", width: 166),
+        SpecPill(label: "DSD512 NAA · Dynamic 7EC", accent: srgb(250, 45, 72), shape: "diamond", width: 176),
+        SpecPill(label: "768k R2R NOS · Room PEQ", accent: srgb(56, 189, 248), shape: "triangle", width: 176)
     ]
     let pillGap: CGFloat = 10
     let totalPillsW = pills.reduce(0) { $0 + $1.width } + pillGap * CGFloat(pills.count - 1)

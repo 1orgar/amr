@@ -187,6 +187,7 @@ public struct PlayerStatus: Codable, Sendable {
     public var audioDeviceSampleRate: Double?
     public var audioDeviceBitDepth: Int?
     public var isBitPerfect: Bool?
+    public var isStereoMasterEnforced: Bool?
     public var isClockSyncedDsp: Bool?
     public var isDacMutingGuardEnabled: Bool?
     public var dacMutingGuardMs: Int?
@@ -202,6 +203,16 @@ public struct PlayerStatus: Codable, Sendable {
     public var ampSoundCheckGainDb: Double?
     public var ampSoundCheckOffset: Int?
     public var ampBaseVolume: Int?
+    public var ampPoweredOn: Bool?
+    public var ampWarmingUp: Bool?
+    public var ampWarmupRemainingSec: Int?
+    public var ampPowerOnDelaySec: Int?
+    public var ampIdleStandbySec: Int?
+    public var ampEndpoint: String?
+    public var ampReconnecting: Bool?
+    public var ampReconnectAttempt: Int?
+    public var ampNextRetrySec: Int?
+    public var ampLastError: String?
     public var dspMode: String?
     public var dspBadge: String?
     public var dspProfile: String?
@@ -229,6 +240,15 @@ public struct PlayerStatus: Codable, Sendable {
     public var sourceSampleRate: Int?
     public var sourceBitDepth: Int?
     public var sourceBitRate: Int?
+    public var stopAfterCurrent: Bool?
+    public var dspConfiguredMode: String?
+    public var hiresBridgeInstalled: Bool?
+    public var dspTrellisOrder: Int?
+    public var dspTrellisBranches: Int?
+    public var dspConfiguredTrellisBranches: Int?
+    public var dspTrellisGovernorActive: Bool?
+    public var isUpnpNativeDsd: Bool?
+    public var upnpDsdContainer: String?
 
     enum CodingKeys: String, CodingKey {
         case playerState = "player_state"
@@ -248,6 +268,7 @@ public struct PlayerStatus: Codable, Sendable {
         case audioDeviceSampleRate = "audio_device_sample_rate"
         case audioDeviceBitDepth = "audio_device_bit_depth"
         case isBitPerfect = "is_bit_perfect"
+        case isStereoMasterEnforced = "stereo_master_enforced"
         case isClockSyncedDsp = "is_clock_synced_dsp"
         case isDacMutingGuardEnabled = "dac_muting_guard_enabled"
         case dacMutingGuardMs = "dac_muting_guard_ms"
@@ -263,6 +284,16 @@ public struct PlayerStatus: Codable, Sendable {
         case ampSoundCheckGainDb = "amp_soundcheck_gain_db"
         case ampSoundCheckOffset = "amp_soundcheck_offset"
         case ampBaseVolume = "amp_base_volume"
+        case ampPoweredOn = "amp_powered_on"
+        case ampWarmingUp = "amp_warming_up"
+        case ampWarmupRemainingSec = "amp_warmup_remaining_sec"
+        case ampPowerOnDelaySec = "amp_power_on_delay_sec"
+        case ampIdleStandbySec = "amp_idle_standby_sec"
+        case ampEndpoint = "amp_endpoint"
+        case ampReconnecting = "amp_reconnecting"
+        case ampReconnectAttempt = "amp_reconnect_attempt"
+        case ampNextRetrySec = "amp_next_retry_sec"
+        case ampLastError = "amp_last_error"
         case dspMode = "dsp_mode"
         case dspBadge = "dsp_badge"
         case dspProfile = "dsp_profile"
@@ -290,6 +321,15 @@ public struct PlayerStatus: Codable, Sendable {
         case sourceSampleRate = "source_sample_rate"
         case sourceBitDepth = "source_bit_depth"
         case sourceBitRate = "source_bit_rate"
+        case stopAfterCurrent = "stop_after_current"
+        case dspConfiguredMode = "dsp_configured_mode"
+        case hiresBridgeInstalled = "hires_bridge_installed"
+        case dspTrellisOrder = "dsp_trellis_order"
+        case dspTrellisBranches = "dsp_trellis_branches"
+        case dspConfiguredTrellisBranches = "dsp_configured_trellis_branches"
+        case dspTrellisGovernorActive = "dsp_trellis_governor_active"
+        case isUpnpNativeDsd = "is_upnp_native_dsd"
+        case upnpDsdContainer = "upnp_dsd_container"
     }
 
     public init(
@@ -310,6 +350,7 @@ public struct PlayerStatus: Codable, Sendable {
         audioDeviceSampleRate: Double? = nil,
         audioDeviceBitDepth: Int? = nil,
         isBitPerfect: Bool? = nil,
+        isStereoMasterEnforced: Bool? = nil,
         isClockSyncedDsp: Bool? = nil,
         isDacMutingGuardEnabled: Bool? = nil,
         dacMutingGuardMs: Int? = nil,
@@ -325,6 +366,16 @@ public struct PlayerStatus: Codable, Sendable {
         ampSoundCheckGainDb: Double? = nil,
         ampSoundCheckOffset: Int? = nil,
         ampBaseVolume: Int? = nil,
+        ampPoweredOn: Bool? = nil,
+        ampWarmingUp: Bool? = nil,
+        ampWarmupRemainingSec: Int? = nil,
+        ampPowerOnDelaySec: Int? = nil,
+        ampIdleStandbySec: Int? = nil,
+        ampEndpoint: String? = nil,
+        ampReconnecting: Bool? = nil,
+        ampReconnectAttempt: Int? = nil,
+        ampNextRetrySec: Int? = nil,
+        ampLastError: String? = nil,
         dspMode: String? = nil,
         dspBadge: String? = nil,
         dspProfile: String? = nil,
@@ -351,7 +402,16 @@ public struct PlayerStatus: Codable, Sendable {
         loadingStage: String? = nil,
         sourceSampleRate: Int? = nil,
         sourceBitDepth: Int? = nil,
-        sourceBitRate: Int? = nil
+        sourceBitRate: Int? = nil,
+        stopAfterCurrent: Bool? = nil,
+        dspConfiguredMode: String? = nil,
+        hiresBridgeInstalled: Bool? = nil,
+        dspTrellisOrder: Int? = nil,
+        dspTrellisBranches: Int? = nil,
+        dspConfiguredTrellisBranches: Int? = nil,
+        dspTrellisGovernorActive: Bool? = nil,
+        isUpnpNativeDsd: Bool? = nil,
+        upnpDsdContainer: String? = nil
     ) {
         self.playerState = playerState
         self.position = position
@@ -370,6 +430,7 @@ public struct PlayerStatus: Codable, Sendable {
         self.audioDeviceSampleRate = audioDeviceSampleRate
         self.audioDeviceBitDepth = audioDeviceBitDepth
         self.isBitPerfect = isBitPerfect
+        self.isStereoMasterEnforced = isStereoMasterEnforced
         self.isClockSyncedDsp = isClockSyncedDsp
         self.isDacMutingGuardEnabled = isDacMutingGuardEnabled
         self.dacMutingGuardMs = dacMutingGuardMs
@@ -385,6 +446,16 @@ public struct PlayerStatus: Codable, Sendable {
         self.ampSoundCheckGainDb = ampSoundCheckGainDb
         self.ampSoundCheckOffset = ampSoundCheckOffset
         self.ampBaseVolume = ampBaseVolume
+        self.ampPoweredOn = ampPoweredOn
+        self.ampWarmingUp = ampWarmingUp
+        self.ampWarmupRemainingSec = ampWarmupRemainingSec
+        self.ampPowerOnDelaySec = ampPowerOnDelaySec
+        self.ampIdleStandbySec = ampIdleStandbySec
+        self.ampEndpoint = ampEndpoint
+        self.ampReconnecting = ampReconnecting
+        self.ampReconnectAttempt = ampReconnectAttempt
+        self.ampNextRetrySec = ampNextRetrySec
+        self.ampLastError = ampLastError
         self.dspMode = dspMode
         self.dspBadge = dspBadge
         self.dspProfile = dspProfile
@@ -412,6 +483,15 @@ public struct PlayerStatus: Codable, Sendable {
         self.sourceSampleRate = sourceSampleRate
         self.sourceBitDepth = sourceBitDepth
         self.sourceBitRate = sourceBitRate
+        self.stopAfterCurrent = stopAfterCurrent
+        self.dspConfiguredMode = dspConfiguredMode
+        self.hiresBridgeInstalled = hiresBridgeInstalled
+        self.dspTrellisOrder = dspTrellisOrder
+        self.dspTrellisBranches = dspTrellisBranches
+        self.dspConfiguredTrellisBranches = dspConfiguredTrellisBranches
+        self.dspTrellisGovernorActive = dspTrellisGovernorActive
+        self.isUpnpNativeDsd = isUpnpNativeDsd
+        self.upnpDsdContainer = upnpDsdContainer
     }
 
     public init(from decoder: Decoder) throws {
@@ -433,6 +513,7 @@ public struct PlayerStatus: Codable, Sendable {
         self.audioDeviceSampleRate = try container.decodeIfPresent(Double.self, forKey: .audioDeviceSampleRate)
         self.audioDeviceBitDepth = try container.decodeIfPresent(Int.self, forKey: .audioDeviceBitDepth)
         self.isBitPerfect = try container.decodeIfPresent(Bool.self, forKey: .isBitPerfect)
+        self.isStereoMasterEnforced = try container.decodeIfPresent(Bool.self, forKey: .isStereoMasterEnforced)
         self.isClockSyncedDsp = try container.decodeIfPresent(Bool.self, forKey: .isClockSyncedDsp)
         self.isDacMutingGuardEnabled = try container.decodeIfPresent(Bool.self, forKey: .isDacMutingGuardEnabled)
         self.dacMutingGuardMs = try container.decodeIfPresent(Int.self, forKey: .dacMutingGuardMs)
@@ -448,6 +529,11 @@ public struct PlayerStatus: Codable, Sendable {
         self.ampSoundCheckGainDb = try container.decodeIfPresent(Double.self, forKey: .ampSoundCheckGainDb)
         self.ampSoundCheckOffset = try container.decodeIfPresent(Int.self, forKey: .ampSoundCheckOffset)
         self.ampBaseVolume = try container.decodeIfPresent(Int.self, forKey: .ampBaseVolume)
+        self.ampPoweredOn = try container.decodeIfPresent(Bool.self, forKey: .ampPoweredOn)
+        self.ampWarmingUp = try container.decodeIfPresent(Bool.self, forKey: .ampWarmingUp)
+        self.ampWarmupRemainingSec = try container.decodeIfPresent(Int.self, forKey: .ampWarmupRemainingSec)
+        self.ampPowerOnDelaySec = try container.decodeIfPresent(Int.self, forKey: .ampPowerOnDelaySec)
+        self.ampIdleStandbySec = try container.decodeIfPresent(Int.self, forKey: .ampIdleStandbySec)
         self.dspMode = try container.decodeIfPresent(String.self, forKey: .dspMode)
         self.dspBadge = try container.decodeIfPresent(String.self, forKey: .dspBadge)
         self.dspProfile = try container.decodeIfPresent(String.self, forKey: .dspProfile)
@@ -475,6 +561,15 @@ public struct PlayerStatus: Codable, Sendable {
         self.sourceSampleRate = try container.decodeIfPresent(Int.self, forKey: .sourceSampleRate)
         self.sourceBitDepth = try container.decodeIfPresent(Int.self, forKey: .sourceBitDepth)
         self.sourceBitRate = try container.decodeIfPresent(Int.self, forKey: .sourceBitRate)
+        self.stopAfterCurrent = try container.decodeIfPresent(Bool.self, forKey: .stopAfterCurrent)
+        self.dspConfiguredMode = try container.decodeIfPresent(String.self, forKey: .dspConfiguredMode)
+        self.hiresBridgeInstalled = try container.decodeIfPresent(Bool.self, forKey: .hiresBridgeInstalled)
+        self.dspTrellisOrder = try container.decodeIfPresent(Int.self, forKey: .dspTrellisOrder)
+        self.dspTrellisBranches = try container.decodeIfPresent(Int.self, forKey: .dspTrellisBranches)
+        self.dspConfiguredTrellisBranches = try container.decodeIfPresent(Int.self, forKey: .dspConfiguredTrellisBranches)
+        self.dspTrellisGovernorActive = try container.decodeIfPresent(Bool.self, forKey: .dspTrellisGovernorActive)
+        self.isUpnpNativeDsd = try container.decodeIfPresent(Bool.self, forKey: .isUpnpNativeDsd)
+        self.upnpDsdContainer = try container.decodeIfPresent(String.self, forKey: .upnpDsdContainer)
     }
 
     public var isPlaying: Bool {

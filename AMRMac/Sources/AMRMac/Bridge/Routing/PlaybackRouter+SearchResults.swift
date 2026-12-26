@@ -49,6 +49,8 @@ extension PlaybackRouter {
         }
         let targetIndex: Int = PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.playbackGeneration &+= 1
+            PlaybackStateStore.shared.queueRevision &+= 1
+            PlaybackStateStore.shared.stopAfterCurrentTrack = false
             PlaybackStateStore.shared.isStagingCloudTrack = false
             PlaybackStateStore.shared.isActivelyStagingInBuffer = false
             PlaybackStateStore.shared.isUserPaused = false
@@ -258,6 +260,8 @@ extension PlaybackRouter {
             guard PlaybackStateStore.shared.playbackGeneration == capturedGen else {
                 return false
             }
+            PlaybackStateStore.shared.queueRevision &+= 1
+            PlaybackStateStore.shared.stopAfterCurrentTrack = false
             PlaybackStateStore.shared.isStagingCloudTrack = false
             PlaybackStateStore.shared.isActivelyStagingInBuffer = false
             PlaybackStateStore.shared.isUserPaused = false

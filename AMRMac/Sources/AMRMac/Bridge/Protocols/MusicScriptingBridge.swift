@@ -53,6 +53,7 @@ import ScriptingBridge
     var soundVolume: Int { get set }
     var shuffleEnabled: Bool { get set }
     var songRepeat: MusicERpt { get set }
+    @objc optional var EQEnabled: Bool { get set }
     var currentTrack: SBObject? { get }
     var currentPlaylist: SBObject? { get }
     func playlists() -> SBElementArray
@@ -125,9 +126,15 @@ public final class MusicAppProvider: @unchecked Sendable {
     private var launchedObservers: [() -> Void] = []
     private var terminatedObservers: [() -> Void] = []
     private var musicApp: MusicApplicationProtocol?
+    private var _mockMusicAppForTesting: MusicApplicationProtocol?
     private var lastMusicPid: pid_t = 0
     private var launchObserver: NSObjectProtocol?
     private var terminateObserver: NSObjectProtocol?
+
+    internal var mockMusicAppForTesting: MusicApplicationProtocol? {
+        get { lock.withLock { _mockMusicAppForTesting } }
+        set { lock.withLock { _mockMusicAppForTesting = newValue } }
+    }
 
     public func addMusicAppLaunchedObserver(_ observer: @escaping () -> Void) {
         lock.lock()
@@ -142,7 +149,9 @@ public final class MusicAppProvider: @unchecked Sendable {
     }
 
     public var isMusicAppRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
+        if mockMusicAppForTesting != nil { return true }
+        if AppStorageProvider.isRunningUnderXCTest { return false }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
     }
 
     public var isMusicAppHealthy: Bool {
@@ -237,14 +246,15 @@ public final class MusicAppProvider: @unchecked Sendable {
 
     @discardableResult
     public func ensureMusicAppRunning() -> Bool {
-        if PlaybackRouter.shared.isTestingEnvironment { return false }
+        if mockMusicAppForTesting != nil { return true }
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest { return false }
         if isMusicAppRunning { return true }
         return launchMusicApp()
     }
 
     @discardableResult
     public func launchMusicApp(completion: ((Bool) -> Void)? = nil) -> Bool {
-        if PlaybackRouter.shared.isTestingEnvironment {
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
             completion?(false)
             return false
         }
@@ -268,6 +278,12 @@ public final class MusicAppProvider: @unchecked Sendable {
     }
 
     public func getMusicApp() -> MusicApplicationProtocol? {
+        if let mock = mockMusicAppForTesting {
+            return mock
+        }
+        if AppStorageProvider.isRunningUnderXCTest {
+            return nil
+        }
         let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
         guard let musicProc = runningApps.first else {
             lock.lock()
@@ -300,6 +316,12 @@ public final class MusicAppProvider: @unchecked Sendable {
     /// Creates a thread-private `SBApplication` instance with an isolated `SBContext` (`lastError()`),
     /// preventing cross-thread `lastError()` data races during watchdog health probes.
     public func createIsolatedMusicApp(timeoutTicks: Int = 90) -> MusicApplicationProtocol? {
+        if let mock = mockMusicAppForTesting {
+            return mock
+        }
+        if AppStorageProvider.isRunningUnderXCTest {
+            return nil
+        }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty,
               let raw = SBApplication(bundleIdentifier: "com.apple.Music") else {
             return nil

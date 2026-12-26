@@ -89,12 +89,15 @@ public final class QueueManager: @unchecked Sendable {
 
     private func computePlaybackQueue() async -> PlaybackQueueInfo {
         if PlaybackRouter.shared.isTestingEnvironment {
-            let (hasCustomQueue, customQueue, customQueueName, activeIdx) = PlaybackStateStore.shared.withLock {
+            let (hasCustomQueue, customQueue, customQueueName, activeIdx, shuf, rev, stopAfter) = PlaybackStateStore.shared.withLock {
                 (
                     PlaybackStateStore.shared.isCustomQueuePlayback && !PlaybackStateStore.shared.activeCustomQueue.isEmpty,
                     PlaybackStateStore.shared.activeCustomQueue,
                     PlaybackStateStore.shared.activeCustomQueueName,
-                    PlaybackStateStore.shared.activeCustomQueueIndex
+                    PlaybackStateStore.shared.activeCustomQueueIndex,
+                    PlaybackStateStore.shared.isShuffleQueueActive,
+                    PlaybackStateStore.shared.queueRevision,
+                    PlaybackStateStore.shared.stopAfterCurrentTrack
                 )
             }
             if hasCustomQueue {
@@ -104,13 +107,15 @@ public final class QueueManager: @unchecked Sendable {
                     playlist: customQueueName ?? "Queue",
                     currentIndex: activeIdx,
                     totalTracks: customQueue.count,
-                    shuffle: false,
+                    shuffle: shuf,
+                    revision: rev,
+                    stopAfterCurrent: stopAfter,
                     upcomingTracks: upcoming,
                     tracks: customQueue,
                     historyTracks: history
                 )
             }
-            return PlaybackQueueInfo()
+            return PlaybackQueueInfo(revision: rev, stopAfterCurrent: stopAfter)
         }
 
         if !MusicAppProvider.shared.isMusicAppRunning || !MusicAppLifecycleManager.shared.isHealthy {
@@ -157,10 +162,15 @@ public final class QueueManager: @unchecked Sendable {
         }
 
         if let entry = cached, Date().timeIntervalSince(entry.timestamp) < 2.5 {
-            let cachedInfo = entry.info
+            var cachedInfo = entry.info
             if cachedInfo.currentIndex < cachedInfo.tracks.count {
                 let ct = cachedInfo.tracks[cachedInfo.currentIndex]
                 if (curDbId > 0 && ct.numericId == curDbId) || (!curName.isEmpty && ct.name.localizedCaseInsensitiveCompare(curName) == .orderedSame) {
+                    let (revNow, stopNow) = PlaybackStateStore.shared.withLock {
+                        (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
+                    }
+                    cachedInfo.revision = revNow
+                    cachedInfo.stopAfterCurrent = stopNow
                     return cachedInfo
                 }
             }
@@ -169,14 +179,25 @@ public final class QueueManager: @unchecked Sendable {
         // Fast path: nothing is playing and no custom queue is active
         if !hasCustomQueue && curName.isEmpty {
             if let entry = cached, Date().timeIntervalSince(entry.timestamp) < 5.0, entry.info.totalTracks == 0 {
-                return entry.info
+                var info = entry.info
+                let (revNow, stopNow) = PlaybackStateStore.shared.withLock {
+                    (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
+                }
+                info.revision = revNow
+                info.stopAfterCurrent = stopNow
+                return info
             }
             let history = getRecentlyPlayed(limit: 25)
+            let (revNow, stopNow) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
+            }
             let queueInfo = PlaybackQueueInfo(
                 playlist: "Apple Music",
                 currentIndex: 0,
                 totalTracks: 0,
                 shuffle: false,
+                revision: revNow,
+                stopAfterCurrent: stopNow,
                 upcomingTracks: [],
                 tracks: [],
                 historyTracks: history
@@ -252,9 +273,10 @@ public final class QueueManager: @unchecked Sendable {
             enrichQueueTrackArtworks(&upcoming)
             enrichQueueTrackArtworks(&recentHistory)
 
-            PlaybackStateStore.shared.withLock {
+            let (revCustom, stopCustom) = PlaybackStateStore.shared.withLock {
                 PlaybackStateStore.shared.latestUpcomingTracks = upcoming
                 PlaybackStateStore.shared.latestHistoryTracks = recentHistory
+                return (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
             }
 
             let qInfo = PlaybackQueueInfo(
@@ -262,6 +284,8 @@ public final class QueueManager: @unchecked Sendable {
                 currentIndex: matchedIdx,
                 totalTracks: formattedTracks.count,
                 shuffle: isShufActive,
+                revision: revCustom,
+                stopAfterCurrent: stopCustom,
                 upcomingTracks: upcoming,
                 tracks: formattedTracks,
                 historyTracks: recentHistory
@@ -326,9 +350,10 @@ public final class QueueManager: @unchecked Sendable {
                 return PlaybackStateStore.shared.radioHistoryTracks
             }
             enrichQueueTrackArtworks(&history)
-            PlaybackStateStore.shared.withLock {
+            let (revRadio, stopRadio) = PlaybackStateStore.shared.withLock {
                 PlaybackStateStore.shared.latestUpcomingTracks = []
                 PlaybackStateStore.shared.latestHistoryTracks = history
+                return (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
             }
 
             let queueInfo = PlaybackQueueInfo(
@@ -336,6 +361,8 @@ public final class QueueManager: @unchecked Sendable {
                 currentIndex: 0,
                 totalTracks: 1,
                 shuffle: false,
+                revision: revRadio,
+                stopAfterCurrent: stopRadio,
                 upcomingTracks: [],
                 tracks: [currentTrackInfo],
                 historyTracks: history
@@ -436,9 +463,10 @@ public final class QueueManager: @unchecked Sendable {
             }
 
             let history: [TrackInfo] = []
-            PlaybackStateStore.shared.withLock {
+            let (revSingle, stopSingle) = PlaybackStateStore.shared.withLock {
                 PlaybackStateStore.shared.latestUpcomingTracks = []
                 PlaybackStateStore.shared.latestHistoryTracks = history
+                return (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
             }
 
             let queueInfo = PlaybackQueueInfo(
@@ -446,6 +474,8 @@ public final class QueueManager: @unchecked Sendable {
                 currentIndex: 0,
                 totalTracks: 1,
                 shuffle: false,
+                revision: revSingle,
+                stopAfterCurrent: stopSingle,
                 upcomingTracks: [],
                 tracks: [currentTrackInfo],
                 historyTracks: history
@@ -587,9 +617,10 @@ public final class QueueManager: @unchecked Sendable {
             ArtworkService.shared.queueNativeArtworkFetch(ids: topLocalIds)
         }
 
-        PlaybackStateStore.shared.withLock {
+        let (revFinal, stopFinal) = PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.latestUpcomingTracks = upcoming
             PlaybackStateStore.shared.latestHistoryTracks = history
+            return (PlaybackStateStore.shared.queueRevision, PlaybackStateStore.shared.stopAfterCurrentTrack)
         }
 
         let queueInfo = PlaybackQueueInfo(
@@ -597,6 +628,8 @@ public final class QueueManager: @unchecked Sendable {
             currentIndex: max(0, curIdx),
             totalTracks: formattedTracks.count,
             shuffle: isShufActive || status.shuffle,
+            revision: revFinal,
+            stopAfterCurrent: stopFinal,
             upcomingTracks: upcoming,
             tracks: formattedTracks,
             historyTracks: history

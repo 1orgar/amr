@@ -69,6 +69,9 @@ public final class PlaybackStateStore: @unchecked Sendable {
     public var activeCustomQueueIndex: Int = 0
     public var activeCustomQueueName: String?
     public var isCustomQueuePlayback: Bool = false
+    public var queueRevision: UInt64 = 0
+    public var stopAfterCurrentTrack: Bool = false
+    public var stopAfterCurrentPinnedTrack: TrackInfo? = nil
 
     // Radio / Station State
     public var isRadioPlayback: Bool = false
@@ -107,6 +110,7 @@ public final class PlaybackStateStore: @unchecked Sendable {
     public var nativeQueuedUpcomingCatalogIds: [String] = []
     public var activeOverlapTransition: OverlapTransitionSnapshot? = nil
     public var lastSeekCommandTime: Date = .distantPast
+    public var lastPlayResumeCommandTime: Date = .distantPast
 
     // Temporary Cloud Tracks Staged in Library Playlist 1
     public var stagedTemporaryTrackDbIds: Set<Int> = {
@@ -153,7 +157,14 @@ public final class PlaybackStateStore: @unchecked Sendable {
     }
 
     // Status & Queue Caches
-    public var lastPlayerStatusCache: (timestamp: Date, status: PlayerStatus)?
+    public var lastFallbackPlayerStatus: (timestamp: Date, generation: UInt64, status: PlayerStatus)?
+    public var lastPlayerStatusCache: (timestamp: Date, status: PlayerStatus)? {
+        didSet {
+            if let next = lastPlayerStatusCache, next.status.track != nil {
+                lastFallbackPlayerStatus = (timestamp: next.timestamp, generation: playbackGeneration, status: next.status)
+            }
+        }
+    }
     public var playbackQueueCache: (timestamp: Date, info: PlaybackQueueInfo)?
     public var trackMetadataCache: [Int: (name: String, artist: String, album: String)] = [:]
     public var needsStaticMetadataRefresh: Bool = true
@@ -232,6 +243,12 @@ public final class PlaybackStateStore: @unchecked Sendable {
         lock.unlock()
     }
 
+    @discardableResult
+    public func bumpQueueRevisionLocked() -> UInt64 {
+        queueRevision &+= 1
+        return queueRevision
+    }
+
     public func invalidateQueueCache() {
         lock.lock()
         playbackQueueCache = nil
@@ -297,6 +314,9 @@ public final class PlaybackStateStore: @unchecked Sendable {
             lock.lock()
             defer { lock.unlock() }
             playbackGeneration &+= 1
+            queueRevision &+= 1
+            stopAfterCurrentTrack = false
+            stopAfterCurrentPinnedTrack = nil
             isStagingCloudTrack = false
             isActivelyStagingInBuffer = false
             activeLoadingStage = nil
@@ -315,6 +335,8 @@ public final class PlaybackStateStore: @unchecked Sendable {
                 lastRadioTrackSnapshot = nil
             }
             playbackQueueCache = nil
+            lastPlayerStatusCache = nil
+            lastFallbackPlayerStatus = nil
             isCustomQueuePlayback = isCustomQueue
             if !isCustomQueue {
                 activeCustomQueue.removeAll()
@@ -354,16 +376,9 @@ public final class PlaybackStateStore: @unchecked Sendable {
             return !isCustomQueue
         }()
 
-        if shouldCleanupStaged {
-            if PlaybackRouter.shared.isTestingEnvironment {
-                cleanupStagedTemporaryTracks(keepingActiveQueue: false)
-                MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
-            } else {
-                scheduleIdleStagedCleanup(after: 300.0)
-                DispatchQueue.global(qos: .utility).async {
-                    MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
-                }
-            }
+        if shouldCleanupStaged && PlaybackRouter.shared.isTestingEnvironment {
+            cleanupStagedTemporaryTracks(keepingActiveQueue: false)
+            MusicKitManager.shared.cleanupTemporaryPlaybackPlaylists(keepingActiveQueue: false)
         }
     }
 
@@ -371,6 +386,9 @@ public final class PlaybackStateStore: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         playbackGeneration &+= 1
+        queueRevision &+= 1
+        stopAfterCurrentTrack = false
+        stopAfterCurrentPinnedTrack = nil
         isStagingCloudTrack = false
         isActivelyStagingInBuffer = false
         activeLoadingStage = nil
@@ -389,6 +407,8 @@ public final class PlaybackStateStore: @unchecked Sendable {
         lastRadioTrackSnapshot = nil
         currentOriginalPlaylistName = nil
         playbackQueueCache = nil
+        lastPlayerStatusCache = nil
+        lastFallbackPlayerStatus = nil
         currentTrackPlaybackConfirmed = false
         hasTriggeredAdvanceForCurrentTrack = false
         transitionPreviousTrackKey = nil

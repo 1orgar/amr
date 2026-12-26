@@ -40,11 +40,13 @@ extension SpectralIntegrityAnalyzer {
 
         for j in 0..<countToWrite {
             let srcIdx = startOffset + j
-            let l = left[srcIdx]
-            let r = right[srcIdx]
-            if scanLSB && (j % step == 0) {
-                let s24L = Int32((Double(l) * 8388608.0).rounded())
-                let absL = abs(s24L)
+            let rawL = left[srcIdx]
+            let rawR = right[srcIdx]
+            let l: Float = rawL.isFinite ? rawL : 0
+            let r: Float = rawR.isFinite ? rawR : 0
+            if scanLSB && (j % step == 0), rawL.isFinite {
+                let clampedL = min(1.0, max(-1.0, Double(l)))
+                let absL = abs(Int32((clampedL * 8388608.0).rounded()))
                 if absL > 256 {
                     nonSilent += 1
                     if (absL & 0xFE) != 0 {
@@ -109,11 +111,13 @@ extension SpectralIntegrityAnalyzer {
         for j in 0..<countToWrite {
             let f = startOffset + j
             let idx = f * ch
-            let l = interleaved[idx]
-            let r = (ch > 1) ? interleaved[idx + 1] : l
-            if scanLSB && (j % step == 0) {
-                let s24L = Int32((Double(l) * 8388608.0).rounded())
-                let absL = abs(s24L)
+            let rawL = interleaved[idx]
+            let rawR = (ch > 1) ? interleaved[idx + 1] : rawL
+            let l: Float = rawL.isFinite ? rawL : 0
+            let r: Float = rawR.isFinite ? rawR : 0
+            if scanLSB && (j % step == 0), rawL.isFinite {
+                let clampedL = min(1.0, max(-1.0, Double(l)))
+                let absL = abs(Int32((clampedL * 8388608.0).rounded()))
                 if absL > 256 {
                     nonSilent += 1
                     if (absL & 0xFE) != 0 {
@@ -224,8 +228,8 @@ extension SpectralIntegrityAnalyzer {
         isLocal: Bool = false
     ) -> SpectralAnalysisInfo {
         let frameCount = min(left.count, right.count)
-        let leftSlice = left.count == frameCount ? left : Array(left.prefix(frameCount))
-        let rightSlice = right.count == frameCount ? right : Array(right.prefix(frameCount))
+        let leftSlice = left.prefix(frameCount).map { $0.isFinite ? $0 : Float(0) }
+        let rightSlice = right.prefix(frameCount).map { $0.isFinite ? $0 : Float(0) }
         var mono = [Float](repeating: 0, count: frameCount)
         for i in 0..<frameCount {
             mono[i] = 0.5 * (leftSlice[i] + rightSlice[i])
@@ -263,9 +267,9 @@ extension SpectralIntegrityAnalyzer {
         var nonSilent = 0
         var lsb24 = 0
         if !isAlreadyCached {
-            for s in leftSlice {
-                let s24 = Int32((Double(s) * 8388608.0).rounded())
-                let absS = abs(s24)
+            for s in leftSlice where s.isFinite {
+                let clampedS = min(1.0, max(-1.0, Double(s)))
+                let absS = abs(Int32((clampedS * 8388608.0).rounded()))
                 if absS > 256 {
                     nonSilent += 1
                     if (absS & 0xFE) != 0 {

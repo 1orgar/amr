@@ -105,21 +105,18 @@ extension WebSocketServer {
             resultData["volume"] = vol
 
         case "set_lock_volume_100", "lock_volume_100":
-            let queryDeviceId = extractQueryParameter(named: "device_id", from: fullPath)
-                ?? extractQueryParameter(named: "deviceid", from: fullPath)
-            let bodyTopDeviceId = (json["device_id"] as? String) ?? (json["deviceId"] as? String)
-            let bodyParamDeviceId = (params["device_id"] as? String) ?? (params["deviceId"] as? String)
-            let resolvedDeviceId = nonEmpty(extractHeader(named: "x-amr-device-id", from: headerString))
-                ?? nonEmpty(extractCookie(named: "amr_device_uid", from: headerString))
-                ?? nonEmpty(queryDeviceId)
-                ?? nonEmpty(bodyTopDeviceId)
-                ?? nonEmpty(bodyParamDeviceId)
-
+            let principal = authenticateHTTPRequest(
+                headerString: headerString,
+                fullPath: fullPath,
+                bodyData: bodyData,
+                connection: connection
+            )
             let dacDisabledErr = AMRLocalization.tr(
                 "DAC and audio output selection is disabled for this device in Mac settings",
                 "Выбор ЦАП и аудиовыхода отключён для этого устройства в настройках Mac"
             )
-            if let devId = resolvedDeviceId {
+            switch principal {
+            case .pairedDevice(let devId):
                 guard canDeviceSelectDAC(deviceId: devId) else {
                     sendHTTPResponse(
                         status: "403 Forbidden",
@@ -129,21 +126,14 @@ extension WebSocketServer {
                     )
                     return
                 }
-            } else if isLocalhostConnection(connection) {
-                guard canLocalhostSelectDAC() else {
-                    sendHTTPResponse(
-                        status: "403 Forbidden",
-                        contentType: "application/json; charset=utf-8",
-                        body: Data("{\"status\":\"error\",\"error\":\"\(dacDisabledErr)\"}".utf8),
-                        connection: connection
-                    )
-                    return
-                }
-            } else {
+            case .localAPIToken:
+                break
+            case .none:
+                let errText = AMRLocalization.tr("Device not authorized", "Устройство не авторизовано")
                 sendHTTPResponse(
                     status: "403 Forbidden",
                     contentType: "application/json; charset=utf-8",
-                    body: Data("{\"status\":\"error\",\"error\":\"Missing device_id for DAC volume lock\"}".utf8),
+                    body: Data("{\"status\":\"error\",\"error\":\"\(errText)\"}".utf8),
                     connection: connection
                 )
                 return

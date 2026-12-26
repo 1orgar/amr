@@ -672,4 +672,133 @@ final class LibraryManagementAndTVConfigTests: XCTestCase {
         )
         XCTAssertNil(afterCleanup.first?.numericId, "Deleted staged dbId must never remain in stagedBufferTracksByNormalizedTitle")
     }
+
+    func testDeletingVeilSingleSuppressesStaleITLibraryDiskAndCloudAlbumCacheUntilExplicitReAdd() {
+        let lib = LibraryService.shared
+        let mk = MusicKitManager.shared
+        let tombstones = LibraryDeletionTombstoneStore.shared
+        let prevITMock = ITLibraryReader.shared.mockSnapshotsProviderForTesting
+        defer {
+            ITLibraryReader.shared.mockSnapshotsProviderForTesting = prevITMock
+            mk.clearRecentlyAddedAlbumsForTesting()
+            tombstones.resetForTesting()
+            lib.invalidateLibrarySongsCache()
+        }
+
+        tombstones.resetForTesting()
+        mk.clearRecentlyAddedAlbumsForTesting()
+
+        let addedBeforeTs = Date().timeIntervalSince1970 - 3600.0
+        let veilSid = ITLibraryReader.shared.registerSyntheticMappingForTesting(persistentIDHex: "8899AABBCCDDEEFF")
+        let proveSid = ITLibraryReader.shared.registerSyntheticMappingForTesting(persistentIDHex: "1122334455667788")
+
+        // Simulate stale on-disk `ITLibrary.reloadData()` still returning `Keina Suda — veil` (`veil - Single`) 280 ms after deletion
+        ITLibraryReader.shared.mockSnapshotsProviderForTesting = {
+            [
+                ITLibraryItemSnapshot(
+                    persistentIDHex: "8899AABBCCDDEEFF",
+                    syntheticTrackId: veilSid,
+                    title: "veil",
+                    artist: "Keina Suda",
+                    album: "veil - Single",
+                    durationSeconds: 215.0,
+                    isFileTrack: false,
+                    hasEmbeddedArtwork: false,
+                    addedTimestamp: addedBeforeTs
+                ),
+                ITLibraryItemSnapshot(
+                    persistentIDHex: "1122334455667788",
+                    syntheticTrackId: proveSid,
+                    title: "Prove",
+                    artist: "ONE OK ROCK",
+                    album: "Luxury Disease",
+                    durationSeconds: 238.0,
+                    isFileTrack: true,
+                    hasEmbeddedArtwork: true,
+                    addedTimestamp: addedBeforeTs
+                )
+            ]
+        }
+
+        // Also simulate `/v1/me/library/albums` cache still holding `"veil - Single"` while iCloud Music Library sync lags
+        mk.withLock {
+            mk.userLibraryAlbumsCache = (
+                timestamp: Date(),
+                albums: [
+                    AlbumInfo(
+                        id: "1473452500",
+                        name: "veil - Single",
+                        artist: "Keina Suda",
+                        artwork: "",
+                        trackCount: 1,
+                        inLibrary: true,
+                        catalogAlbumId: "1473452500",
+                        dateAdded: addedBeforeTs
+                    ),
+                    AlbumInfo(
+                        id: "1640000111",
+                        name: "Luxury Disease",
+                        artist: "ONE OK ROCK",
+                        artwork: "",
+                        trackCount: 15,
+                        inLibrary: true,
+                        catalogAlbumId: "1640000111",
+                        dateAdded: addedBeforeTs
+                    )
+                ]
+            )
+        }
+
+        let initialSongs = lib.getLibrarySongs(forceRefresh: true)
+        XCTAssertEqual(initialSongs.count, 2)
+        XCTAssertTrue(initialSongs.contains { $0.name == "veil" })
+
+        // User deletes `veil` in PWA -> must return >= 1 and suppress both stale `veil` song AND single-track `"veil - Single"` album!
+        let deleted = lib.removeTrackFromLibrary(
+            id: "\(veilSid)",
+            trackId: veilSid,
+            name: "veil",
+            artist: "Keina Suda",
+            album: "veil - Single"
+        )
+        XCTAssertEqual(deleted, 1)
+
+        let songsAfterRefresh = lib.getLibrarySongs(forceRefresh: true)
+        XCTAssertFalse(songsAfterRefresh.contains { $0.name.lowercased() == "veil" }, "Tombstone must suppress stale on-disk ITLibrary Veil entry on PWA refresh")
+        XCTAssertTrue(songsAfterRefresh.contains { $0.name == "Prove" })
+
+        let recentAfterRefresh = lib.getLibraryRecent(limitAlbums: 20, limitSongs: 20, forceRefresh: true)
+        XCTAssertFalse(recentAfterRefresh.songs.contains { $0.name.lowercased() == "veil" })
+        XCTAssertFalse(recentAfterRefresh.albums.contains { $0.name.lowercased().contains("veil") }, "Emptied single-track album 'veil - Single' must not resurrect in Recent")
+
+        // Re-inject stale cloud album cache to simulate `/v1/me/library/albums` still lagging on a forced refresh
+        mk.withLock {
+            mk.userLibraryAlbumsCache = (
+                timestamp: Date(),
+                albums: [
+                    AlbumInfo(
+                        id: "1473452500",
+                        name: "veil - Single",
+                        artist: "Keina Suda",
+                        artwork: "",
+                        trackCount: 1,
+                        inLibrary: true,
+                        catalogAlbumId: "1473452500",
+                        dateAdded: addedBeforeTs
+                    )
+                ]
+            )
+        }
+        XCTAssertTrue(mk.getCachedUserLibraryAlbumsSnapshot().isEmpty, "Cloud albums snapshot must filter out tombstoned 'veil - Single'")
+
+        // Explicit user re-add (`promoteStagedTrackForSavedSong` / `addToLibrary`) must clear the tombstone immediately!
+        PlaybackStateStore.shared.promoteStagedTrackForSavedSong(
+            dbId: veilSid,
+            catalogId: "1473452503",
+            name: "veil",
+            artist: "Keina Suda"
+        )
+        let songsAfterReAdd = lib.getLibrarySongs(forceRefresh: true)
+        XCTAssertTrue(songsAfterReAdd.contains { $0.name == "veil" }, "Explicit user re-add must clear tombstone and restore Veil immediately")
+    }
 }

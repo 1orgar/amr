@@ -16,40 +16,71 @@ extension RoomAcousticService {
     // MARK: - Reference Pink Noise Generator
 
     public func startTestSignal(durationSeconds: TimeInterval = 18.0, initiatingClientID: UUID? = nil) {
-        lock.withLock {
-            activeTestSignalClientID = initiatingClientID
-        }
-
         os_unfair_lock_lock(&pinkSpinLock)
+        let wasAlreadyPlayingNoise = _isTestSignalPlaying
         _isTestSignalPlaying = true
         pinkStateL = PinkNoiseGeneratorState(rngState: 0x9E37_79B9_7F4A_7C15)
         pinkStateR = PinkNoiseGeneratorState(rngState: 0xBF58_476D_1CE4_E5B9)
         os_unfair_lock_unlock(&pinkSpinLock)
 
+        let sessionGen: UInt64 = lock.withLock {
+            activeTestSignalClientID = initiatingClientID
+            testSignalSessionGeneration &+= 1
+            if !wasAlreadyPlayingNoise {
+                pausedMusicForTestSignal = false
+            }
+            return testSignalSessionGeneration
+        }
+
         scheduleAutoStopTimer(after: max(5.0, min(60.0, durationSeconds)))
 
         guard !isIsolatedInstance else { return }
 
-        if !PlaybackRouter.shared.isTestingEnvironment && !DLNADiscoveryManager.shared.hasActiveRenderer {
-            DispatchQueue.global(qos: .userInitiated).async {
-                if let app = MusicAppProvider.shared.getMusicApp(), app.playerState == .playing {
-                    _ = PlaybackTransportController.shared.pause()
-                }
+        if !PlaybackRouter.shared.isTestingEnvironment {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.pauseActiveMusicForTestSignalIfNeeded(sessionGeneration: sessionGen)
             }
         }
 
         if DLNADiscoveryManager.shared.hasActiveRenderer {
-            // Ensure /stream/live.wav is running and streaming to BluOS / DLNA renderer
-            AudioProcessTapService.shared.startCapture()
-            let (streamURL, imageURL, _, metadata) = DLNADiscoveryManager.shared.resolveStreamAndImageURLs()
-            DLNADiscoveryManager.shared.setAVTransportURI(
-                uri: streamURL,
-                metadata: metadata,
-                imageURL: imageURL,
-                title: AMRLocalization.tr("AMR — Reference Pink Noise (Room EQ)", "AMR — Тестовый розовый шум (АЧХ)")
-            ) { success, _ in
-                if success, DLNADiscoveryManager.shared.getActiveRenderer()?.isBluOS != true {
-                    DLNADiscoveryManager.shared.play()
+            // Ensure live stream (PCM / SDM-Link / UPnP Native DSD / HQ NOS) flushes old buffered music and immediately streams calibrated Pink Noise
+            let pinkTitle = AMRLocalization.tr("AMR — Reference Pink Noise (Room EQ)", "AMR — Тестовый розовый шум (АЧХ)")
+            if let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer(), activeDLNA.isSDMLink {
+                AudioProcessTapService.shared.startCapture()
+                let tapFmt = AudioProcessTapService.shared.currentFormatSync()
+                SDMLinkTransportManager.shared.startOrReconfigurePlayback(
+                    renderer: activeDLNA,
+                    inputSampleRateHz: max(44_100, tapFmt.sampleRate),
+                    inputBitDepth: tapFmt.bitDepth,
+                    streamTitle: pinkTitle,
+                    isGaplessTrackContinuation: false,
+                    flushForSeek: true,
+                    forceReconfig: true
+                )
+            } else {
+                DLNADiscoveryManager.shared.closeLiveStreamConnectionsForFormatSwitch()
+                AudioProcessTapService.shared.startCapture()
+                let (streamURL, imageURL, fullTitle, metadata) = DLNADiscoveryManager.shared.resolveStreamAndImageURLs(
+                    overrideTitle: pinkTitle
+                )
+                if let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer(),
+                   activeDLNA.supportsNetworkDSPEngine,
+                   AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough {
+                    let tapRate = max(44_100, AudioProcessTapService.shared.currentFormatSync().sampleRate)
+                    AudioEngineController.shared.requestDiscontinuityFlush()
+                    Task {
+                        await AudioEngineController.shared.ensureNetworkPipelineReady(inputSampleRateHz: tapRate)
+                    }
+                }
+                DLNADiscoveryManager.shared.setAVTransportURI(
+                    uri: streamURL,
+                    metadata: metadata,
+                    imageURL: imageURL,
+                    title: fullTitle
+                ) { success, _ in
+                    if success {
+                        DLNADiscoveryManager.shared.sendTransportPlayOnly()
+                    }
                 }
             }
         } else if AudioEngineController.shared.isActivePipelineHook {
@@ -62,6 +93,7 @@ extension RoomAcousticService {
     }
 
     public func stopTestSignal() {
+        cancelServerMicrophoneMeasurement(stopNoiseToo: false)
         let wasPlaying: Bool = {
             os_unfair_lock_lock(&pinkSpinLock)
             let prev = _isTestSignalPlaying
@@ -70,24 +102,81 @@ extension RoomAcousticService {
             return prev
         }()
 
-        let timerToCancel: DispatchSourceTimer? = lock.withLock {
+        let (timerToCancel, shouldResumeMusic): (DispatchSourceTimer?, Bool) = lock.withLock {
             activeTestSignalClientID = nil
+            activePWAPCMStreams.removeAll()
             testSignalTimerGeneration &+= 1
+            testSignalSessionGeneration &+= 1
+            let resume = pausedMusicForTestSignal
+            pausedMusicForTestSignal = false
             let existing = testSignalAutoStopTimer
             testSignalAutoStopTimer = nil
-            return existing
+            return (existing, resume)
         }
         timerToCancel?.cancel()
         stopLocalNoiseOutputUnit()
 
         if wasPlaying {
-            NSLog("[RoomAcousticService] 🔇 Stopped calibrated reference Pink Noise")
+            os_unfair_lock_lock(&localEQRingLock)
+            if localEQRingUnitActiveFlag {
+                let sr = max(44_100.0, localEQSampleRate)
+                localEQFadeInCurrent = 0.0
+                localEQFadeInStep = Float(1.0 / max(64.0, sr * 0.012))
+            }
+            os_unfair_lock_unlock(&localEQRingLock)
+
+            if !isIsolatedInstance {
+                if AudioEngineController.shared.isActivePipelineHook {
+                    AudioEngineController.shared.requestDiscontinuityFlush()
+                }
+                if !PlaybackRouter.shared.isTestingEnvironment {
+                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                        self?.restoreTransportAfterTestSignalStop(shouldResumeMusic: shouldResumeMusic)
+                    }
+                }
+            }
+            NSLog("[RoomAcousticService] 🔇 Stopped calibrated reference Pink Noise (resumeMusic=%d)", shouldResumeMusic ? 1 : 0)
+        }
+    }
+
+    internal func pauseActiveMusicForTestSignalIfNeeded(sessionGeneration: UInt64) {
+        guard isTestSignalPlaying else { return }
+        let stillValid = lock.withLock { testSignalSessionGeneration == sessionGeneration }
+        guard stillValid else { return }
+        guard let app = MusicAppProvider.shared.getMusicApp(), app.playerState == .playing else { return }
+        let markedForResume: Bool = lock.withLock {
+            guard testSignalSessionGeneration == sessionGeneration else { return false }
+            pausedMusicForTestSignal = true
+            return true
+        }
+        guard markedForResume, isTestSignalPlaying else { return }
+        _ = PlaybackTransportController.shared.pause()
+        if !isIsolatedInstance {
+            WebSocketServer.shared.broadcastStatus(includeQueue: false)
+        }
+    }
+
+    internal func restoreTransportAfterTestSignalStop(shouldResumeMusic: Bool) {
+        if shouldResumeMusic {
+            _ = PlaybackTransportController.shared.play()
+            if DLNADiscoveryManager.shared.hasActiveRenderer {
+                DLNADiscoveryManager.shared.play(forceStreamRefresh: true)
+            }
+            if !isIsolatedInstance {
+                WebSocketServer.shared.broadcastStatus(includeQueue: false)
+            }
+        } else if DLNADiscoveryManager.shared.hasActiveRenderer {
+            if !MusicBridge.shared.getPlayerStatus().isPlaying {
+                DLNADiscoveryManager.shared.stopPlayback()
+            }
         }
     }
 
     public func stopTestSignalIfInitiatedBy(clientID: UUID) {
         let matchesInitiator: Bool = lock.withLock {
-            activeTestSignalClientID == clientID
+            // Never abort Pink Noise if a server-side microphone / Continuity iOS measurement is active!
+            guard activeMacMicSession == nil else { return false }
+            return activeTestSignalClientID == clientID
         }
         guard matchesInitiator else { return }
         stopTestSignal()

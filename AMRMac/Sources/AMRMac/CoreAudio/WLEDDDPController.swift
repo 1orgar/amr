@@ -123,6 +123,7 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var cachedIPString: String = ""
     internal var cachedUDPPort: UInt16 = 0
     internal var _udpPort: UInt16 = 21324
+    internal var _deviceArch: String = "esp32"
     internal var lastProbedIP: String = ""
     internal var isProbingDeviceInfo: Bool = false
     internal var lastHttpPowerDispatch: (ip: String, on: Bool, mono: Double)?
@@ -199,18 +200,32 @@ public final class WLEDDDPController: @unchecked Sendable {
 
     // Real-Time CoreAudio Float32 Filter Registers (guarded by `rtFilterSpinLock`, zero RT heap allocs)
     internal var rtFilterSampleRate: Int = 0
+    internal var lp68Stage1: Double = 0.0
     internal var lp110Stage1: Double = 0.0
     internal var lp110Stage2: Double = 0.0
     internal var lp1800Stage1: Double = 0.0
     internal var lp1800Stage2: Double = 0.0
 
-    // Real-Time Envelope, Adaptive Baseline & Beat Onset State (guarded by `rtSpinLock`)
+    // Real-Time Envelope, Adaptive Baseline, Unclamped Flux & Inter-Frame Peak-Hold State (guarded by `rtSpinLock`)
     internal var rtAudioHookActive: Bool = false
+    internal var rtRawFastSub: Double = 0.0
+    internal var rtRawSlowSub: Double = 0.0
+    internal var rtPrevRawSub: Double = 0.0
+    internal var rtRawFastBass: Double = 0.0
+    internal var rtRawSlowBass: Double = 0.0
+    internal var rtPrevRawBass: Double = 0.0
+    internal var rtRawFastMid: Double = 0.0
+    internal var rtRawSlowMid: Double = 0.0
+    internal var rtPrevRawMid: Double = 0.0
+    internal var rtRawFastHigh: Double = 0.0
+    internal var rtRawSlowHigh: Double = 0.0
+    internal var rtPrevRawHigh: Double = 0.0
     internal var rtFastBass: Double = 0.0
     internal var rtSlowBass: Double = 0.0
     internal var rtFastMid: Double = 0.0
     internal var rtSlowMid: Double = 0.0
     internal var rtFastHigh: Double = 0.0
+    internal var rtSlowHigh: Double = 0.0
     internal var rtAgcPeakBass: Double = 0.06
     internal var rtAgcPeakMid: Double = 0.06
     internal var rtAgcPeakHigh: Double = 0.03
@@ -220,10 +235,30 @@ public final class WLEDDDPController: @unchecked Sendable {
     internal var rtMidLevel: Double = 0.0
     internal var rtHighLevel: Double = 0.0
     internal var rtBeatPulse: Double = 0.0
+    internal var rtPeakBassSinceRead: Double = 0.0
+    internal var rtPeakMidSinceRead: Double = 0.0
+    internal var rtPeakHighSinceRead: Double = 0.0
+    internal var rtPeakBeatSinceRead: Double = 0.0
+    internal var rtAvSyncResetGeneration: UInt64 = 0
     internal var rtLastTapCallbackMono: Double = -1.0e9
     internal var rtLastNonSilentMono: Double = -1.0e9
 
-    // 60 FPS Render State (accessed exclusively on `ddpQueue`)
+    // 50+ FPS Render & Audio-Visual Phase Alignment State (accessed exclusively on `ddpQueue`)
+    internal struct AVSyncEnvelopeSample {
+        var timestampMono: Double = 0.0
+        var bass: Double = 0.0
+        var mid: Double = 0.0
+        var high: Double = 0.0
+        var beat: Double = 0.0
+    }
+    internal static let avSyncHistoryCapacity: Int = 128
+    internal var avSyncHistory: [AVSyncEnvelopeSample] = Array(repeating: AVSyncEnvelopeSample(), count: 128)
+    internal var avSyncWriteIdx: Int = 0
+    internal var avSyncCount: Int = 0
+    internal var smoothedAVDelaySec: Double = 0.0
+    internal var appliedAvSyncResetGeneration: UInt64 = 0
+    internal var avSyncDelayOverrideForTesting: Double? = nil
+
     internal struct ShockwaveRing {
         var pos: Double
         var energy: Double
@@ -338,15 +373,21 @@ public final class WLEDDDPController: @unchecked Sendable {
         guard isActive else { return }
         ddpQueue.async { [weak self] in
             guard let self = self else { return }
-            let (ip, currentlySleeping) = self.lock.withLock { (self._ipAddress, self._isIdleSleeping) }
+            let (ip, currentlySleeping, targetInterval) = self.lock.withLock {
+                (
+                    self._ipAddress,
+                    self._isIdleSleeping,
+                    Self.resolvedActiveFrameIntervalMs(arch: self._deviceArch, ledCount: self._ledCount)
+                )
+            }
             guard !ip.isEmpty else { return }
             let nowMono = Double(DispatchTime.now().uptimeNanoseconds) * 1.0e-9
             self.playingHoldUntilMono = nowMono + 1.2
             self.pausedIdleSinceMono = -1.0e9
             if currentlySleeping {
                 self.wakeFromIdleSleepOnQueue(ip: ip, nowMono: nowMono)
-            } else if self.timer != nil && self.timerIntervalMs != Self.activeFrameIntervalMs {
-                self.scheduleFrameTimerOnQueue(intervalMs: Self.activeFrameIntervalMs)
+            } else if self.timer != nil && self.timerIntervalMs != targetInterval {
+                self.scheduleFrameTimerOnQueue(intervalMs: targetInterval)
             }
         }
     }
@@ -418,6 +459,7 @@ public final class WLEDDDPController: @unchecked Sendable {
             if sanitizedIp != self._ipAddress {
                 self._ipAddress = sanitizedIp
                 self._udpPort = 21324
+                self._deviceArch = "esp32"
                 self.lastProbedIP = ""
                 self.lastHttpPowerDispatch = nil
                 ipDidChange = true
@@ -581,7 +623,7 @@ public final class WLEDDDPController: @unchecked Sendable {
         }
         guard shouldFetch else { return }
 
-        Task.detached(priority: .utility) { [weak self] in
+        Task.detached(priority: .userInitiated) { [weak self] in
             guard let self = self else { return }
             guard let palette = await ArtworkService.shared.resolveArtworkPalette(
                 url: artUrl.isEmpty ? nil : artUrl,
@@ -617,7 +659,7 @@ public final class WLEDDDPController: @unchecked Sendable {
             syncCurrentTrackPaletteIfNeeded(track: cachedTrack)
             return
         }
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let st = PlayerStatusEngine.shared.getPlayerStatus()
             self?.syncCurrentTrackPaletteIfNeeded(track: st.track)
         }
@@ -664,12 +706,19 @@ public final class WLEDDDPController: @unchecked Sendable {
                 discoveredPort = 21324
             }
             let arch = (json["arch"] as? String) ?? "esp"
+            let normalizedArch = arch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let ver = (json["ver"] as? String) ?? "?"
             let sig = ((json["wifi"] as? [String: Any])?["signal"] as? Int) ?? -1
             var changed = false
+            var shouldReschedulePacing = false
+            var newTargetInterval = Self.activeFrameIntervalMs
             var callback: (@Sendable () -> Void)? = nil
             self.lock.withLock {
                 self.lastProbedIP = cleanIp
+                if !normalizedArch.isEmpty && self._deviceArch != normalizedArch {
+                    self._deviceArch = normalizedArch
+                    shouldReschedulePacing = true
+                }
                 if self._udpPort != discoveredPort {
                     self._udpPort = discoveredPort
                     changed = true
@@ -679,10 +728,20 @@ public final class WLEDDDPController: @unchecked Sendable {
                     self._ledCount = clamped
                     AppStorageProvider.shared.set(clamped, forKey: Self.keyLedCount)
                     changed = true
+                    shouldReschedulePacing = true
                     callback = self._onSettingsChanged
                 }
+                newTargetInterval = Self.resolvedActiveFrameIntervalMs(arch: self._deviceArch, ledCount: self._ledCount)
             }
-            NSLog("[WLEDDDPController] 🔍 WLED discovered at %@:%u: arch=%@, ver=%@, leds=%d, wifiSignal=%d%%", cleanIp, discoveredPort, arch, ver, clamped, sig)
+            NSLog("[WLEDDDPController] 🔍 WLED discovered at %@:%u: arch=%@, ver=%@, leds=%d, wifiSignal=%d%% (pacing=%dms)", cleanIp, discoveredPort, arch, ver, clamped, sig, newTargetInterval)
+            if shouldReschedulePacing {
+                self.ddpQueue.async { [weak self] in
+                    guard let self = self, self.timer != nil, self.timerIntervalMs <= 50 else { return }
+                    if self.timerIntervalMs != newTargetInterval {
+                        self.scheduleFrameTimerOnQueue(intervalMs: newTargetInterval)
+                    }
+                }
+            }
             if changed {
                 callback?()
                 WebSocketServer.shared.broadcastEvent(name: "wled_settings", data: self.getSettingsDictionary())

@@ -6,7 +6,8 @@
     if (t) {
       const titleText = t.name || translateTextToEn('Без названия');
       const albumText = (t.album || '').trim();
-      const artistText = t.artist || translateTextToEn('Неизвестный исполнитель');
+      const artistRaw = (t.artist || '').trim();
+      const artistText = artistRaw || translateTextToEn('Неизвестный исполнитель');
       if (dom.playerTitle.textContent !== titleText) {
         dom.playerTitle.textContent = titleText;
       }
@@ -14,6 +15,9 @@
       if (dom.playerArtist.textContent !== artistText) {
         dom.playerArtist.textContent = artistText;
       }
+      const isValidArtistLink = Boolean(artistRaw && artistRaw.toLowerCase() !== 'apple music');
+      dom.playerArtist.classList.toggle('clickable-artist', isValidArtistLink);
+      dom.playerArtist.title = isValidArtistLink ? translateTextToEn(`Перейти к исполнителю «${artistRaw}»`) : '';
       if (dom.playerAlbum.textContent !== albumText) {
         dom.playerAlbum.textContent = albumText;
       }
@@ -31,7 +35,7 @@
           : translateTextToEn('✨ ИИ-подбор по вайбу текущего трека');
       }
       const art = getArtworkSrc(t);
-      setPlayerArtwork(art);
+      setPlayerArtwork(art, getCanonicalTrackSignature(t));
       dom.btnFavorite.classList.toggle('active', Boolean(t.favorited));
       if (dom.miniBtnFavorite) dom.miniBtnFavorite.classList.toggle('active', Boolean(t.favorited));
 
@@ -52,6 +56,8 @@
       if (dom.playerArtist.textContent !== 'Apple Music') {
         dom.playerArtist.textContent = 'Apple Music';
       }
+      dom.playerArtist.classList.remove('clickable-artist');
+      dom.playerArtist.title = '';
       if (dom.playerAlbum.textContent !== '') {
         dom.playerAlbum.textContent = '';
       }
@@ -144,13 +150,19 @@
 
     // Only update scrubber UI here if stopped, paused, or buffering at 0:00.
     // When actively playing, the 60fps scrubberAnimationLoop handles smooth rendering without jitter!
-    if (!state.isScrubbing && (state.playerState !== 'playing' || !(state.duration > 0) || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08))) {
+    if (!state.isScrubbing && (state.playerState !== 'playing' || !(state.duration > 0) || state.ampWarmingUp || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08))) {
       updateScrubberUI(state.lastSyncPos, state.duration);
     }
     syncTrackLoadingIndicatorUI();
     ensureScrubberLoopRunning();
 
     renderVolumeUI();
+    if (typeof syncStopAfterCurrentUI === 'function') {
+      syncStopAfterCurrentUI();
+    }
+    if (typeof syncSleepTimerUI === 'function') {
+      syncSleepTimerUI();
+    }
     renderCurrentQueueTrack(dom.queueCurrentTrack);
     if (typeof isStandbyQueueModalOpen === 'function' && isStandbyQueueModalOpen()) {
       renderStandbyQueueModal();
@@ -217,6 +229,15 @@
     }
   }
 
+  function isExternalAmpVolumeInteractive() {
+    return Boolean(
+      state.hasReceivedAmpStatusFromServer &&
+      state.ampConnected &&
+      state.ampPoweredOn !== false &&
+      !state.ampWarmingUp
+    );
+  }
+
   function syncSignalPathAmpNode() {
     const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
     if (dom.signalConnectorAmp) {
@@ -227,51 +248,304 @@
     }
     if (!isExtAmpMode) return;
 
-    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    const topo = state.signalPathTopology || {};
+    const ampRoleKey = String(topo.amp_role || 'integrated_amp').trim().toLowerCase();
+    const AMP_ROLE_BADGES = {
+      preamp: IS_EN ? 'PREAMPLIFIER' : 'ПРЕДУСИЛИТЕЛЬ',
+      av_processor: IS_EN ? 'AV PROCESSOR' : 'AV-ПРОЦЕССОР',
+      headphone_amp: IS_EN ? 'HEADPHONE AMPLIFIER' : 'УСИЛИТЕЛЬ НАУШНИКОВ',
+      power_amp: IS_EN ? 'POWER AMPLIFIER' : 'УСИЛИТЕЛЬ МОЩНОСТИ',
+      integrated_amp: IS_EN ? 'AMPLIFIER' : 'УСИЛИТЕЛЬ'
+    };
+    const ampBadgeText = AMP_ROLE_BADGES[ampRoleKey] || AMP_ROLE_BADGES.integrated_amp;
+    const ampOverrideName = String(topo.amp_name_override || '').trim();
+    const ampConnLabel = String(topo.amp_connection_label || '').trim();
+    const brand = ampOverrideName || state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
     const maxVol = Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80));
     const vol = Math.max(0, Math.min(maxVol, Number(state.volume) || 0));
+    const isConnected = Boolean(state.ampConnected);
+    const isWarming = Boolean(isConnected && state.ampWarmingUp);
+    const isStandby = Boolean(isConnected && !isWarming && state.ampPoweredOn === false);
+    const attempt = Math.max(0, Number(state.ampReconnectAttempt) || 0);
+    const isManualPending = Boolean(state.ampManualReconnectPendingUntil && Date.now() < state.ampManualReconnectPendingUntil);
 
+    if (dom.signalNodeAmp) {
+      const badgeEl = dom.signalNodeAmp.querySelector('.signal-node-badge');
+      if (badgeEl) {
+        badgeEl.textContent = ampBadgeText;
+      }
+    }
     if (dom.signalAmpDot) {
-      dom.signalAmpDot.classList.toggle('active', Boolean(state.ampConnected));
+      dom.signalAmpDot.classList.toggle('active', Boolean(isConnected && !isStandby && !isWarming));
+      dom.signalAmpDot.classList.toggle('warn', Boolean(isConnected && (isStandby || isWarming)));
+      dom.signalAmpDot.classList.toggle('bad', !isConnected);
     }
     if (dom.signalAmpName) {
+      dom.signalAmpName.dataset.dynamicText = 'true';
       dom.signalAmpName.textContent = brand;
     }
+    if (dom.signalAmpStatusPill) {
+      dom.signalAmpStatusPill.classList.remove('highlight-green', 'highlight-warn', 'highlight-bad');
+      if (!isConnected) {
+        dom.signalAmpStatusPill.classList.add('highlight-bad');
+        if (isManualPending) {
+          dom.signalAmpStatusPill.textContent = IS_EN ? 'CONNECTING…' : 'ПОДКЛЮЧЕНИЕ…';
+        } else if (state.ampReconnecting && attempt > 0) {
+          dom.signalAmpStatusPill.textContent = IS_EN ? `RETRY #${attempt}` : `ПОПЫТКА #${attempt}`;
+        } else {
+          dom.signalAmpStatusPill.textContent = IS_EN ? 'OFFLINE' : 'НЕТ СВЯЗИ';
+        }
+      } else if (isWarming) {
+        const rem = Math.max(0, Number(state.ampWarmupRemainingSec) || 0);
+        dom.signalAmpStatusPill.classList.add('highlight-warn');
+        dom.signalAmpStatusPill.textContent = rem > 0
+          ? (IS_EN ? `WARM-UP ${rem}s` : `ПРОГРЕВ ${rem}с`)
+          : (IS_EN ? 'WARM-UP…' : 'ПРОГРЕВ…');
+      } else if (isStandby) {
+        dom.signalAmpStatusPill.classList.add('highlight-warn');
+        dom.signalAmpStatusPill.textContent = 'STANDBY';
+      } else {
+        dom.signalAmpStatusPill.classList.add('highlight-green');
+        dom.signalAmpStatusPill.textContent = IS_EN ? 'ONLINE' : 'ОНЛАЙН';
+      }
+    }
+    if (dom.btnSignalAmpReconnect) {
+      dom.btnSignalAmpReconnect.classList.toggle('hidden', isConnected);
+      dom.btnSignalAmpReconnect.disabled = isManualPending;
+      if (dom.signalAmpReconnectLabel) {
+        dom.signalAmpReconnectLabel.textContent = isManualPending
+          ? (IS_EN ? 'Wait…' : 'Связь…')
+          : (IS_EN ? 'Reconnect' : 'Связь');
+      }
+    }
+    if (dom.btnSignalAmpPower) {
+      dom.btnSignalAmpPower.disabled = !isConnected;
+      dom.btnSignalAmpPower.classList.toggle('is-on', isConnected && !isStandby && !isWarming);
+      dom.btnSignalAmpPower.classList.toggle('is-standby', !isConnected || isStandby);
+      dom.btnSignalAmpPower.classList.toggle('is-warming', isWarming);
+      dom.btnSignalAmpPower.title = !isConnected
+        ? translateTextToEn('Нет связи с усилителем по TCP')
+        : translateTextToEn(
+          isStandby ? 'Включить усилитель' : 'Перевести усилитель в режим ожидания (Standby)'
+        );
+    }
+    if (dom.signalAmpPowerLabel) {
+      if (!isConnected) {
+        dom.signalAmpPowerLabel.textContent = IS_EN ? 'OFFLINE' : 'ОФЛАЙН';
+      } else if (isWarming) {
+        const rem = Math.max(0, Number(state.ampWarmupRemainingSec) || 0);
+        dom.signalAmpPowerLabel.textContent = rem > 0 ? `${rem}s` : 'WAKE…';
+      } else if (isStandby) {
+        dom.signalAmpPowerLabel.textContent = 'STANDBY';
+      } else {
+        dom.signalAmpPowerLabel.textContent = translateTextToEn('ВКЛ');
+      }
+    }
     if (dom.signalAmpVolumeBadge) {
-      dom.signalAmpVolumeBadge.textContent = state.ampMuted ? 'MUTE' : `${vol}%`;
+      const hideVolBadge = !isConnected || isStandby;
+      dom.signalAmpVolumeBadge.classList.toggle('hidden', hideVolBadge);
+      if (!hideVolBadge) {
+        dom.signalAmpVolumeBadge.textContent = state.ampMuted ? 'MUTE' : `${vol}%`;
+      }
     }
     if (dom.signalAmpDetails) {
-      let scNote = '';
+      let scLine = '';
       if (state.ampSoundCheckEnabled && state.ampSoundCheckGainDb !== null && state.ampSoundCheckGainDb !== undefined && !isNaN(state.ampSoundCheckGainDb)) {
         const gainVal = Number(state.ampSoundCheckGainDb);
         const gainSign = gainVal >= 0 ? '+' : '';
         const offVal = Number(state.ampSoundCheckOffset) || 0;
         const offSign = offVal >= 0 ? '+' : '';
         const baseVol = state.ampBaseVolume !== undefined ? Number(state.ampBaseVolume) : vol;
-        scNote = IS_EN
-          ? ` • SoundCheck ${gainSign}${gainVal.toFixed(1)} dB (${offSign}${offVal}%, base ${baseVol}%)`
-          : ` • SoundCheck ${gainSign}${gainVal.toFixed(1)} дБ (${offSign}${offVal}%, база ${baseVol}%)`;
+        scLine = IS_EN
+          ? `\nSoundCheck ${gainSign}${gainVal.toFixed(1)} dB (${offSign}${offVal}%, base ${baseVol}%)`
+          : `\nSoundCheck ${gainSign}${gainVal.toFixed(1)} дБ (${offSign}${offVal}%, база ${baseVol}%)`;
       } else if (state.ampSoundCheckEnabled) {
-        scNote = IS_EN ? ' • SoundCheck iTunNORM' : ' • SoundCheck iTunNORM';
+        scLine = '\nSoundCheck iTunNORM';
       }
-      dom.signalAmpDetails.textContent = state.ampConnected
-        ? (IS_EN ? `TCP Volume Control • Cap ${maxVol}%${scNote}` : `Управление громкостью по TCP • Лимит до ${maxVol}%${scNote}`)
-        : (IS_EN ? `Waiting for TCP connection • Cap ${maxVol}%${scNote}` : `Ожидание подключения по TCP • Лимит до ${maxVol}%${scNote}`);
+      const pwrNote = isWarming
+        ? (IS_EN ? ' • Warming up…' : ' • Прогрев…')
+        : (isStandby ? ' • Standby' : '');
+      const endpointNote = state.ampEndpoint ? ` (${state.ampEndpoint})` : '';
+      const connPrefix = ampConnLabel
+        ? (IS_EN ? `Input: ${ampConnLabel} • ` : `Вход: ${ampConnLabel} • `)
+        : '';
+      if (isConnected) {
+        dom.signalAmpDetails.textContent = IS_EN
+          ? `${connPrefix}TCP Volume & Power${endpointNote} • Cap ${maxVol}%${pwrNote}${scLine}`
+          : `${connPrefix}Управление громкостью и питанием по TCP${endpointNote} • Лимит до ${maxVol}%${pwrNote}${scLine}`;
+      } else {
+        const errText = formatLocalizedAmpOfflineReason(state.ampLastError);
+        const nextSec = state.ampNextRetrySec ? Number(state.ampNextRetrySec) : null;
+        const retryPart = attempt > 0
+          ? (nextSec
+            ? (IS_EN ? ` • retry #${attempt} (in ${nextSec}s)` : ` • попытка #${attempt} (через ${nextSec} с)`)
+            : (IS_EN ? ` • retry #${attempt}` : ` • попытка #${attempt}`))
+          : '';
+        const errLine = errText ? `\n${errText}` : '';
+        dom.signalAmpDetails.textContent = IS_EN
+          ? `${connPrefix}No TCP connection${endpointNote}${retryPart} • Cap ${maxVol}%${errLine}${scLine}`
+          : `${connPrefix}Нет подключения по TCP${endpointNote}${retryPart} • Лимит до ${maxVol}%${errLine}${scLine}`;
+      }
+    }
+  }
+
+  let ampOfflineGraceTimer = null;
+
+  function formatLocalizedAmpOfflineReason(rawErr) {
+    const clean = String(rawErr || '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (lower.includes('connection reset by peer') || lower.includes('сброшено усилителем') || lower.includes('error 54') || lower.includes('ошибка 54')) {
+      return IS_EN
+        ? 'Connection reset by amplifier (TCP slot occupied by another client or rebooting)'
+        : 'Соединение сброшено усилителем (TCP-слот занят другим клиентом или перезагрузка)';
+    }
+    if (lower.includes('connection refused') || lower.includes('отклонил подключение') || lower.includes('error 61') || lower.includes('ошибка 61')) {
+      return IS_EN
+        ? 'TCP port refused connection (amplifier powered off or Network Standby disabled)'
+        : 'TCP-порт отклонил подключение (усилитель выключен или отключён Network Standby)';
+    }
+    if (lower.includes('timed out') || lower.includes('таймаут') || lower.includes('время ожидания')) {
+      return IS_EN
+        ? 'Network connection timed out'
+        : 'Превышено время ожидания ответа по сети';
+    }
+    if (lower.includes('unreachable') || lower.includes('недоступен в локальной сети') || lower.includes('no route') || lower.includes('host is down')) {
+      return IS_EN
+        ? 'Amplifier unreachable on local network'
+        : 'Усилитель недоступен в локальной сети';
+    }
+    return IS_EN ? translateTextToEn(clean) : clean;
+  }
+
+  function syncAmpOfflineBannerUI() {
+    if (ampOfflineGraceTimer) {
+      clearTimeout(ampOfflineGraceTimer);
+      ampOfflineGraceTimer = null;
+    }
+    const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
+    if (!isExtAmpMode || !state.hasReceivedAmpStatusFromServer || state.ampConnected) {
+      if (dom.homeAmpOfflineBanner) dom.homeAmpOfflineBanner.classList.add('hidden');
+      if (dom.playerAmpOfflineBanner) dom.playerAmpOfflineBanner.classList.add('hidden');
+      return;
+    }
+
+    const now = Date.now();
+    const attempt = Math.max(0, Number(state.ampReconnectAttempt) || 0);
+    const hasConfirmedFailure = attempt >= 1 || Boolean(state.ampLastError);
+    const offlineElapsedMs = state.ampFirstDisconnectedSeenAt ? (now - state.ampFirstDisconnectedSeenAt) : 0;
+    if (!hasConfirmedFailure && offlineElapsedMs < 1300) {
+      if (dom.homeAmpOfflineBanner) dom.homeAmpOfflineBanner.classList.add('hidden');
+      if (dom.playerAmpOfflineBanner) dom.playerAmpOfflineBanner.classList.add('hidden');
+      ampOfflineGraceTimer = setTimeout(() => {
+        ampOfflineGraceTimer = null;
+        syncAmpOfflineBannerUI();
+      }, Math.max(120, 1320 - offlineElapsedMs));
+      return;
+    }
+
+    const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+    const endpoint = state.ampEndpoint ? String(state.ampEndpoint) : '';
+    const isManualPending = Boolean(state.ampManualReconnectPendingUntil && now < state.ampManualReconnectPendingUntil);
+    const errReason = formatLocalizedAmpOfflineReason(state.ampLastError);
+    const nextSec = state.ampNextRetrySec ? Number(state.ampNextRetrySec) : null;
+
+    if (dom.homeAmpOfflineBanner) {
+      dom.homeAmpOfflineBanner.classList.remove('hidden');
+    }
+    if (dom.homeAmpOfflineTitle) {
+      dom.homeAmpOfflineTitle.textContent = IS_EN
+        ? `No connection to ${brand}`
+        : `Нет связи с усилителем ${brand}`;
+    }
+    if (dom.homeAmpOfflineBadge) {
+      if (isManualPending) {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? 'CONNECTING…' : 'ПОДКЛЮЧЕНИЕ…';
+      } else if (state.ampReconnecting && attempt > 0) {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? `RETRY #${attempt}` : `ПОПЫТКА #${attempt}`;
+      } else {
+        dom.homeAmpOfflineBadge.textContent = IS_EN ? 'OFFLINE' : 'НЕТ СВЯЗИ';
+      }
+    }
+    if (dom.homeAmpOfflineSubtext) {
+      const line1Parts = [];
+      if (endpoint) {
+        line1Parts.push(`TCP ${endpoint}`);
+      }
+      if (isManualPending) {
+        line1Parts.push(IS_EN ? 'Reconnecting now…' : 'Выполняется повторное подключение…');
+      } else if (state.ampReconnecting && attempt > 0) {
+        line1Parts.push(
+          nextSec
+            ? (IS_EN ? `Auto-retry in ${nextSec}s` : `Автоповтор через ${nextSec} с`)
+            : (IS_EN ? 'Auto-reconnecting…' : 'Автоматическое переподключение…')
+        );
+      } else {
+        line1Parts.push(IS_EN ? 'Amplifier unreachable over TCP' : 'Усилитель не отвечает по TCP');
+      }
+      const line1 = line1Parts.join(' • ');
+      dom.homeAmpOfflineSubtext.textContent = errReason ? `${line1}\n${errReason}` : line1;
+    }
+    if (dom.btnHomeAmpReconnect) {
+      dom.btnHomeAmpReconnect.disabled = isManualPending;
+    }
+    if (dom.btnHomeAmpReconnectLabel) {
+      dom.btnHomeAmpReconnectLabel.textContent = isManualPending
+        ? (IS_EN ? 'Connecting…' : 'Подключение…')
+        : (IS_EN ? 'Reconnect' : 'Переподключить');
+    }
+    if (dom.playerAmpOfflineBanner) {
+      dom.playerAmpOfflineBanner.classList.add('hidden');
+    }
+  }
+
+  function syncAmpControlButtonsUI(isExtAmpMode) {
+    const ampInteractive = !isExtAmpMode || isExternalAmpVolumeInteractive();
+    const showStepBtns = Boolean(state.showVolumeStepButtons && (!state.lockVolume100 || isExtAmpMode));
+    [dom.btnVolStepDown, dom.btnVolStepUp, dom.standbyBtnVolDown, dom.standbyBtnVolUp].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('hidden', !showStepBtns);
+      btn.disabled = Boolean(isExtAmpMode && !ampInteractive);
+    });
+    [dom.btnVolumeMute, dom.standbyBtnVolumeMute, dom.volumeInput, dom.standbyVolumeInput].forEach((ctrl) => {
+      if (!ctrl) return;
+      ctrl.disabled = Boolean(isExtAmpMode && !ampInteractive);
+    });
+    if (dom.volumeSection) {
+      dom.volumeSection.classList.toggle('is-amp-disabled', Boolean(isExtAmpMode && !ampInteractive));
+    }
+    if (dom.standbyVolumeSection) {
+      dom.standbyVolumeSection.classList.toggle('is-amp-disabled', Boolean(isExtAmpMode && !ampInteractive));
     }
   }
 
   function renderVolumeUI() {
     const isExtAmpMode = Boolean(state.lockVolume100 && state.ampVolumeControlEnabled);
     const isDlnaHardwareVol = Boolean(state.isDlnaActive && !state.lockVolume100 && !isExtAmpMode);
+    const isUpnpNativeDsd = Boolean(
+      state.isDlnaActive && (state.isUpnpNativeDsd || state.dspActiveOutputTransport === 'upnp_native_dsd')
+    );
     syncSignalPathAmpNode();
+    syncAmpControlButtonsUI(isExtAmpMode);
+    syncAmpOfflineBannerUI();
 
     if (state.lockVolume100 && !isExtAmpMode) {
       if (dom.volumeSection) dom.volumeSection.classList.add('hidden');
       if (dom.standbyVolumeSection) dom.standbyVolumeSection.classList.add('hidden');
       if (dom.playerBottomNotice) {
-        dom.playerBottomNotice.textContent = state.isDlnaActive
-          ? translateTextToEn('Сетевой вывод BluOS / DLNA (Bit-Perfect PCM • 100%)')
-          : translateTextToEn('Прямой вывод CoreAudio (Bit-Perfect DAC • 100%)');
+        if (isUpnpNativeDsd && state.dspMode === 'sdm_dop') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP Native DSD Network Output (1-bit Bitstream • 100%)'
+            : 'Сетевой вывод UPnP Native DSD (1-бит поток • 100%)';
+        } else if (isUpnpNativeDsd && state.dspMode === 'hq_nos_pcm') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP HQ NOS PCM Network Output (24-bit WAV • 100%)'
+            : 'Сетевой вывод UPnP HQ NOS PCM (24-бит WAV • 100%)';
+        } else {
+          dom.playerBottomNotice.textContent = state.isDlnaActive
+            ? translateTextToEn('Сетевой вывод BluOS / DLNA (Bit-Perfect PCM • 100%)')
+            : translateTextToEn('Прямой вывод CoreAudio (Bit-Perfect DAC • 100%)');
+        }
       }
       return;
     }
@@ -284,7 +558,7 @@
       const maxVol = Math.max(1, Math.min(100, Number(state.ampMaxVolume) || 80));
       const vol = Math.max(0, Math.min(maxVol, Number(state.volume) || 0));
       const pct = Math.max(0, Math.min(100, (vol / maxVol) * 100));
-      const labelStr = state.ampMuted ? `${brand} • MUTE` : `${brand} • ${vol}%`;
+      const labelStr = `${vol}%`;
 
       if (dom.playerBottomNotice) {
         let scBadge = '';
@@ -334,9 +608,19 @@
     } else {
       const labelStr = `${state.volume}%`;
       if (dom.playerBottomNotice) {
-        dom.playerBottomNotice.textContent = isDlnaHardwareVol
-          ? 'Сетевой вывод BluOS / DLNA (Bit-Perfect PCM 100% • Аппаратная громкость плеера)'
-          : 'Прямой вывод CoreAudio (Регулируемая громкость)';
+        if (isDlnaHardwareVol && isUpnpNativeDsd && state.dspMode === 'sdm_dop') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP Native DSD Output (1-bit • Renderer Hardware Volume)'
+            : 'Сетевой вывод UPnP Native DSD (1-бит • Аппаратная громкость эндпоинта)';
+        } else if (isDlnaHardwareVol && isUpnpNativeDsd && state.dspMode === 'hq_nos_pcm') {
+          dom.playerBottomNotice.textContent = IS_EN
+            ? 'UPnP HQ NOS PCM Output (24-bit • Renderer Hardware Volume)'
+            : 'Сетевой вывод UPnP HQ NOS PCM (24-бит • Аппаратная громкость эндпоинта)';
+        } else {
+          dom.playerBottomNotice.textContent = isDlnaHardwareVol
+            ? 'Сетевой вывод BluOS / DLNA (Bit-Perfect PCM 100% • Аппаратная громкость плеера)'
+            : 'Прямой вывод CoreAudio (Регулируемая громкость)';
+        }
       }
       if (dom.volumeInput) {
         dom.volumeInput.max = '100';

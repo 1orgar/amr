@@ -94,6 +94,7 @@ extension PlaybackTransportController {
                     PlaybackStateStore.shared.latestUpcomingTracks = combined.count > 1 ? Array(combined[1...]) : []
                     PlaybackStateStore.shared.latestHistoryTracks = []
                     PlaybackStateStore.shared.lastShuffleSetTime = Date()
+                    PlaybackStateStore.shared.bumpQueueRevisionLocked()
                     return PlaybackStateStore.shared.playbackGeneration
                 }
                 if let app = MusicAppProvider.shared.getMusicApp() {
@@ -118,6 +119,7 @@ extension PlaybackTransportController {
         var prestageInfo: (nextIdx: Int, gen: UInt64)? = nil
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.isShuffleQueueActive = enabled
+            PlaybackStateStore.shared.bumpQueueRevisionLocked()
             if !enabled {
                 PlaybackStateStore.shared.activeShuffledQueue.removeAll()
                 PlaybackStateStore.shared.activeShuffledIndex = 0
@@ -280,9 +282,10 @@ extension PlaybackTransportController {
             return !rejectedRadioAll
         }
 
-        // During radio playback, never mutate Music.app's native repeat mode to `one` (which is ignored or can halt station streaming);
+        // During radio playback or while Stop After Current is armed, never mutate Music.app's native repeat mode to `one`/`all`;
         // Radio Repeat-One is handled cleanly by seeking the active radio track to `0:00` before track end.
-        let musicAppMode = (isRadio || (isCustomQueue && validMode == "all")) ? "off" : validMode
+        let stopAfter = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.stopAfterCurrentTrack }
+        let musicAppMode = (isRadio || stopAfter || (isCustomQueue && validMode == "all")) ? "off" : validMode
         if !isRadio {
             _ = SystemMusicPlayerBridge.shared.setRepeatMode(musicAppMode)
         }
@@ -321,6 +324,60 @@ extension PlaybackTransportController {
         PlayerStatusEngine.shared.updateCachedRepeatMode(validMode)
         WebSocketServer.shared.broadcastStatus(includeQueue: false)
         return !rejectedRadioAll
+    }
+
+    public func setStopAfterCurrent(_ explicitEnabled: Bool? = nil) -> Bool {
+        let (applied, isCustomQueue, isRadio, repMode, cachedTrack) = PlaybackStateStore.shared.withLock {
+            () -> (Bool, Bool, Bool, String, TrackInfo?) in
+            let nextVal = explicitEnabled ?? !PlaybackStateStore.shared.stopAfterCurrentTrack
+            PlaybackStateStore.shared.stopAfterCurrentTrack = nextVal
+            if !nextVal {
+                PlaybackStateStore.shared.stopAfterCurrentPinnedTrack = nil
+            }
+            PlaybackStateStore.shared.bumpQueueRevisionLocked()
+            let isCustom = PlaybackStateStore.shared.isCustomQueuePlayback && !PlaybackStateStore.shared.activeCustomQueue.isEmpty
+            let radio = PlaybackStateStore.shared.isRadioPlayback || (PlaybackStateStore.shared.lastPlayerStatusCache?.status.isRadio == true)
+            let curTrack = PlaybackStateStore.shared.lastPlayerStatusCache?.status.track
+            return (nextVal, isCustom, radio, PlaybackStateStore.shared.repeatMode, curTrack)
+        }
+
+        if applied {
+            BitPerfectLogMonitor.shared.clearPendingNextTrackFormat()
+            if !isCustomQueue {
+                let candidate = cachedTrack ?? (PlaybackRouter.shared.isTestingEnvironment ? nil : PlayerStatusEngine.shared.getPlayerStatus().track)
+                if let t = candidate, !t.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    PlaybackStateStore.shared.withLock {
+                        if PlaybackStateStore.shared.stopAfterCurrentTrack {
+                            PlaybackStateStore.shared.stopAfterCurrentPinnedTrack = t
+                        }
+                    }
+                    if isRadio && t.duration <= 0 && !PlaybackRouter.shared.isTestingEnvironment {
+                        QueueManager.shared.resolveRadioPinnedTrackDurationIfNeeded(name: t.name, artist: t.artist)
+                    }
+                }
+            }
+            QueueManager.shared.startQueueMonitoring()
+        }
+
+        PlaybackStateStore.shared.invalidateQueueCache()
+        PlaybackStateStore.shared.invalidateStatusCache()
+
+        if !PlaybackRouter.shared.isTestingEnvironment {
+            let targetMusicAppRepeat = (applied || isRadio || (isCustomQueue && repMode == "all")) ? "off" : repMode
+            if !isRadio {
+                _ = SystemMusicPlayerBridge.shared.setRepeatMode(targetMusicAppRepeat)
+            }
+            if let app = MusicAppProvider.shared.getMusicApp() {
+                var rMode: MusicERpt = .off
+                if targetMusicAppRepeat == "all" { rMode = .all }
+                else if targetMusicAppRepeat == "one" { rMode = .one }
+                app.songRepeat = rMode
+            }
+            WebSocketServer.shared.broadcastStatus(includeQueue: true)
+        }
+
+        NSLog("[PlaybackTransportController] ⏸ Stop After Current Track: %@", applied ? "ARMED" : "OFF")
+        return applied
     }
 
     public func toggleFavorite() -> Bool {

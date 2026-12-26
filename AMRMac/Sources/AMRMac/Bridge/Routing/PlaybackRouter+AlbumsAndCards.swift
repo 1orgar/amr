@@ -20,8 +20,19 @@ extension PlaybackRouter {
     }
 
     public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false, source: String? = nil) async -> Bool {
+        let shouldGateAlbumTeardown = !isTestingEnvironment && urlOpener == nil
+        var handedOffTeardownGate = false
+        if shouldGateAlbumTeardown {
+            BitPerfectLogMonitor.shared.beginExplicitTrackSwitch()
+        } else {
+            BitPerfectLogMonitor.shared.resetTrackState()
+        }
+        defer {
+            if shouldGateAlbumTeardown && !handedOffTeardownGate {
+                BitPerfectLogMonitor.shared.endExplicitTrackSwitch(trackKey: nil)
+            }
+        }
         _ = AppleScriptExecutor.shared.execute("tell application \"Music\" to stop")
-        BitPerfectLogMonitor.shared.resetTrackState()
         let expectedGen: UInt64 = PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.playbackGeneration &+= 1
             PlaybackStateStore.shared.isStagingCloudTrack = false
@@ -113,6 +124,7 @@ extension PlaybackRouter {
         let searchStartIdx = shuffle ? pinnedStartIdx : max(0, pinnedStartIdx)
 
         if !albumTracks.isEmpty && (MusicKitManager.shared.hasUserToken || albumTracks.contains(where: { $0.isLocal == true })) {
+            handedOffTeardownGate = true
             return await playSearchResults(tracks: albumTracks, startIndex: searchStartIdx, shuffle: shuffle, queueName: qName, incrementGeneration: false)
         }
 
@@ -139,6 +151,13 @@ extension PlaybackRouter {
                 return false
             }
             _ = AppleScriptExecutor.shared.execute("tell application \"Music\" to play")
+            if shouldGateAlbumTeardown {
+                handedOffTeardownGate = true
+                BitPerfectLogMonitor.shared.preLockExpectedTrackDuringExplicitSwitch(
+                    trackKey: nil,
+                    maxPostPlayTeardownSuppression: 0.22
+                )
+            }
             if !albumTracks.isEmpty {
                 applyLoadedAlbumQueueState(
                     albumTracks: albumTracks,

@@ -170,7 +170,13 @@ extension LibraryService {
                     let isFileTrack = (trackClassCode == 0x63466C54)
                     let dateAddedVal = datesDesc?.atIndex(i)?.dateValue?.timeIntervalSince1970
 
-                    if isValidTrack(name: tName, artist: tArtist, duration: dur) {
+                    if isValidTrack(name: tName, artist: tArtist, duration: dur),
+                       !LibraryDeletionTombstoneStore.shared.isTrackTombstoned(
+                           name: tName,
+                           artist: tArtist,
+                           album: tAlbum,
+                           dateAdded: dateAddedVal
+                       ) {
                         if dbId > 0 {
                             PlaybackStateStore.shared.setTrackMetadata(id: dbId, name: tName, artist: tArtist, album: tAlbum)
                         }
@@ -263,11 +269,204 @@ extension LibraryService {
         return out
     }
 
+    private static func songsMatchOptimistic(_ lhs: TrackInfo, _ rhs: TrackInfo) -> Bool {
+        let lCat = (lhs.catalogId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rCat = (rhs.catalogId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !lCat.isEmpty && !rCat.isEmpty && lCat.caseInsensitiveCompare(rCat) == .orderedSame {
+            return true
+        }
+        let lNum = lhs.numericId ?? Int(lhs.id) ?? 0
+        let rNum = rhs.numericId ?? Int(rhs.id) ?? 0
+        if lNum >= 10_000_000 && lNum == rNum {
+            return true
+        }
+        let ln = normalizeMatchingTitle(lhs.name)
+        let rn = normalizeMatchingTitle(rhs.name)
+        guard !ln.isEmpty, ln == rn else { return false }
+        if lNum > 0 && rNum > 0 && lNum == rNum {
+            return true
+        }
+        let la = normalizedArtistName(lhs.artist)
+        let ra = normalizedArtistName(rhs.artist)
+        if la.isEmpty || ra.isEmpty {
+            return true
+        }
+        return la == ra || artistMatchesLibraryTarget(trackArtist: lhs.artist, targetArtist: rhs.artist)
+            || artistMatchesLibraryTarget(trackArtist: rhs.artist, targetArtist: lhs.artist)
+    }
+
+    public func recordOptimisticallyAddedSong(
+        id: String? = nil,
+        trackId: Int? = nil,
+        name: String?,
+        artist: String?,
+        album: String? = nil,
+        url: String? = nil
+    ) {
+        let cleanId = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var cleanAlbum = album?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var duration = 0.0
+        var artworkUrl = ""
+
+        if let cur = PlaybackStateStore.shared.withLock({ PlaybackStateStore.shared.lastPlayerStatusCache?.status.track }) {
+            let curMatchesId = (!cleanId.isEmpty && (cur.id == cleanId || cur.catalogId == cleanId || (cur.numericId.map(String.init) == cleanId)))
+                || (trackId != nil && trackId! > 0 && (cur.numericId == trackId || Int(cur.id) == trackId))
+            let curMatchesTitle = !cleanName.isEmpty
+                && Self.normalizeMatchingTitle(cur.name) == Self.normalizeMatchingTitle(cleanName)
+                && (cleanArtist.isEmpty || Self.normalizedArtistName(cur.artist) == Self.normalizedArtistName(cleanArtist))
+            if curMatchesId || curMatchesTitle {
+                if cleanName.isEmpty { cleanName = cur.name }
+                if cleanArtist.isEmpty { cleanArtist = cur.artist }
+                if cleanAlbum.isEmpty { cleanAlbum = cur.album }
+                duration = cur.duration
+                artworkUrl = cur.artworkUrl
+            }
+        }
+
+        var resolvedCatalogId: String? = nil
+        if let num = Int(cleanId), num >= 10_000_000 {
+            resolvedCatalogId = cleanId
+        } else if let tid = trackId, tid >= 10_000_000 {
+            resolvedCatalogId = "\(tid)"
+        } else if cleanId.hasPrefix("i.") {
+            resolvedCatalogId = cleanId
+        }
+
+        LibraryDeletionTombstoneStore.shared.clearForAddedTrack(
+            catalogId: resolvedCatalogId,
+            name: cleanName.isEmpty ? nil : cleanName,
+            artist: cleanArtist.isEmpty ? nil : cleanArtist,
+            album: cleanAlbum.isEmpty ? nil : cleanAlbum
+        )
+
+        guard !cleanName.isEmpty else { return }
+        if artworkUrl.isEmpty,
+           let cachedArt = MusicKitManager.shared.getCachedTrackArtwork(name: cleanName, artist: cleanArtist, album: cleanAlbum),
+           !cachedArt.isEmpty {
+            artworkUrl = cachedArt
+        }
+        if artworkUrl.isEmpty {
+            let encN = cleanName.amrQueryValueEncoded
+            let encA = cleanArtist.amrQueryValueEncoded
+            let encAl = cleanAlbum.amrQueryValueEncoded
+            artworkUrl = "/api/artwork/search?name=\(encN)&artist=\(encA)&album=\(encAl)"
+        }
+
+        let effectiveId = resolvedCatalogId ?? (!cleanId.isEmpty ? cleanId : (trackId.map(String.init) ?? UUID().uuidString))
+        let now = Date()
+        let entry = TrackInfo(
+            id: effectiveId,
+            numericId: trackId,
+            name: cleanName,
+            artist: cleanArtist,
+            album: cleanAlbum,
+            duration: duration,
+            hasArtwork: !artworkUrl.isEmpty,
+            artworkUrl: artworkUrl,
+            favorited: false,
+            isLocal: true,
+            dateAdded: now.timeIntervalSince1970,
+            url: url,
+            catalogId: resolvedCatalogId
+        )
+
+        lock.lock()
+        recentlyAddedLibrarySongs.removeAll {
+            now.timeIntervalSince($0.addedAt) >= Self.recentlyAddedSongTTL || Self.songsMatchOptimistic($0.song, entry)
+        }
+        recentlyAddedLibrarySongs.insert((addedAt: now, song: entry), at: 0)
+        if recentlyAddedLibrarySongs.count > 100 {
+            recentlyAddedLibrarySongs = Array(recentlyAddedLibrarySongs.prefix(100))
+        }
+        lock.unlock()
+    }
+
+    public func clearRecentlyAddedSongsForTesting() {
+        lock.lock()
+        recentlyAddedLibrarySongs.removeAll()
+        lock.unlock()
+    }
+
+    @discardableResult
+    internal func removeOptimisticallyAddedSongs(
+        matchingId: String? = nil,
+        trackId: Int? = nil,
+        name: String? = nil,
+        artist: String? = nil,
+        albumOnly: String? = nil,
+        artistOnly: String? = nil
+    ) -> Int {
+        let cleanId = matchingId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanAlbOnly = albumOnly?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanArtOnly = artistOnly?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        lock.lock()
+        defer { lock.unlock() }
+        guard !recentlyAddedLibrarySongs.isEmpty else { return 0 }
+        let before = recentlyAddedLibrarySongs.count
+        recentlyAddedLibrarySongs.removeAll { item in
+            let s = item.song
+            if !cleanArtOnly.isEmpty {
+                return Self.artistMatchesLibraryTarget(trackArtist: s.artist, targetArtist: cleanArtOnly)
+            }
+            if !cleanAlbOnly.isEmpty {
+                return MusicKitManager.albumMatches(s.album, s.artist, cleanAlbOnly, cleanArtist)
+            }
+            if !cleanId.isEmpty && (s.id == cleanId || s.catalogId == cleanId) {
+                return true
+            }
+            if let tid = trackId, tid > 0, (s.numericId == tid || Int(s.id) == tid) {
+                return true
+            }
+            if !cleanName.isEmpty {
+                let probe = TrackInfo(
+                    id: cleanId,
+                    numericId: trackId,
+                    name: cleanName,
+                    artist: cleanArtist,
+                    album: ""
+                )
+                return Self.songsMatchOptimistic(s, probe)
+            }
+            return false
+        }
+        return before - recentlyAddedLibrarySongs.count
+    }
+
     public func getLibrarySongs(forceRefresh: Bool = false) -> [TrackInfo] {
         let raw = fetchRawLibrarySongs(forceRefresh: forceRefresh)
         let stagedIds = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.stagedTemporaryTrackDbIds }
         let filtered = Self.filterOutStagedTracks(raw, stagedIds: stagedIds)
-        return Self.upgradeTrackArtworksFromCache(filtered)
+        var upgraded = Self.upgradeTrackArtworksFromCache(filtered)
+
+        let now = Date()
+        let optimistic: [TrackInfo] = lock.withLock {
+            guard !recentlyAddedLibrarySongs.isEmpty else { return [] }
+            recentlyAddedLibrarySongs.removeAll { entry in
+                now.timeIntervalSince(entry.addedAt) >= Self.recentlyAddedSongTTL
+                    || upgraded.contains(where: { Self.songsMatchOptimistic($0, entry.song) })
+            }
+            return recentlyAddedLibrarySongs.map(\.song)
+        }
+        if !optimistic.isEmpty {
+            let validOptimistic = optimistic.filter { song in
+                !LibraryDeletionTombstoneStore.shared.isTrackTombstoned(
+                    catalogId: song.catalogId,
+                    name: song.name,
+                    artist: song.artist,
+                    album: song.album,
+                    dateAdded: song.dateAdded
+                ) && !upgraded.contains(where: { Self.songsMatchOptimistic($0, song) })
+            }
+            if !validOptimistic.isEmpty {
+                upgraded.insert(contentsOf: validOptimistic, at: 0)
+            }
+        }
+        return upgraded
     }
 
     internal func getSubscriptionPlaylistSongs() -> [TrackInfo] {

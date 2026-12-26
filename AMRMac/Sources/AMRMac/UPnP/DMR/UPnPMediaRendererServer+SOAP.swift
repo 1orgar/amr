@@ -369,6 +369,7 @@ extension UPnPMediaRendererServer {
         case "GetMute":
             let status = getStatus()
             let isDLNAMuted = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isDLNAMuted }
+                || DLNADiscoveryManager.shared.isRendererMuted
             let isMutedBool = ExternalAmpTCPController.shared.isActive
                 ? ExternalAmpTCPController.shared.isMuted
                 : (isDLNAMuted || status.volume == 0)
@@ -437,13 +438,18 @@ extension UPnPMediaRendererServer {
                 PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.preDLNAVolume = curVol }
             }
             PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.isDLNAMuted = true }
+            if DLNADiscoveryManager.shared.hasActiveRenderer {
+                AudioProcessTapService.shared.setMutingGuardZeroFill(true)
+            }
             _ = MusicBridge.shared.setVolume(0)
         } else {
             let savedPreDLNA = PlaybackStateStore.shared.withLock { () -> Int in
                 PlaybackStateStore.shared.isDLNAMuted = false
                 return PlaybackStateStore.shared.preDLNAVolume
             }
-            AudioProcessTapService.shared.setMutingGuardZeroFill(false)
+            if !CoreAudioDeviceManager.shared.isMutingGuardActive && !DLNADiscoveryManager.shared.isRendererMuted {
+                AudioProcessTapService.shared.setMutingGuardZeroFill(false)
+            }
             let restoreVol = stateLock.withLock { preMuteVolume }
             let targetVol = restoreVol > 0 ? restoreVol : savedPreDLNA
             _ = MusicBridge.shared.setVolume(targetVol > 0 ? targetVol : 50)

@@ -25,7 +25,13 @@ public final class AppleScriptExecutor: @unchecked Sendable {
     private var testPinnedKeys = Set<String>()
     private var testDynamicKeys = Set<String>()
     private var testDynamicOrder: [String] = []
+    private var _mockDescriptorProviderForTesting: (@Sendable (String) -> NSAppleEventDescriptor?)? = nil
     private let testCacheLock = NSLock()
+
+    internal var mockDescriptorProviderForTesting: (@Sendable (String) -> NSAppleEventDescriptor?)? {
+        get { testCacheLock.withLock { _mockDescriptorProviderForTesting } }
+        set { testCacheLock.withLock { _mockDescriptorProviderForTesting = newValue } }
+    }
 
     private final class ExecutionBox: @unchecked Sendable {
         var descriptor: NSAppleEventDescriptor?
@@ -52,7 +58,10 @@ public final class AppleScriptExecutor: @unchecked Sendable {
         maxWait: TimeInterval = 2.4,
         reportTimeout: Bool = true
     ) -> NSAppleEventDescriptor? {
-        if PlaybackRouter.shared.isTestingEnvironment {
+        if let mockProvider = mockDescriptorProviderForTesting {
+            return mockProvider(source)
+        }
+        if PlaybackRouter.shared.isTestingEnvironment || AppStorageProvider.isRunningUnderXCTest {
             return nil
         }
         if (!MusicAppProvider.shared.isMusicAppRunning || !MusicAppLifecycleManager.shared.isHealthy) && source.contains("tell application \"Music\"") {

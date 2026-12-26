@@ -10,7 +10,18 @@
 
 import Foundation
 import CoreAudio
+import CAtomicPrimitives
 import Darwin
+
+/// Режим атомарного бесщелчкового перехода `DoP -> PCM` непосредственно в `RealtimeIOProc` перед остановкой потока / сменой кварца.
+public enum HALTransitionOverrideMode: UInt32, Sendable {
+    /// Штатное чтение из `SPSCRingRawView`.
+    case normal = 0
+    /// Мягкая посадка DSD DoP (`0x69` нейтральная DSD-тишина `0.000 V DC` с непрерывными маркерами `0x05/0xFA`, без чтения кольца и без инкремента `underrunCount`).
+    case dopZeroDCSettle = 1
+    /// Принудительный сброс аппаратной защёлки DoP USB ЦАП (`0x00000000` PCM-нули с MSB = `0x00` на стабильном клоке до `AudioDeviceStop` / переключения кварца `45.1584 <-> 49.1520 МГц`).
+    case pcmZeroUnlatch = 2
+}
 
 /// Физический формат контейнера выходного потока CoreAudio HAL.
 public enum HALPhysicalStreamFormat: UInt32, Sendable {
@@ -45,6 +56,18 @@ public struct RealtimeIOContext {
     public let scratchWordCapacity: Int
     /// Счётчик вызовов IOProc для телеметрии.
     public var callbackTickCount: UInt64 = 0
+    /// Атомарный флаг переходного режима `HALTransitionOverrideMode.rawValue` (`0` = normal, `1` = DoP 0x69 settle, `2` = PCM 0x00 unlatch).
+    public var transitionOverrideMode: UInt32 = 0
+    /// Последняя пара реально выданных в ЦАП 32-битных PCM-сэмплов (`isDoP == false`) для C1-гладкого (0-click) увода в `0x00000000`
+    /// при остановке потока / смене кварцевой сетки (`pcmZeroUnlatch`) и при опустошении кольца.
+    public var lastRenderedPCML: Int32 = 0
+    public var lastRenderedPCMR: Int32 = 0
+    public var negotiatedSampleRateHz: UInt32 = 768_000
+
+    @usableFromInline
+    internal static let callbackTickCountByteOffset: Int = MemoryLayout<RealtimeIOContext>.offset(of: \.callbackTickCount)!
+    @usableFromInline
+    internal static let transitionOverrideByteOffset: Int = MemoryLayout<RealtimeIOContext>.offset(of: \.transitionOverrideMode)!
 
     public init(scratchStereoFrames: Int = 8192) {
         let words = max(2048, scratchStereoFrames * 2)
@@ -63,6 +86,54 @@ public struct RealtimeIOContext {
     }
 }
 
+public extension UnsafeMutablePointer where Pointee == RealtimeIOContext {
+    @inlinable
+    var callbackTickCountAtomicPtr: UnsafeMutablePointer<UInt64> {
+        UnsafeMutableRawPointer(self)
+            .advanced(by: RealtimeIOContext.callbackTickCountByteOffset)
+            .assumingMemoryBound(to: UInt64.self)
+    }
+
+    @inlinable
+    var transitionOverrideAtomicPtr: UnsafeMutablePointer<UInt32> {
+        UnsafeMutableRawPointer(self)
+            .advanced(by: RealtimeIOContext.transitionOverrideByteOffset)
+            .assumingMemoryBound(to: UInt32.self)
+    }
+}
+
+@usableFromInline
+@inline(__always)
+internal func smoothstepTaperInterleavedPCMToZero(
+    dstInt32: UnsafeMutablePointer<Int32>,
+    frameCount: Int,
+    rampLimit: Int,
+    startL: Int32,
+    startR: Int32
+) {
+    guard frameCount > 0 else { return }
+    if startL == 0 && startR == 0 {
+        memset(dstInt32, 0, frameCount &* 2 &* MemoryLayout<Int32>.stride)
+        return
+    }
+    let rampFrames = min(frameCount, max(1, rampLimit))
+    let sL = Int64(startL)
+    let sR = Int64(startR)
+    let n = Int64(rampFrames)
+    let denom = n &* n &* n // <= 512^3 = 134_217_728 (|sL * num| <= 2.88e17 << Int64.max)
+    for f in 0..<rampFrames {
+        let u = n &- Int64(f &+ 1)
+        let num = u &* u &* (3 &* n &- 2 &* u)
+        let base = f &<< 1
+        dstInt32[base] = Int32(truncatingIfNeeded: (sL &* num) / denom)
+        dstInt32[base &+ 1] = Int32(truncatingIfNeeded: (sR &* num) / denom)
+    }
+    if rampFrames < frameCount {
+        let rem = frameCount - rampFrames
+        memset(dstInt32.advanced(by: rampFrames &* 2), 0, rem &* 2 &* MemoryLayout<Int32>.stride)
+    }
+}
+
 /// Zero-ARC версия заполнения `stereoFrames` интерливированных пар `Int32` напрямую через `SPSCRingRawView`.
 @usableFromInline
 @inline(__always)
@@ -71,12 +142,54 @@ internal func fillAndStampInterleavedS32FromRingView(
     dstInt32: UnsafeMutablePointer<Int32>,
     stereoFrames: Int,
     isDoP: Bool,
-    dopState: inout DoPPackerState
+    dopState: inout DoPPackerState,
+    overrideMode: UInt32 = 0,
+    lastPCML: inout Int32,
+    lastPCMR: inout Int32
 ) {
+    if overrideMode == HALTransitionOverrideMode.pcmZeroUnlatch.rawValue {
+        if !isDoP && (lastPCML != 0 || lastPCMR != 0) {
+            smoothstepTaperInterleavedPCMToZero(
+                dstInt32: dstInt32,
+                frameCount: stereoFrames,
+                rampLimit: 512,
+                startL: lastPCML,
+                startR: lastPCMR
+            )
+            lastPCML = 0
+            lastPCMR = 0
+        } else {
+            memset(dstInt32, 0, stereoFrames &* 2 &* MemoryLayout<Int32>.stride)
+            lastPCML = 0
+            lastPCMR = 0
+        }
+        return
+    }
+    if overrideMode == HALTransitionOverrideMode.dopZeroDCSettle.rawValue {
+        lastPCML = 0
+        lastPCMR = 0
+        if isDoP {
+            var alt = dopState.altMarker
+            for f in 0..<stereoFrames {
+                let word: Int32 = alt ? DoPPackerState.silenceFrameFA : DoPPackerState.silenceFrame05
+                alt.toggle()
+                let base = f &<< 1
+                dstInt32[base] = word
+                dstInt32[base &+ 1] = word
+            }
+            dopState.altMarker = alt
+        } else {
+            memset(dstInt32, 0, stereoFrames &* 2 &* MemoryLayout<Int32>.stride)
+        }
+        return
+    }
+
     let readWords = ringView?.read(into: dstInt32, count: stereoFrames &* 2) ?? 0
     let readFrames = readWords >> 1
 
     if isDoP {
+        lastPCML = 0
+        lastPCMR = 0
         var alt = dopState.altMarker
         // 1. Нормализуем маркеры всех прочитанных из кольца DoP-фреймов под непрерывную фазу IOProc
         for f in 0..<readFrames {
@@ -99,10 +212,18 @@ internal func fillAndStampInterleavedS32FromRingView(
             }
         }
         dopState.altMarker = alt
-    } else if readFrames < stereoFrames {
-        let missingFrames = stereoFrames - readFrames
-        let tailPtr = dstInt32.advanced(by: readFrames &* 2)
-        memset(tailPtr, 0, missingFrames &* 2 &* MemoryLayout<Int32>.stride)
+    } else {
+        if readFrames < stereoFrames {
+            let missingFrames = stereoFrames - readFrames
+            let tailPtr = dstInt32.advanced(by: readFrames &* 2)
+            memset(tailPtr, 0, missingFrames &* 2 &* MemoryLayout<Int32>.stride)
+            lastPCML = 0
+            lastPCMR = 0
+        } else if readFrames > 0 {
+            let lastBase = (readFrames &- 1) &<< 1
+            lastPCML = dstInt32[lastBase]
+            lastPCMR = dstInt32[lastBase &+ 1]
+        }
     }
 }
 
@@ -114,14 +235,20 @@ internal func fillAndStampInterleavedS32FromRing(
     dstInt32: UnsafeMutablePointer<Int32>,
     stereoFrames: Int,
     isDoP: Bool,
-    dopState: inout DoPPackerState
+    dopState: inout DoPPackerState,
+    overrideMode: UInt32 = 0
 ) {
+    var dummyL: Int32 = 0
+    var dummyR: Int32 = 0
     fillAndStampInterleavedS32FromRingView(
         ringView: ring?.rawView,
         dstInt32: dstInt32,
         stereoFrames: stereoFrames,
         isDoP: isDoP,
-        dopState: &dopState
+        dopState: &dopState,
+        overrideMode: overrideMode,
+        lastPCML: &dummyL,
+        lastPCMR: &dummyR
     )
 }
 
@@ -156,9 +283,10 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
     }
 
     let ctxPtr = clientRaw.assumingMemoryBound(to: RealtimeIOContext.self)
-    ctxPtr.pointee.callbackTickCount &+= 1
+    _ = amr_atomic_inc_u64_relaxed(ctxPtr.callbackTickCountAtomicPtr)
 
-    let isDoP = (ctxPtr.pointee.isDoPModeFlag != 0)
+    let overrideMode = amr_atomic_load_u32_acquire(ctxPtr.transitionOverrideAtomicPtr)
+    let isDoP = (ctxPtr.pointee.isDoPModeFlag != 0) && (overrideMode != HALTransitionOverrideMode.pcmZeroUnlatch.rawValue)
     let format = HALPhysicalStreamFormat(rawValue: ctxPtr.pointee.physicalFormatRaw) ?? .signedInt32LE
     let ringView = ctxPtr.pointee.ringView
 
@@ -181,8 +309,12 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
                 dstInt32: dstInt32,
                 stereoFrames: stereoFrames,
                 isDoP: isDoP,
-                dopState: &ctxPtr.pointee.fallbackDoPState
+                dopState: &ctxPtr.pointee.fallbackDoPState,
+                overrideMode: overrideMode,
+                lastPCML: &ctxPtr.pointee.lastRenderedPCML,
+                lastPCMR: &ctxPtr.pointee.lastRenderedPCMR
             )
+            amr_sdmp_push_interleaved_i32(3, ctxPtr.pointee.negotiatedSampleRateHz, isDoP ? 1 : 0, dstInt32, Int32(stereoFrames))
             zeroRemainingBytes(outData, writtenBytes: stereoFrames * 2 * MemoryLayout<Int32>.stride, totalByteSize: byteSize)
 
         case .signedInt24PackedLE:
@@ -197,8 +329,12 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
                 dstInt32: scratch,
                 stereoFrames: stereoFrames,
                 isDoP: isDoP,
-                dopState: &ctxPtr.pointee.fallbackDoPState
+                dopState: &ctxPtr.pointee.fallbackDoPState,
+                overrideMode: overrideMode,
+                lastPCML: &ctxPtr.pointee.lastRenderedPCML,
+                lastPCMR: &ctxPtr.pointee.lastRenderedPCMR
             )
+            amr_sdmp_push_interleaved_i32(3, ctxPtr.pointee.negotiatedSampleRateHz, isDoP ? 1 : 0, scratch, Int32(stereoFrames))
             let dstUInt8 = outData.assumingMemoryBound(to: UInt8.self)
             DoPPackerState.convertS32ToPacked24LE(
                 from: scratch,
@@ -220,8 +356,12 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
                 dstInt32: scratch,
                 stereoFrames: stereoFrames,
                 isDoP: isDoP,
-                dopState: &ctxPtr.pointee.fallbackDoPState
+                dopState: &ctxPtr.pointee.fallbackDoPState,
+                overrideMode: overrideMode,
+                lastPCML: &ctxPtr.pointee.lastRenderedPCML,
+                lastPCMR: &ctxPtr.pointee.lastRenderedPCMR
             )
+            amr_sdmp_push_interleaved_i32(3, ctxPtr.pointee.negotiatedSampleRateHz, isDoP ? 1 : 0, scratch, Int32(stereoFrames))
             let dstInt32 = outData.assumingMemoryBound(to: Int32.self)
             for i in 0..<(stereoFrames * 2) {
                 dstInt32[i] = scratch[i] >> 8
@@ -241,8 +381,12 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
                 dstInt32: scratch,
                 stereoFrames: stereoFrames,
                 isDoP: isDoP,
-                dopState: &ctxPtr.pointee.fallbackDoPState
+                dopState: &ctxPtr.pointee.fallbackDoPState,
+                overrideMode: overrideMode,
+                lastPCML: &ctxPtr.pointee.lastRenderedPCML,
+                lastPCMR: &ctxPtr.pointee.lastRenderedPCMR
             )
+            amr_sdmp_push_interleaved_i32(3, ctxPtr.pointee.negotiatedSampleRateHz, isDoP ? 1 : 0, scratch, Int32(stereoFrames))
             let dstFloat = outData.assumingMemoryBound(to: Float.self)
             if isDoP {
                 // Точное биективное отображение 24-битного слова DoP в мантиссу IEEE-754 Float32 (2^-23 без ошибки округления)
@@ -286,7 +430,10 @@ public let realtimeHALAudioIOProc: AudioDeviceIOProc = { (
             dstInt32: scratch,
             stereoFrames: stereoFrames,
             isDoP: isDoP,
-            dopState: &ctxPtr.pointee.fallbackDoPState
+            dopState: &ctxPtr.pointee.fallbackDoPState,
+            overrideMode: overrideMode,
+            lastPCML: &ctxPtr.pointee.lastRenderedPCML,
+            lastPCMR: &ctxPtr.pointee.lastRenderedPCMR
         )
 
         switch format {

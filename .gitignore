@@ -32,6 +32,8 @@ scratch/
 .system_generated/
 *.tmp
 *.log
+docs/SDM-CTL-*.md
+docs/SDM-LAB-AUDIO-*.md
 
 # Sensitive Keys & Credentials (Security)
 AuthKey_*.p8

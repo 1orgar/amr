@@ -188,6 +188,25 @@
         }
       });
 
+      if (key === 'mixes' && typeof attachPlaylistCardContextMenu === 'function') {
+        attachPlaylistCardContextMenu(tile, {
+          id: item.id || '',
+          name: itemName,
+          url: item.url || '',
+          artwork_url: artUrl,
+          track_count: Number(item.track_count || item.trackCount || 0),
+          curator_name: itemSub
+        }, 'home-grid');
+      } else if (key === 'albums' && typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(tile, {
+          id: `${item.id || ''}`,
+          name: itemName,
+          artist: itemSub,
+          artwork: artUrl,
+          url: item.url || ''
+        }, 'home-grid', 'catalog');
+      }
+
       dom.sectionTilesGrid.appendChild(tile);
     });
   }
@@ -250,6 +269,15 @@
       const art = getArtworkSrc(t);
       const dur = t.duration ? formatTime(t.duration) : '';
 
+      const normalizedRecentTrack = {
+        ...t,
+        id: `${t.id || ''}`,
+        name: t.name || '',
+        artist: t.artist || '',
+        album: t.album || '',
+        artwork: art
+      };
+
       row.innerHTML = `
         <span class="track-index-num">${idx + 1}</span>
         <img class="track-thumb" src="${escapeHtml(art)}" alt="" loading="lazy" data-fallback-icon="apple-touch-icon.svg">
@@ -258,14 +286,10 @@
           <span class="track-row-artist">${escapeHtml(t.artist || '')}${t.album ? ' &bull; ' + escapeHtml(t.album) : ''}</span>
         </div>
         ${dur ? `<span class="track-row-dur">${dur}</span>` : ''}
-        <button class="btn-chart-play" type="button" aria-label="Слушать">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-            <polygon points="6 3 20 12 6 21 6 3"/>
-          </svg>
-        </button>
       `;
+      row.appendChild(createTrackRowActionButtons(normalizedRecentTrack, { showDirectDelete: false }));
 
-      row.addEventListener('click', () => {
+      const playRecentRow = () => {
         setUIBusy(true, 'Запуск трека...');
         send({
           action: 'play_cloud',
@@ -278,7 +302,11 @@
             artwork: art
           }
         });
-      });
+      };
+      row.addEventListener('click', playRecentRow);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, normalizedRecentTrack, { onPlay: playRecentRow });
+      }
 
       dom.recentTracksFullList.appendChild(row);
     });
@@ -314,15 +342,19 @@
         <span class="media-card-sub">${escapeHtml(alb.artist || '')}</span>
       `;
 
+      const homeAlbPayload = {
+        id: `${alb.id || ''}`,
+        name: alb.name || '',
+        artist: alb.artist || '',
+        artwork: art,
+        url: alb.url || ''
+      };
       card.addEventListener('click', () => {
-        openAlbumDetail({
-          id: `${alb.id || ''}`,
-          name: alb.name || '',
-          artist: alb.artist || '',
-          artwork: art,
-          url: alb.url || ''
-        }, 'home');
+        openAlbumDetail(homeAlbPayload, 'home');
       });
+      if (typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(card, homeAlbPayload, 'home', 'catalog');
+      }
 
       container.appendChild(card);
     });

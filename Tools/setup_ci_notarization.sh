@@ -104,6 +104,6 @@ echo "📋 Текущий список секретов в репозитори�
 gh secret list -R "$REPO_URL"
 
 echo ""
-echo "✅ Готово! Теперь при каждом пуше тега (например: git tag v3.0.1 && git push origin v3.0.1)"
+echo "✅ Готово! Теперь при каждом пуше тега (например: git tag v3.1.0 && git push origin v3.1.0)"
 echo "   GitHub Actions автоматически прогонит тесты, соберёт Universal .dmg, подпишет Developer ID,"
 echo "   нотаризует в Apple, приклеит тикет и опубликует релиз в GitHub Releases!"

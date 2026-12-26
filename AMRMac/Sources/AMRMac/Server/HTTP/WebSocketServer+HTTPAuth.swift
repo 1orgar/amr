@@ -208,6 +208,11 @@ extension WebSocketServer {
         return true
     }
 
+    internal enum AuthenticatedHTTPPrincipal: Equatable {
+        case localAPIToken
+        case pairedDevice(deviceId: String)
+    }
+
     /// S-02: GET /api/duck and /api/unduck require explicit `X-AMR-Device-ID` or `Authorization: Bearer`
     /// (rejecting bare cookie / bare loopback IP GET so `<img src>` CSRF is impossible).
     internal func isDuckingGETRequestAuthorized(headerString: String, fullPath: String, connection: NWConnection) -> Bool {
@@ -219,6 +224,7 @@ extension WebSocketServer {
         let hasExplicitDeviceHeader = (nonEmpty(extractHeader(named: "x-amr-device-id", from: headerString)) != nil)
         let apiToken = nonEmpty(extractHeader(named: "authorization", from: headerString))
             ?? nonEmpty(extractHeader(named: "x-amr-api-token", from: headerString))
+            ?? nonEmpty(extractHeader(named: "x-amr-local-token", from: headerString))
         let hasExplicitAPIToken = ClientDeviceManager.shared.validateLocalAPIToken(apiToken)
         guard hasExplicitDeviceHeader || hasExplicitAPIToken else {
             return false
@@ -226,32 +232,35 @@ extension WebSocketServer {
         return isHTTPRequestAuthorized(headerString: headerString, fullPath: fullPath, bodyData: Data(), connection: connection)
     }
 
-    internal func isHTTPRequestAuthorized(headerString: String, fullPath: String, bodyData: Data, connection: NWConnection) -> Bool {
+    internal func authenticateHTTPRequest(
+        headerString: String,
+        fullPath: String,
+        bodyData: Data,
+        connection: NWConnection
+    ) -> AuthenticatedHTTPPrincipal? {
         let hostHeader = extractHeader(named: "host", from: headerString)
         guard isValidHostHeader(hostHeader) else {
-            return false
+            return nil
         }
 
         let originHeader = extractHeader(named: "origin", from: headerString)
-        let hasOrigin = (nonEmpty(originHeader) != nil)
-        let secFetchMode = extractHeader(named: "sec-fetch-mode", from: headerString)?.lowercased() ?? ""
         let secFetchSite = extractHeader(named: "sec-fetch-site", from: headerString)?.lowercased() ?? ""
-        let ua = extractHeader(named: "user-agent", from: headerString) ?? ""
 
         if secFetchSite == "cross-site" {
-            return false
+            return nil
         }
 
         if let origin = originHeader, !origin.isEmpty {
             guard isAllowedOrigin(origin, hostHeader: hostHeader) else {
-                return false
+                return nil
             }
         }
 
         let apiToken = nonEmpty(extractHeader(named: "authorization", from: headerString))
             ?? nonEmpty(extractHeader(named: "x-amr-api-token", from: headerString))
+            ?? nonEmpty(extractHeader(named: "x-amr-local-token", from: headerString))
         if ClientDeviceManager.shared.validateLocalAPIToken(apiToken) {
-            return true
+            return .localAPIToken
         }
 
         var candidateIds: [String] = []
@@ -284,29 +293,32 @@ extension WebSocketServer {
             }
         }
 
+        let uniqueIds = Set(candidateIds)
+        // Reject ambiguous multi-device identity smuggling across header / cookie / query / body
+        guard uniqueIds.count == 1, let singleDeviceId = uniqueIds.first else {
+            return nil
+        }
+
         let remoteIP = extractRemoteIP(from: connection).lowercased()
         let providedSecret = nonEmpty(extractHeader(named: "x-amr-device-secret", from: headerString))
             ?? nonEmpty(extractCookie(named: "amr_device_secret", from: headerString))
 
-        if !candidateIds.isEmpty {
-            return candidateIds.contains(where: {
-                ClientDeviceManager.shared.isHTTPDeviceAuthorized(
-                    deviceId: $0,
-                    providedSecret: providedSecret,
-                    remoteIP: remoteIP
-                )
-            })
+        guard ClientDeviceManager.shared.isHTTPDeviceAuthorized(
+            deviceId: singleDeviceId,
+            providedSecret: providedSecret,
+            remoteIP: remoteIP
+        ) else {
+            return nil
         }
+        return .pairedDevice(deviceId: singleDeviceId)
+    }
 
-        // Reject any unauthenticated browser request (even on loopback)
-        if hasOrigin || !secFetchMode.isEmpty || !secFetchSite.isEmpty || ua.contains("Mozilla/") {
-            return false
-        }
-
-        if Self.isLoopbackAddress(remoteIP) {
-            return true
-        }
-
-        return false
+    internal func isHTTPRequestAuthorized(headerString: String, fullPath: String, bodyData: Data, connection: NWConnection) -> Bool {
+        authenticateHTTPRequest(
+            headerString: headerString,
+            fullPath: fullPath,
+            bodyData: bodyData,
+            connection: connection
+        ) != nil
     }
 }

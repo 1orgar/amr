@@ -15,6 +15,7 @@ extension MusicKitManager {
     @discardableResult
     public func addSongsToUserLibrary(catalogIds: [String]) async -> Bool {
         guard !PlaybackRouter.shared.isTestingEnvironment else { return true }
+        guard !isUsingUnmockedLiveSessionUnderXCTest else { return false }
         guard let devToken = getDeveloperToken(), let uToken = getUserToken(), !uToken.isEmpty else {
             return false
         }
@@ -42,6 +43,7 @@ extension MusicKitManager {
     @discardableResult
     public func addSongsToUserLibrarySync(catalogIds: [String]) -> Bool {
         guard !PlaybackRouter.shared.isTestingEnvironment else { return true }
+        guard !isUsingUnmockedLiveSessionUnderXCTest else { return false }
         guard let devToken = getDeveloperToken(), let uToken = getUserToken(), !uToken.isEmpty else {
             return false
         }

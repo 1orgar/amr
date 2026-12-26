@@ -27,6 +27,9 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
     internal let kCompressionCompKey = "amr_ext_amp_compression_comp"
     internal let kBaseVolumeKey = "amr_ext_amp_base_volume"
     internal let kLastSentAmpVolumeKey = "amr_ext_amp_last_sent_volume"
+    internal let kAutoWakeKey = "amr_ext_amp_auto_wake_enabled"
+    internal let kPowerOnDelayKey = "amr_ext_amp_power_on_delay_sec"
+    internal let kIdleStandbyKey = "amr_ext_amp_idle_standby_sec"
     internal let kNormalizationPolicyUpdatedAtKey = "amr.cloud.norm_policy_updated_at.v1"
 
     // Strict lock ordering: NEVER acquire `PlaybackStateStore` or `AudioDuckingController` locks while `lock` is held.
@@ -34,11 +37,27 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
     private let callbackLock = NSLock()
     internal let queue = DispatchQueue(label: "com.amr.ext-amp-tcp", qos: .userInitiated)
 
+    public static let defaultReconnectBackoffScheduleSec: [TimeInterval] = [1.0, 2.0, 3.5, 5.0, 8.0, 12.0, 15.0]
+
     internal var connection: NWConnection?
     internal var pollTimer: DispatchSourceTimer?
     internal var reconnectTimer: DispatchSourceTimer?
+    internal var connectTimeoutTimer: DispatchSourceTimer?
+    internal var connectionVerifyTimer: DispatchSourceTimer?
+    internal var stableReadyResetTimer: DispatchSourceTimer?
+    internal var warmupTickTimer: DispatchSourceTimer?
+    internal var idleStandbyTimer: DispatchSourceTimer?
+    internal var isCurrentConnectionVerified: Bool = false
     internal var receiveBuffer: String = ""
+    internal var connectStartedAt: Date = .distantPast
+    internal var lastFastReconnectTriggeredAt: Date = .distantPast
+    internal var _lastDisconnectAt: Date = .distantPast
+    internal var _wasPlaybackActive: Bool = false
+    internal var pollCycleCounter: UInt64 = 0
+    internal var pendingUncommandedSpike: (volume: Int, timestamp: Date)? = nil
+    internal var lastInboundWireActivityAt: Date = .distantPast
     internal var lastUserCommandTime: Date = .distantPast
+    internal var lastPowerCommandTime: Date = .distantPast
     internal var lastAutoNormCommandTime: Date = .distantPast
     internal var lastAutoNormTargetVolume: Int?
     internal var lastAutoNormPreviousVolume: Int?
@@ -46,7 +65,8 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
     internal var appliedVolumeOffset: Int = 0
     internal var lastPersistedAmpVolume: Int = 0
 
-    // Separate pending queues so mute/unmute commands issued while disconnected are NEVER lost when volume updates arrive (and vice versa).
+    // Separate pending queues so power, mute, and volume commands issued while disconnected never overwrite each other.
+    internal var pendingPowerCommand: Bool?
     internal var pendingVolumeCommand: Double?
     internal var pendingMuteCommand: Bool?
 
@@ -90,6 +110,9 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
     }
     internal var _isLowVolumeSmartNormEnabled: Bool
     internal var _isCompressionCompensationEnabled: Bool
+    internal var _isAutoWakeOnPlayEnabled: Bool
+    internal var _powerOnDelaySeconds: Int
+    internal var _idleStandbySeconds: Int
     internal var _normalizationPolicyUpdatedAt: TimeInterval
     internal var _currentVolume: Int = 20
     internal var _baseListeningVolume: Int = 20
@@ -99,8 +122,23 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
     internal var _isDigitalSoundCheckAlreadyActive: Bool = false
     internal var _currentTrackVolumeOffset: Int = 0
     internal var _isMuted: Bool = false
+    internal var _isPoweredOn: Bool? = nil
+    internal var _isWarmingUp: Bool = false
+    internal var _warmupDeadline: Date? = nil
+    internal var _warmupGeneration: UInt64 = 0
+    internal var _idleSince: Date? = nil
     internal var _isConnected: Bool = false
+    internal var _isReconnecting: Bool = false
+    internal var _reconnectAttemptCount: Int = 0
+    internal var _nextReconnectAt: Date? = nil
     internal var _lastError: String?
+    internal var allowWarmupInTesting: Bool = false
+    internal var customWarmupDurationOverrideForTesting: TimeInterval? = nil
+    internal var customReconnectBackoffScheduleForTesting: [TimeInterval]? = nil
+    internal var connectAttemptTimeoutForTesting: TimeInterval? = nil
+    internal var connectionVerifyGraceForTesting: TimeInterval? = nil
+    internal var pollIntervalForTesting: TimeInterval? = nil
+    internal var pollWatchdogTimeoutForTesting: TimeInterval? = nil
 
     @inline(__always)
     internal func syncRTSoundCheckFlagLocked() {
@@ -139,6 +177,17 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
         _isCompressionCompensationEnabled = defaults.object(forKey: kCompressionCompKey) == nil
             ? true
             : defaults.bool(forKey: kCompressionCompKey)
+        _isAutoWakeOnPlayEnabled = defaults.object(forKey: kAutoWakeKey) == nil
+            ? true
+            : defaults.bool(forKey: kAutoWakeKey)
+        let rawDelay = defaults.object(forKey: kPowerOnDelayKey) == nil
+            ? 5
+            : defaults.integer(forKey: kPowerOnDelayKey)
+        _powerOnDelaySeconds = max(0, min(60, rawDelay))
+        let rawIdle = defaults.object(forKey: kIdleStandbyKey) == nil
+            ? 900
+            : defaults.integer(forKey: kIdleStandbyKey)
+        _idleStandbySeconds = max(0, min(7200, rawIdle))
         _normalizationPolicyUpdatedAt = defaults.double(forKey: kNormalizationPolicyUpdatedAtKey)
     }
 
@@ -170,8 +219,19 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
                     AppStorageProvider.shared.set(false, forKey: kSoundCheckKey)
                 }
                 if !canEnable {
+                    pendingPowerCommand = nil
                     pendingVolumeCommand = nil
                     pendingMuteCommand = nil
+                    _isWarmingUp = false
+                    _warmupDeadline = nil
+                    _warmupGeneration &+= 1
+                    _idleSince = nil
+                    _isReconnecting = false
+                    _reconnectAttemptCount = 0
+                    _nextReconnectAt = nil
+                } else if prev != canEnable {
+                    _reconnectAttemptCount = 0
+                    _nextReconnectAt = nil
                 }
                 syncRTSoundCheckFlagLocked()
                 return prev != canEnable
@@ -303,8 +363,64 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
         lock.withLock { _isConnected }
     }
 
+    public var isReconnecting: Bool {
+        lock.withLock { _isReconnecting && !_isConnected }
+    }
+
+    public var reconnectAttemptCount: Int {
+        lock.withLock { _reconnectAttemptCount }
+    }
+
+    public var nextReconnectRemainingSeconds: Int? {
+        lock.withLock {
+            guard _isReconnecting, !_isConnected, let nextAt = _nextReconnectAt else { return nil }
+            let rem = nextAt.timeIntervalSinceNow
+            return rem > 0.05 ? max(1, Int(ceil(rem))) : nil
+        }
+    }
+
     public var lastError: String? {
         lock.withLock { _lastError }
+    }
+
+    /// Converts verbose `Network.NWError` system strings into concise, human-friendly explanations.
+    public static func conciseUserErrorSummary(_ rawError: String?, isEnglish: Bool) -> String? {
+        guard let raw = rawError?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let lower = raw.lowercased()
+        if lower.contains("connection reset by peer") || lower.contains("error 54") || lower.contains("ошибка 54") {
+            return isEnglish
+                ? "Connection reset by amplifier (TCP slot occupied by another device or rebooting)"
+                : "Соединение сброшено усилителем (TCP-слот занят другим клиентом или перезагрузка)"
+        }
+        if lower.contains("connection refused") || lower.contains("error 61") || lower.contains("ошибка 61") {
+            return isEnglish
+                ? "TCP port refused connection (amplifier offline or network standby off)"
+                : "TCP-порт отклонил подключение (усилитель выключен или отключён Network Standby)"
+        }
+        if lower.contains("timed out") || lower.contains("таймаут") || lower.contains("error 60") || lower.contains("ошибка 60") {
+            return isEnglish
+                ? "Network connection timed out"
+                : "Превышено время ожидания ответа по сети"
+        }
+        if lower.contains("no route to host") || lower.contains("host is down") || lower.contains("network is down")
+            || lower.contains("error 65") || lower.contains("ошибка 65")
+            || lower.contains("error 64") || lower.contains("ошибка 64")
+            || lower.contains("error 50") || lower.contains("ошибка 50") {
+            return isEnglish
+                ? "Amplifier unreachable on local network"
+                : "Усилитель недоступен в локальной сети"
+        }
+        var cleaned = raw
+            .replacingOccurrences(of: "Не удалось завершить операцию. ", with: "")
+            .replacingOccurrences(of: "The operation couldn’t be completed. ", with: "")
+            .replacingOccurrences(of: "The operation couldn't be completed. ", with: "")
+        if cleaned.hasPrefix("(") && cleaned.hasSuffix(")") && cleaned.count > 2 {
+            cleaned.removeFirst()
+            cleaned.removeLast()
+        }
+        return cleaned
     }
 
     /// Updates all connection parameters atomically and reconnects if active.
@@ -320,9 +436,10 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
         let clampedCap = max(1, min(100, maxVolumeCap))
         let lockedTo100 = PlaybackStateStore.shared.isVolumeLockedTo100
 
-        lock.withLock {
+        let shouldReconnect: Bool = lock.withLock {
             _cachedVolumeLockedTo100 = lockedTo100
             let endpointChanged = (_profile != profile || _host != trimmedHost || _port != validPort)
+            let prevEnabled = _isEnabled
             _profile = profile
             _host = trimmedHost
             _port = validPort
@@ -331,15 +448,30 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
             lastAutoNormCommandTime = .distantPast
             lastAutoNormTargetVolume = nil
             lastAutoNormPreviousVolume = nil
+            pendingUncommandedSpike = nil
+            pendingPowerCommand = nil
             pendingVolumeCommand = nil
             pendingMuteCommand = nil
             if endpointChanged {
                 hasSyncedVolumeWithAmp = false
                 appliedVolumeOffset = 0
+                _isPoweredOn = nil
+                _isWarmingUp = false
+                _warmupDeadline = nil
+                _warmupGeneration &+= 1
+                _idleSince = nil
+                _isReconnecting = false
+                _reconnectAttemptCount = 0
+                _nextReconnectAt = nil
             }
             if let isEnabled {
                 _isEnabled = isEnabled && lockedTo100
                 AppStorageProvider.shared.set(_isEnabled, forKey: kEnabledKey)
+                if !_isEnabled {
+                    _isReconnecting = false
+                    _reconnectAttemptCount = 0
+                    _nextReconnectAt = nil
+                }
                 if !_isEnabled && _isSoundCheckEnabled {
                     _isSoundCheckEnabled = false
                     _persistedSoundCheckPreference = false
@@ -348,13 +480,17 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
                     AppStorageProvider.shared.set(false, forKey: kSoundCheckKey)
                 }
             }
+            let enabledChanged = (_isEnabled != prevEnabled)
             syncRTSoundCheckFlagLocked()
             AppStorageProvider.shared.set(profile.rawValue, forKey: kProfileKey)
             AppStorageProvider.shared.set(trimmedHost, forKey: kHostKey)
             AppStorageProvider.shared.set(Int(validPort), forKey: kPortKey)
             AppStorageProvider.shared.set(clampedCap, forKey: kMaxCapKey)
+            return endpointChanged || enabledChanged || !_isEnabled || (!_isConnected && !_isReconnecting)
         }
-        reconfigureConnection()
+        if shouldReconnect {
+            reconfigureConnection()
+        }
         notifyStateChanged()
     }
 
@@ -370,8 +506,16 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
                 syncRTSoundCheckFlagLocked()
                 _currentTrackVolumeOffset = 0
                 appliedVolumeOffset = 0
+                pendingPowerCommand = nil
                 pendingVolumeCommand = nil
                 pendingMuteCommand = nil
+                _isWarmingUp = false
+                _warmupDeadline = nil
+                _warmupGeneration &+= 1
+                _idleSince = nil
+                _isReconnecting = false
+                _reconnectAttemptCount = 0
+                _nextReconnectAt = nil
                 lastAutoNormTargetVolume = nil
                 lastAutoNormPreviousVolume = nil
                 AppStorageProvider.shared.set(false, forKey: kEnabledKey)
@@ -393,7 +537,46 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
 
     /// Starts the TCP connection if `isActive` is true.
     public func startIfActive() {
+        lock.withLock {
+            _reconnectAttemptCount = 0
+            _nextReconnectAt = nil
+        }
         reconfigureConnection()
+    }
+
+    /// Resets retry backoff and forces an immediate reconnect attempt if External Amp TCP control is active.
+    public func reconnectNow(reason: String = "manual") {
+        let shouldLog = lock.withLock { () -> Bool in
+            _reconnectAttemptCount = 0
+            _nextReconnectAt = nil
+            let active = _isEnabled && _cachedVolumeLockedTo100 && !_host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if active && !_isConnected {
+                _isReconnecting = true
+            }
+            return active
+        }
+        queue.async { [weak self] in
+            self?.lastFastReconnectTriggeredAt = .distantPast
+        }
+        if shouldLog {
+            NSLog("[ExternalAmpTCP] 🔄 Immediate reconnect requested (reason=%@)", reason)
+        }
+        reconfigureConnection()
+        if shouldLog {
+            notifyStateChanged()
+        }
+    }
+
+    /// Synchronously closes any active TCP socket & timers on app exit so single-client amplifiers release their TCP slot cleanly.
+    public func disconnectForAppTermination() {
+        lock.withLock {
+            _isReconnecting = false
+            _reconnectAttemptCount = 0
+            _nextReconnectAt = nil
+        }
+        queue.sync {
+            teardownConnectionOnQueue()
+        }
     }
 
     internal func resetSyncStateForTesting(baseVolume: Int = 20, lastPersistedAmpVolume: Int = 0) {
@@ -408,11 +591,24 @@ public final class ExternalAmpTCPController: @unchecked Sendable {
             appliedVolumeOffset = 0
             hasSyncedVolumeWithAmp = false
             self.lastPersistedAmpVolume = lastPersistedAmpVolume
+            pendingPowerCommand = nil
             pendingVolumeCommand = nil
             pendingMuteCommand = nil
+            _isPoweredOn = nil
+            _isWarmingUp = false
+            _warmupDeadline = nil
+            _warmupGeneration &+= 1
+            _idleSince = nil
+            _isReconnecting = false
+            _reconnectAttemptCount = 0
+            _nextReconnectAt = nil
             lastAutoNormTargetVolume = nil
             lastAutoNormPreviousVolume = nil
+            pendingUncommandedSpike = nil
+            _wasPlaybackActive = false
+            _lastDisconnectAt = .distantPast
             lastUserCommandTime = .distantPast
+            lastPowerCommandTime = .distantPast
             lastAutoNormCommandTime = .distantPast
         }
     }

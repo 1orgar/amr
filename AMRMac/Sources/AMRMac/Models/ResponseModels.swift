@@ -180,6 +180,76 @@ public struct ArtistLibraryDetailResponse: Codable, Sendable {
     }
 }
 
+public struct ArtistDetailResponse: Codable, Sendable {
+    public var id: String
+    public var artist: String
+    public var genre: String?
+    public var artwork: String?
+    public var url: String?
+    public var inLibrary: Bool
+    public var isLibraryView: Bool
+    public var trackCount: Int
+    public var albumCount: Int
+    public var libraryTrackCount: Int
+    public var libraryAlbumCount: Int
+    public var catalogTrackCount: Int
+    public var catalogAlbumCount: Int
+    public var albums: [AlbumInfo]
+    public var songs: [TrackInfo]
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case artist
+        case genre
+        case artwork
+        case url
+        case inLibrary = "in_library"
+        case isLibraryView = "is_library_view"
+        case trackCount = "track_count"
+        case albumCount = "album_count"
+        case libraryTrackCount = "library_track_count"
+        case libraryAlbumCount = "library_album_count"
+        case catalogTrackCount = "catalog_track_count"
+        case catalogAlbumCount = "catalog_album_count"
+        case albums
+        case songs
+    }
+
+    public init(
+        id: String = "",
+        artist: String,
+        genre: String? = nil,
+        artwork: String? = nil,
+        url: String? = nil,
+        inLibrary: Bool = false,
+        isLibraryView: Bool = false,
+        trackCount: Int = 0,
+        albumCount: Int = 0,
+        libraryTrackCount: Int = 0,
+        libraryAlbumCount: Int = 0,
+        catalogTrackCount: Int = 0,
+        catalogAlbumCount: Int = 0,
+        albums: [AlbumInfo] = [],
+        songs: [TrackInfo] = []
+    ) {
+        self.id = id
+        self.artist = artist
+        self.genre = genre
+        self.artwork = artwork
+        self.url = url
+        self.inLibrary = inLibrary
+        self.isLibraryView = isLibraryView
+        self.trackCount = trackCount
+        self.albumCount = albumCount
+        self.libraryTrackCount = libraryTrackCount
+        self.libraryAlbumCount = libraryAlbumCount
+        self.catalogTrackCount = catalogTrackCount
+        self.catalogAlbumCount = catalogAlbumCount
+        self.albums = albums
+        self.songs = songs
+    }
+}
+
 public struct StationsResponse: Codable, Sendable {
     public var stations: [StationInfo]
 

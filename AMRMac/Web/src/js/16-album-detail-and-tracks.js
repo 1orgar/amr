@@ -1,5 +1,45 @@
+  function renderAlbumDetailMetaWithArtistLink(artistName, extraParts = []) {
+    if (!dom.detailMeta) return;
+    const cleanArtist = String(artistName || '').trim();
+    const lowerArtist = cleanArtist.toLowerCase();
+    const isClickableArtist = Boolean(
+      cleanArtist &&
+      lowerArtist !== 'apple music' &&
+      lowerArtist !== 'various artists' &&
+      lowerArtist !== 'разные артисты' &&
+      lowerArtist !== 'разные исполнители'
+    );
+    dom.detailMeta.innerHTML = '';
+    if (isClickableArtist) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-meta-artist-link';
+      btn.setAttribute('data-dynamic-text', 'true');
+      btn.title = translateTextToEn(`Перейти к исполнителю «${cleanArtist}»`);
+      btn.textContent = cleanArtist;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openArtistDetail({ name: cleanArtist, artist: cleanArtist }, 'playlist-detail', { source: 'catalog' });
+      });
+      dom.detailMeta.appendChild(btn);
+      if (extraParts.length > 0) {
+        dom.detailMeta.appendChild(document.createTextNode(` • ${extraParts.join(' • ')}`));
+      }
+      return;
+    }
+    const allParts = cleanArtist ? [cleanArtist, ...extraParts] : [...extraParts];
+    dom.detailMeta.textContent = allParts.join(' • ');
+  }
+
   function openAlbumDetail(alb, fromOrigin = true, opts = {}) {
     const origin = resolveDetailOrigin(fromOrigin, 'library-albums');
+    if ((origin === 'artist-detail' || origin === 'library-artist-detail') && state.artistDetailReturnOrigin === 'playlist-detail') {
+      state.artistDetailReturnOrigin = state.detailReturnOriginBeforeArtist || 'library-albums';
+      if (typeof syncArtistDetailBackLabel === 'function') {
+        syncArtistDetailBackLabel(state.artistDetailReturnOrigin);
+      }
+    }
     const albumSource = (opts && opts.source)
       ? opts.source
       : ((origin === 'library-albums' || origin === 'library-recent' || origin === 'library-artist-detail') ? 'library' : 'catalog');
@@ -9,6 +49,8 @@
     state.detailOpenedFromHome = (origin === 'home' || origin === 'home-grid');
     state.currentPlaylistDetail = { ...alb, isAlbum: true };
     state.currentAlbumDetail = null;
+    if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = true;
+    if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = true;
     const nextAlbId = String(alb.id || '').trim().toLowerCase();
     const nextAlbName = String(alb.name || alb.title || '').trim().toLowerCase();
     if (
@@ -24,12 +66,15 @@
     state.currentDetailAlbumId = String(alb.id || '');
     state.currentDetailTitle = String(alb.name || alb.title || '');
     if (dom.detailTitle) dom.detailTitle.textContent = alb.name || alb.title || translateTextToEn('Альбом');
-    if (dom.detailMeta) dom.detailMeta.textContent = alb.artist || alb.sub || alb.subtitle || '';
+    renderAlbumDetailMetaWithArtistLink(alb.artist || alb.sub || alb.subtitle || '', []);
     if (dom.detailArtwork) {
       delete dom.detailArtwork.dataset.fallbackApplied;
       dom.detailArtwork.src = appendDeviceIdToUrl(alb.artwork || alb.artwork_url || 'apple-touch-icon.svg');
     }
     if (dom.detailBadge) dom.detailBadge.textContent = translateTextToEn('АЛЬБОМ');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
     if (dom.playlistTracksList) dom.playlistTracksList.innerHTML = `<div class="loading-state">${escapeHtml(translateTextToEn('Загрузка треков альбома...'))}</div>`;
     if (dom.albumCompletenessBannerSlot) dom.albumCompletenessBannerSlot.innerHTML = '';
 
@@ -62,6 +107,9 @@
     }
     const btnDetailBookletAlb = document.getElementById('btn-detail-booklet');
     if (btnDetailBookletAlb) btnDetailBookletAlb.classList.add('hidden');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
     syncDetailAlbumBookletAvailability(alb);
 
     navigateToView('view-library', 'library', true);
@@ -93,6 +141,8 @@
 
     if (origin === 'playlists') {
       navigateToView('view-playlists', 'playlists');
+    } else if (origin === 'queue') {
+      navigateToView('view-queue', 'queue', true);
     } else if (origin === 'search') {
       navigateToView('view-search', 'search');
     } else if (origin === 'player') {
@@ -111,11 +161,11 @@
       }
     } else if (origin === 'home') {
       navigateToView('view-home', 'home');
-    } else if (origin === 'library-artist-detail') {
+    } else if (origin === 'library-artist-detail' || origin === 'artist-detail') {
       if (state.currentLibraryArtistDetail && dom.libraryArtistDetailPane) {
         if (dom.playlistsBrowsePane) dom.playlistsBrowsePane.classList.add('hidden');
         dom.libraryArtistDetailPane.classList.remove('hidden');
-        syncNavHighlightForDetailOrigin('library-artists');
+        syncNavHighlightForDetailOrigin(state.artistDetailReturnOrigin || 'library-artists');
       } else {
         showLibraryBrowsePane();
         switchLibrarySubtab('artists', false);
@@ -246,6 +296,46 @@
     }
   });
 
+  function resolveDetailEnqueuableTracks() {
+    if (!state.currentPlaylistDetail) return [];
+    const isAlbum = Boolean(state.currentPlaylistDetail.isAlbum);
+    if (isAlbum) {
+      const alb = state.currentAlbumDetail || state.currentPlaylistDetail;
+      const rawTracks = (alb && Array.isArray(alb.tracks)) ? alb.tracks : [];
+      const fallbackArt = alb.artwork || alb.artwork_url || '';
+      return rawTracks.map(t => ({
+        ...t,
+        artist: t.artist || alb.artist || '',
+        album: t.album || alb.name || '',
+        artwork: t.artwork || t.artwork_url || fallbackArt
+      }));
+    }
+    const pl = state.currentPlaylistDetail;
+    const plArt = pl.artwork_url || pl.artworkUrl || pl.artwork || '';
+    return (Array.isArray(state.currentPlaylistTracks) ? state.currentPlaylistTracks : []).map(t => ({
+      ...t,
+      artwork: t.artwork || t.artwork_url || plArt
+    }));
+  }
+
+  if (dom.btnDetailPlayNext) {
+    dom.btnDetailPlayNext.addEventListener('click', () => {
+      const tracks = resolveDetailEnqueuableTracks();
+      if (tracks.length === 0) return;
+      const title = (state.currentPlaylistDetail && (state.currentPlaylistDetail.name || state.currentPlaylistDetail.title)) || '';
+      enqueueTrackListOptimistic(tracks, true, title);
+    });
+  }
+
+  if (dom.btnDetailAddQueue) {
+    dom.btnDetailAddQueue.addEventListener('click', () => {
+      const tracks = resolveDetailEnqueuableTracks();
+      if (tracks.length === 0) return;
+      const title = (state.currentPlaylistDetail && (state.currentPlaylistDetail.name || state.currentPlaylistDetail.title)) || '';
+      enqueueTrackListOptimistic(tracks, false, title);
+    });
+  }
+
   if (dom.btnAddPlaylistLibrary) {
     dom.btnAddPlaylistLibrary.addEventListener('click', () => {
       if (!state.currentPlaylistDetail) return;
@@ -318,6 +408,8 @@
     state.currentDetailTitle = String(alb.name || alb.title || state.currentDetailTitle || '');
 
     const tracks = Array.isArray(alb.tracks) ? alb.tracks : [];
+    if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = tracks.length === 0;
+    if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = tracks.length === 0;
     const allLocal = tracks.length > 0 && tracks.every(t => Boolean(t.is_local || t.isLocal));
     const localInTracksCount = tracks.filter(t => Boolean(t.is_local || t.isLocal)).length;
     const libCount = alb.library_track_count !== undefined
@@ -372,30 +464,32 @@
 
     if (dom.detailTitle) dom.detailTitle.textContent = alb.name || translateTextToEn('Альбом');
     if (dom.detailMeta) {
-      const parts = [];
-      if (alb.artist) parts.push(alb.artist);
-      if (alb.release_date) parts.push(String(alb.release_date).slice(0, 4));
+      const extraParts = [];
+      if (alb.release_date) extraParts.push(String(alb.release_date).slice(0, 4));
       if (isComplete) {
         const totCnt = catCount || tracks.length || Number(alb.track_count || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
-        parts.push(translateTextToEn('В медиатеке целиком'));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
+        extraParts.push(translateTextToEn('В медиатеке целиком'));
       } else if (!isComplete && isLibraryView && catCount > tracks.length) {
         const shownLib = libCount > 0 ? libCount : tracks.length;
-        parts.push(translateTextToEn(`${shownLib} из ${catCount} треков в медиатеке`));
+        extraParts.push(translateTextToEn(`${shownLib} из ${catCount} треков в медиатеке`));
       } else if (!isComplete && !isLibraryView && libCount > 0 && catCount > libCount) {
         const totCnt = catCount || tracks.length || Number(alb.track_count || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
-        parts.push(translateTextToEn(`${libCount} из ${catCount} треков в медиатеке`));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
+        extraParts.push(translateTextToEn(`${libCount} из ${catCount} треков в медиатеке`));
       } else {
         const totCnt = Number(alb.track_count || tracks.length || 0);
-        if (totCnt > 0) parts.push(formatTracksCount(totCnt));
+        if (totCnt > 0) extraParts.push(formatTracksCount(totCnt));
       }
-      dom.detailMeta.textContent = parts.join(' • ');
+      renderAlbumDetailMetaWithArtistLink(alb.artist || '', extraParts);
     }
     if (dom.detailArtwork && (alb.artwork || alb.artwork_url)) {
       dom.detailArtwork.src = appendDeviceIdToUrl(alb.artwork || alb.artwork_url);
     }
     if (dom.detailBadge) dom.detailBadge.textContent = translateTextToEn('АЛЬБОМ');
+    if (typeof syncCollectionDetailHeaderChipsUI === 'function') {
+      syncCollectionDetailHeaderChipsUI();
+    }
 
     // Completeness Banner Slot: ONLY shown when !isComplete && isLibraryView && catCount > tracks.length
     if (dom.albumCompletenessBannerSlot) {
@@ -471,7 +565,7 @@
         showDirectDelete: Boolean(trackIsLocal || isLibraryView || isComplete)
       }));
 
-      row.addEventListener('click', () => {
+      const playAlbumTrack = () => {
         optimisticPlay();
         markWaitingForPlayback({ targetName: t.name || alb.name || '' });
         setUIBusy(true, 'Запуск трека...');
@@ -486,7 +580,11 @@
             shuffle: false
           }
         });
-      });
+      };
+      row.addEventListener('click', playAlbumTrack);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, actionTrackObj, { onPlay: playAlbumTrack });
+      }
 
       dom.playlistTracksList.appendChild(row);
     });
@@ -495,6 +593,10 @@
   function updatePlaylistTracks(data) {
     const tracks = data.tracks || [];
     state.currentPlaylistTracks = tracks;
+    if (!state.currentPlaylistDetail || !state.currentPlaylistDetail.isAlbum) {
+      if (dom.btnDetailPlayNext) dom.btnDetailPlayNext.disabled = tracks.length === 0;
+      if (dom.btnDetailAddQueue) dom.btnDetailAddQueue.disabled = tracks.length === 0;
+    }
     if (state.currentPlaylistDetail && !state.currentPlaylistDetail.isAlbum) {
       const pl = state.currentPlaylistDetail;
       const plName = pl.name || pl.title || '';
@@ -541,12 +643,13 @@
         <span class="track-row-dur">${dur}</span>
       `;
 
-      row.appendChild(createTrackRowActionButtons({
+      const normalizedPlaylistTrack = {
         ...t,
         is_local: trackIsLocal
-      }, { showDirectDelete: trackIsLocal }));
+      };
+      row.appendChild(createTrackRowActionButtons(normalizedPlaylistTrack, { showDirectDelete: trackIsLocal }));
 
-      row.addEventListener('click', () => {
+      const playPlaylistTrack = () => {
         if (!state.currentPlaylistDetail) return;
         const plName = state.currentPlaylistDetail.name || state.currentPlaylistDetail.title || '';
         const matchedLocal = findMatchingLocalPlaylist(plName, state.currentPlaylistDetail.id, tracks.length);
@@ -579,7 +682,11 @@
             }
           });
         }
-      });
+      };
+      row.addEventListener('click', playPlaylistTrack);
+      if (typeof attachTrackRowEnhancements === 'function') {
+        attachTrackRowEnhancements(row, normalizedPlaylistTrack, { onPlay: playPlaylistTrack });
+      }
 
       dom.playlistTracksList.appendChild(row);
     });
@@ -595,6 +702,10 @@
   }
 
   dom.searchInput.addEventListener('input', function (e) {
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     const q = e.target.value.trim();
     state.searchQuery = q;
     dom.btnClearSearch.classList.toggle('hidden', q.length === 0);

@@ -66,6 +66,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
     private let artworkLock = NSLock()
     private var isRestarting = false
     private var restartWorkItem: DispatchWorkItem?
+    internal var consecutiveBindFailures: Int = 0
 
     public static let defaultsKey = "LocalUPnPRendererEnabled"
 
@@ -108,8 +109,32 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
     }
 
     public func start(port: UInt16 = 8090) -> Bool {
+        startInternal(port: port, resetBackoff: true)
+    }
+
+    internal static func isAddressInUseError(_ error: Error) -> Bool {
+        if let nwErr = error as? NWError, case .posix(let code) = nwErr, code == .EADDRINUSE {
+            return true
+        }
+        let nsErr = error as NSError
+        if nsErr.code == Int(POSIXErrorCode.EADDRINUSE.rawValue) {
+            return true
+        }
+        return nsErr.localizedDescription.lowercased().contains("address already in use")
+    }
+
+    internal static func computeRestartBackoffDelay(consecutiveFailures: Int, isAddressInUse: Bool) -> TimeInterval {
+        let clampedExp = min(5, max(0, consecutiveFailures - 1))
+        let base: TimeInterval = isAddressInUse ? 2.0 : 1.0
+        return min(30.0, base * pow(2.0, Double(clampedExp)))
+    }
+
+    private func startInternal(port: UInt16, resetBackoff: Bool) -> Bool {
         listenerLock.lock()
         self.port = port
+        if resetBackoff {
+            self.consecutiveBindFailures = 0
+        }
         self.restartWorkItem?.cancel()
         self.restartWorkItem = nil
         self.isRestarting = false
@@ -132,10 +157,30 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
             listener.stateUpdateHandler = { [weak self] state in
                 switch state {
                 case .ready:
+                    self?.listenerLock.withLock {
+                        self?.consecutiveBindFailures = 0
+                    }
                     NSLog("[UPnPMediaRendererServer] ✅ HTTP UPnP Server listening on port %u", port)
                 case .failed(let err):
-                    NSLog("[UPnPMediaRendererServer] ❌ Listener failed: %@", err.localizedDescription)
-                    self?.scheduleRestart()
+                    let isAddrInUse = Self.isAddressInUseError(err)
+                    let failCount: Int = self?.listenerLock.withLock {
+                        guard let self else { return 1 }
+                        self.consecutiveBindFailures += 1
+                        return self.consecutiveBindFailures
+                    } ?? 1
+                    let backoffSec = Self.computeRestartBackoffDelay(
+                        consecutiveFailures: failCount,
+                        isAddressInUse: isAddrInUse
+                    )
+                    if !isAddrInUse || failCount == 1 || failCount % 10 == 0 {
+                        NSLog(
+                            "[UPnPMediaRendererServer] ❌ Listener failed (attempt %d, retry in %.0fs): %@",
+                            failCount,
+                            backoffSec,
+                            err.localizedDescription
+                        )
+                    }
+                    self?.scheduleRestart(delaySeconds: backoffSec)
                 default:
                     break
                 }
@@ -154,7 +199,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
         }
     }
 
-    private func scheduleRestart() {
+    private func scheduleRestart(delaySeconds: TimeInterval = 1.0) {
         queue.async { [weak self] in
             guard let self = self, self.isEnabled, !self.isRestarting else { return }
             self.isRestarting = true
@@ -170,17 +215,18 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
                 self.isRestarting = false
                 self.listenerLock.unlock()
                 guard self.isEnabled else { return }
-                _ = self.start(port: currentPort)
+                _ = self.startInternal(port: currentPort, resetBackoff: false)
             }
             self.restartWorkItem?.cancel()
             self.restartWorkItem = work
             self.listenerLock.unlock()
-            self.queue.asyncAfter(deadline: .now() + 1.0, execute: work)
+            self.queue.asyncAfter(deadline: .now() + max(0.5, delaySeconds), execute: work)
         }
     }
 
     public func stop() {
         listenerLock.lock()
+        self.consecutiveBindFailures = 0
         self.restartWorkItem?.cancel()
         self.restartWorkItem = nil
         self.isRestarting = false
@@ -343,6 +389,11 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
             }
         }
 
+        if let hostHdr = headers["HOST"], !WebSocketServer.shared.isValidHostHeader(hostHdr) {
+            send403(connection)
+            return
+        }
+
         if method == "SUBSCRIBE" || method == "UNSUBSCRIBE" {
             handleSubscription(method: method, path: path, headers: headers, remoteIP: remoteIP, connection: connection)
             return
@@ -398,7 +449,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
             <manufacturerURL>https://github.com/1orgar/amr</manufacturerURL>
             <modelDescription>AMR — Audio &amp; Music Remote UPnP/DLNA Media Renderer</modelDescription>
             <modelName>AMR-MediaRenderer</modelName>
-            <modelNumber>3.0</modelNumber>
+            <modelNumber>3.1.0</modelNumber>
             <modelURL>https://github.com/1orgar/amr</modelURL>
             <serialNumber>AMR-MAC-\(SSDPService.shared.deviceUUID.prefix(8))</serialNumber>
             <UDN>\(udn)</UDN>

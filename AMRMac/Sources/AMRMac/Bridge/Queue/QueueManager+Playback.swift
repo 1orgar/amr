@@ -10,6 +10,7 @@ extension QueueManager {
     // MARK: - Queue Track Execution
 
     public func playQueueIndex(_ index: Int) async -> Bool {
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
         PlaybackStateStore.shared.invalidateQueueCache()
         let (hasCustom, curCustomIndex, customCount) = PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.lastSkipTime = Date()
@@ -166,6 +167,7 @@ extension QueueManager {
             PlaybackStateStore.shared.activeLoadingStage = hasReadyDbId ? nil : "cloud"
             PlaybackStateStore.shared.activeLoadingStartedAt = hasReadyDbId ? nil : now
             PlaybackStateStore.shared.activeCustomQueueIndex = index
+            PlaybackStateStore.shared.bumpQueueRevisionLocked()
             PlaybackStateStore.shared.isCustomQueuePlayback = true
             PlaybackStateStore.shared.isRadioPlayback = false
             PlaybackStateStore.shared.isUserPaused = false
@@ -537,6 +539,12 @@ extension QueueManager {
                 return playQueueIndexUnlocked(nextIdx, incrementGeneration: true, unavailableSkipDepth: unavailableSkipDepth + 1)
             }
         }
+        PlaybackStateStore.shared.withLock {
+            if PlaybackStateStore.shared.playbackGeneration == gen {
+                PlaybackStateStore.shared.activeLoadingStage = nil
+                PlaybackStateStore.shared.activeLoadingStartedAt = nil
+            }
+        }
         return false
     }
 
@@ -547,6 +555,7 @@ extension QueueManager {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else { return false }
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.lastSkipTime = Date()
             PlaybackStateStore.shared.repeatOnePinnedTrack = nil
@@ -587,6 +596,7 @@ extension QueueManager {
     }
 
     public func playHistoryIndex(_ index: Int) async -> Bool {
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
         PlaybackStateStore.shared.invalidateQueueCache()
         let (hasCustom, curCustomIndex, customCount) = PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.lastSkipTime = Date()

@@ -18,6 +18,7 @@ extension TrellisViterbiModulator {
         byteCount: Int,
         tailNextSample: Double,
         dsdOutputBytes: UnsafeMutablePointer<UInt8>,
+        L: Int,
         isiOn: Bool,
         ditherAmp: Double,
         coeffs: SDM7SectionCoefficients,
@@ -93,6 +94,7 @@ extension TrellisViterbiModulator {
         var maxPeak = initialPeakAmp
         var rng0 = initialPrngS0
         var rng1 = initialPrngS1
+        let effShiftL = UInt64(L <= 32 ? min(28, max(8, (L + 1) & ~1)) : min(62, L))
 
         var sampleIdx = 0
         for byteIdx in 0..<byteCount {
@@ -355,7 +357,7 @@ extension TrellisViterbiModulator {
 
                 let amp = fmax2(fmax2(maxAbsSIMD2(ps01), maxAbsSIMD2(ps23)), fmax2(maxAbsSIMD2(ps45), ps6I.x.magnitude))
                 if amp > maxPeak { maxPeak = amp }
-                if choosePos {
+                if ((pHist >> effShiftL) & 1) == 1 {
                     packedByte |= (UInt8(0x80) >> UInt8(bitPos))
                 }
             }

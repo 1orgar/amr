@@ -23,6 +23,7 @@ public final class MenuManager: NSObject {
     private var roomMenuItem: NSMenuItem?
     private var musicAppItem: NSMenuItem?
     private var launchAtLoginItem: NSMenuItem?
+    private var softwareUpdateItem: NSMenuItem?
 
     private override init() {
         super.init()
@@ -94,6 +95,16 @@ public final class MenuManager: NSObject {
         self.launchAtLoginItem = loginItem
         menu.addItem(loginItem)
 
+        // 5b. Software Update Check / Notification
+        let updateItem = NSMenuItem(
+            title: isEn ? "🔄 Check for Updates..." : "🔄 Проверить обновления...",
+            action: #selector(checkForUpdatesMenuClicked),
+            keyEquivalent: ""
+        )
+        updateItem.target = self
+        self.softwareUpdateItem = updateItem
+        menu.addItem(updateItem)
+
         // 6. Dedicated Settings Window
         let settingsItem = NSMenuItem(title: isEn ? "⚙️ Settings..." : "⚙️ Настройки...", action: #selector(openSettingsClicked), keyEquivalent: ",")
         settingsItem.target = self
@@ -145,6 +156,11 @@ public final class MenuManager: NSObject {
         // Never block @MainActor with synchronous AppleScript / ScriptingBridge IPC
         let st = status ?? PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.lastPlayerStatusCache?.status }
         let isPlaying = (st?.playerState == "playing")
+        let isEn = isEnglishUI
+        let hasActiveDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
+        let dspCfg = AudioEngineController.shared.currentConfigurationSnapshot()
+        let dspTel = AudioEngineController.shared.latestTelemetrySnapshot()
+        let outAvail = AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: dspCfg.targetDeviceUID)
 
         // 1. Animated icon and Frequency & Bitrate in Menu Bar
         if let button = statusItem?.button {
@@ -179,14 +195,39 @@ public final class MenuManager: NSObject {
                 bitDepth = 16
             }
 
-            let isEn = isEnglishUI
-            let hasActiveDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
-            let dspCfg = AudioEngineController.shared.currentConfigurationSnapshot()
-            if !hasActiveDLNA && dspCfg.mode == .sdmDoP {
+            let isUPnPNativeDSD = (outAvail.activeTransportType == "upnp_native_dsd")
+            let isBlockedDLNA = hasActiveDLNA && !isUPnPNativeDSD
+            let isModeAllowed = !isBlockedDLNA && outAvail.isModeSupported(dspCfg.mode)
+            let effectiveBadgeMode: DSPEngineMode = {
+                guard isModeAllowed else { return .bitPerfectPassthrough }
+                if dspTel.isRunning && dspTel.activeMode != .bitPerfectPassthrough {
+                    return dspTel.activeMode
+                }
+                return dspCfg.mode
+            }()
+            if effectiveBadgeMode == .sdmDoP {
                 let profShort = dspCfg.profile == .transient ? "7EC-T" : (dspCfg.profile == .balanced ? "7EC-B" : "7EC-S")
-                button.title = " DSD\(dspCfg.dsdRate.rawValue) • \(profShort)"
-            } else if !hasActiveDLNA && dspCfg.mode == .hqNOSPCM {
-                button.title = " NOS • LNS15"
+                let effDSDMult: Int = {
+                    if dspTel.isRunning && dspTel.outputSampleRateHz >= 2_822_400 {
+                        let gridBase = (dspTel.outputSampleRateHz % 48_000 == 0) ? 48_000 : 44_100
+                        return max(64, dspTel.outputSampleRateHz / gridBase)
+                    }
+                    if outAvail.maxDSDRate >= 64 {
+                        return min(dspCfg.dsdRate.rawValue, outAvail.maxDSDRate)
+                    }
+                    return min(256, dspCfg.dsdRate.rawValue)
+                }()
+                button.title = " DSD\(effDSDMult) • \(profShort)"
+            } else if effectiveBadgeMode == .hqNOSPCM {
+                let nosShort: String = {
+                    switch dspCfg.nosDitherMode {
+                    case .lns15:      return "LNS15"
+                    case .lns15R2R20: return "LNS15 20b"
+                    case .ns9R2R20:   return "NS9 20b"
+                    case .tpdf:       return "TPDF"
+                    }
+                }()
+                button.title = " NOS • \(nosShort)"
             } else {
                 let khz = rate / 1000.0
                 let khzStr = (khz.truncatingRemainder(dividingBy: 1) == 0) ? String(format: "%.0f", khz) : String(format: "%.1f", khz)
@@ -195,8 +236,6 @@ public final class MenuManager: NSObject {
         }
 
         // 2. Update Audio Format Display & DSP Submenu state
-        let isEn = isEnglishUI
-        let hasActiveDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
         let rawQualityDesc = BitPerfectLogMonitor.shared.currentQualityDescription
         let qualityDesc: String = {
             guard isEn else { return rawQualityDesc }
@@ -211,29 +250,40 @@ public final class MenuManager: NSObject {
         }()
         bitrateItem?.title = isEn ? "🎵 Format: \(qualityDesc)" : "🎵 Формат: \(qualityDesc)"
 
-        let dspCfg = AudioEngineController.shared.currentConfigurationSnapshot()
-        let activePreset = DSPPresetManager.shared.matchingPreset(for: dspCfg)
+        let isUPnPNativeDSD = (outAvail.activeTransportType == "upnp_native_dsd")
+        let isBlockedDLNA = hasActiveDLNA && !isUPnPNativeDSD
+        let isModeAllowed = !isBlockedDLNA && outAvail.isModeSupported(dspCfg.mode)
+        var effectiveMenuDisplayCfg = dspCfg
+        if effectiveMenuDisplayCfg.mode == .sdmDoP,
+           outAvail.maxDSDRate >= 64,
+           effectiveMenuDisplayCfg.dsdRate.rawValue > outAvail.maxDSDRate,
+           let clampedMult = DSDRateMultiplier(rawValue: outAvail.maxDSDRate) {
+            effectiveMenuDisplayCfg.dsdRate = clampedMult
+        }
+        let activePreset = DSPPresetManager.shared.matchingPreset(for: effectiveMenuDisplayCfg)
         let dspTitle: String = {
-            if hasActiveDLNA {
+            if isBlockedDLNA {
                 return isEn ? "🎛️ DSP Preset: Off (BluOS / DLNA)" : "🎛️ Пресет DSP: Выкл (BluOS / DLNA)"
             }
-            if dspCfg.mode == .bitPerfectPassthrough {
+            if !isModeAllowed || dspCfg.mode == .bitPerfectPassthrough {
                 return isEn ? "🎛️ DSP Preset: Bit-Perfect" : "🎛️ Пресет DSP: Bit-Perfect"
             }
-            if let activePreset {
+            if let activePreset, outAvail.isModeSupported(activePreset.configuration.mode, dsdRate: activePreset.configuration.dsdRate) {
                 return "🎛️ DSP: \(activePreset.name)"
             }
             switch dspCfg.mode {
             case .bitPerfectPassthrough:
                 return isEn ? "🎛️ DSP Preset: Bit-Perfect" : "🎛️ Пресет DSP: Bit-Perfect"
             case .sdmDoP:
-                return isEn ? "🎛️ DSP: DSD\(dspCfg.dsdRate.rawValue) DoP (Custom)" : "🎛️ DSP: DSD\(dspCfg.dsdRate.rawValue) DoP (Польз.)"
+                let effRate = outAvail.maxDSDRate >= 64 ? min(dspCfg.dsdRate.rawValue, outAvail.maxDSDRate) : min(256, dspCfg.dsdRate.rawValue)
+                let protoTag = isUPnPNativeDSD ? "Native (UPnP)" : "DoP"
+                return isEn ? "🎛️ DSP: DSD\(effRate) \(protoTag) (Custom)" : "🎛️ DSP: DSD\(effRate) \(protoTag) (Польз.)"
             case .hqNOSPCM:
                 return isEn ? "🎛️ DSP: HQ NOS PCM (Custom)" : "🎛️ DSP: HQ NOS PCM (Польз.)"
             }
         }()
         dspMenuItem?.title = dspTitle
-        rebuildDSPPresetsSubmenu()
+        rebuildDSPPresetsSubmenu(precomputedCfg: dspCfg, precomputedOutAvail: outAvail)
 
         let roomSvc = RoomAcousticService.shared
         let roomProfiles = roomSvc.allProfiles()
@@ -258,6 +308,32 @@ public final class MenuManager: NSObject {
         }
 
         launchAtLoginItem?.state = LaunchAtLoginManager.shared.isEnabled ? .on : .off
+
+        // 5. Software Update Menu Item State
+        let swSvc = SoftwareUpdateService.shared
+        let swStatus = swSvc.statusDictionary()
+        let swPhase = swSvc.phase
+        if swSvc.isUpdateAvailable, let rel = swSvc.latestRelease {
+            switch swPhase {
+            case .downloading:
+                let pct = Int((((swStatus["progress"] as? Double) ?? 0.0) * 100.0).rounded())
+                softwareUpdateItem?.title = isEn
+                    ? "⏬ Downloading AMR v\(rel.version) (\(pct)%)..."
+                    : "⏬ Загрузка AMR v\(rel.version) (\(pct)%)..."
+            case .verifying, .installing, .restarting:
+                softwareUpdateItem?.title = isEn
+                    ? "🔐 Installing AMR v\(rel.version)..."
+                    : "🔐 Установка AMR v\(rel.version)..."
+            default:
+                softwareUpdateItem?.title = isEn
+                    ? "⬆️ Update Available: AMR v\(rel.version)..."
+                    : "⬆️ Доступно обновление: AMR v\(rel.version)..."
+            }
+        } else if swPhase == .checking {
+            softwareUpdateItem?.title = isEn ? "🔄 Checking for Updates..." : "🔄 Проверка обновлений..."
+        } else {
+            softwareUpdateItem?.title = isEn ? "🔄 Check for Updates..." : "🔄 Проверить обновления..."
+        }
     }
 
     // MARK: - Actions
@@ -283,38 +359,96 @@ public final class MenuManager: NSObject {
         SettingsWindow.shared.show()
     }
 
+    @objc private func checkForUpdatesMenuClicked() {
+        SettingsWindow.shared.show(tab: .general)
+        let swSvc = SoftwareUpdateService.shared
+        let busyPhases: Set<SoftwareUpdatePhase> = [.checking, .downloading, .verifying, .installing, .restarting]
+        if !swSvc.isUpdateAvailable && !busyPhases.contains(swSvc.phase) {
+            Task.detached(priority: .userInitiated) {
+                _ = await SoftwareUpdateService.shared.checkForUpdates(userInitiated: true)
+            }
+        }
+    }
+
     @objc private func openDSPSettingsClicked() {
         SettingsWindow.shared.show(tab: .dsp)
     }
 
-    private func rebuildDSPPresetsSubmenu() {
+    private func rebuildDSPPresetsSubmenu(
+        precomputedCfg: EngineConfiguration? = nil,
+        precomputedOutAvail: AudioEngineController.USBDACAvailabilitySummary? = nil
+    ) {
         guard let dspSub = dspMenuItem?.submenu else { return }
         dspSub.removeAllItems()
 
         let isEn = isEnglishUI
         let hasActiveDLNA = DLNADiscoveryManager.shared.hasActiveRenderer
-        let cfg = AudioEngineController.shared.currentConfigurationSnapshot()
-        let usbAvail = AudioEngineController.shared.currentUSBDACAvailability(targetDeviceUID: cfg.targetDeviceUID)
-        let matched = DSPPresetManager.shared.matchingPreset(for: cfg)
+        let cfg = precomputedCfg ?? AudioEngineController.shared.currentConfigurationSnapshot()
+        let outAvail = precomputedOutAvail ?? AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: cfg.targetDeviceUID)
+        let isUPnPNativeDSD = (outAvail.activeTransportType == "upnp_native_dsd")
+        let isBlockedDLNA = hasActiveDLNA && !isUPnPNativeDSD
+        var effectiveDisplayCfg = cfg
+        if effectiveDisplayCfg.mode == .sdmDoP,
+           outAvail.maxDSDRate >= 64,
+           effectiveDisplayCfg.dsdRate.rawValue > outAvail.maxDSDRate,
+           let clampedMult = DSDRateMultiplier(rawValue: outAvail.maxDSDRate) {
+            effectiveDisplayCfg.dsdRate = clampedMult
+        }
+        let matched = DSPPresetManager.shared.matchingPreset(for: effectiveDisplayCfg)
         let builtIns = DSPPresetManager.builtInPresets
         let customs = DSPPresetManager.shared.customPresets()
 
-        if hasActiveDLNA {
+        if isBlockedDLNA {
             let notice = NSMenuItem(
                 title: isEn
-                    ? "ℹ️ Unavailable on BluOS / DLNA (Bit-Perfect PCM)"
-                    : "ℹ️ Недоступно при выводе на BluOS / DLNA",
+                    ? "ℹ️ Unavailable on PCM-only BluOS / DLNA"
+                    : "ℹ️ Недоступно при выводе на PCM-плеер BluOS / DLNA",
                 action: nil,
                 keyEquivalent: ""
             )
             notice.isEnabled = false
             dspSub.addItem(notice)
             dspSub.addItem(NSMenuItem.separator())
-        } else if !usbAvail.hasEligibleUSBDAC {
+        } else if isUPnPNativeDSD {
+            let activeDLNA = DLNADiscoveryManager.shared.getActiveRenderer()
+            let dmrName = outAvail.eligibleDeviceName ?? "UPnP DMR"
+            let maxDSD = outAvail.maxDSDRate
+            let maxPCMKhz = (activeDLNA?.effectiveMaxPCMRateHz ?? 768_000) / 1_000
+            let protoTag: String = {
+                if activeDLNA?.isSDMLink == true {
+                    return (activeDLNA?.sdmLink?.supportsUDPIso == true) ? "SDM-Link UDP-ISO" : "SDM-Link TCP"
+                }
+                return "UPnP Native DSD"
+            }()
+            let capSuffix: String = {
+                if maxDSD >= 64 {
+                    return isEn ? "up to DSD\(maxDSD)" : "до DSD\(maxDSD)"
+                }
+                return isEn ? "HQ NOS up to \(maxPCMKhz) kHz" : "HQ NOS до \(maxPCMKhz) кГц"
+            }()
             let notice = NSMenuItem(
                 title: isEn
-                    ? "ℹ️ DSD / HQ NOS require an external USB DAC"
-                    : "ℹ️ DSD / HQ NOS требуют внешний USB ЦАП",
+                    ? "🟢 \(protoTag) Active: \(dmrName) (\(capSuffix))"
+                    : "🟢 \(protoTag) активен: \(dmrName) (\(capSuffix))",
+                action: nil,
+                keyEquivalent: ""
+            )
+            notice.isEnabled = false
+            dspSub.addItem(notice)
+            dspSub.addItem(NSMenuItem.separator())
+        } else if !outAvail.hasEligibleUSBDAC {
+            let noticeTitle: String
+            if let unselectedName = outAvail.unselectedConnectedDACName, !unselectedName.isEmpty {
+                noticeTitle = isEn
+                    ? "ℹ️ Select '\(unselectedName)' as Default Output for DSD / NOS"
+                    : "ℹ️ Выберите «\(unselectedName)» выходом по умолчанию для DSD / NOS"
+            } else {
+                noticeTitle = isEn
+                    ? "ℹ️ DSD / HQ NOS require an external USB DAC or Native-DSD UPnP DMR"
+                    : "ℹ️ DSD / HQ NOS требуют внешний USB ЦАП или UPnP Native DSD рендерер"
+            }
+            let notice = NSMenuItem(
+                title: noticeTitle,
                 action: nil,
                 keyEquivalent: ""
             )
@@ -323,12 +457,12 @@ public final class MenuManager: NSObject {
             dspSub.addItem(NSMenuItem.separator())
         }
 
-        let effectiveMatchedId: String? = (!hasActiveDLNA && usbAvail.isModeSupported(cfg.mode))
+        let effectiveMatchedId: String? = (!isBlockedDLNA && outAvail.isModeSupported(cfg.mode))
             ? matched?.id
             : "builtin_passthrough"
 
         for preset in builtIns {
-            let canUse = !hasActiveDLNA && usbAvail.isModeSupported(preset.configuration.mode, dsdRate: preset.configuration.dsdRate)
+            let canUse = !isBlockedDLNA && outAvail.isModeSupported(preset.configuration.mode, dsdRate: preset.configuration.dsdRate)
             let item = NSMenuItem(
                 title: preset.name,
                 action: canUse ? #selector(selectDSPPresetMenuItem(_:)) : nil,
@@ -338,7 +472,7 @@ public final class MenuManager: NSObject {
             item.isEnabled = canUse
             item.representedObject = preset.id
             item.toolTip = preset.subtitle
-            item.state = (!hasActiveDLNA && effectiveMatchedId == preset.id) ? .on : .off
+            item.state = (!isBlockedDLNA && effectiveMatchedId == preset.id) ? .on : .off
             dspSub.addItem(item)
         }
 
@@ -349,7 +483,7 @@ public final class MenuManager: NSObject {
             dspSub.addItem(header)
 
             for preset in customs {
-                let canUse = !hasActiveDLNA && usbAvail.isModeSupported(preset.configuration.mode, dsdRate: preset.configuration.dsdRate)
+                let canUse = !isBlockedDLNA && outAvail.isModeSupported(preset.configuration.mode, dsdRate: preset.configuration.dsdRate)
                 let item = NSMenuItem(
                     title: preset.name,
                     action: canUse ? #selector(selectDSPPresetMenuItem(_:)) : nil,
@@ -359,15 +493,15 @@ public final class MenuManager: NSObject {
                 item.isEnabled = canUse
                 item.representedObject = preset.id
                 item.toolTip = preset.subtitle
-                item.state = (!hasActiveDLNA && effectiveMatchedId == preset.id) ? .on : .off
+                item.state = (!isBlockedDLNA && effectiveMatchedId == preset.id) ? .on : .off
                 dspSub.addItem(item)
             }
         }
 
-        if !hasActiveDLNA && matched == nil {
+        if !isBlockedDLNA && outAvail.isModeSupported(cfg.mode) && matched == nil {
             dspSub.addItem(NSMenuItem.separator())
             let unsaved = NSMenuItem(
-                title: "✏️ \(isEn ? "Custom (unsaved)" : "Пользовательский"): \(DSPPresetManager.summarizeConfiguration(cfg))",
+                title: "✏️ \(isEn ? "Custom (unsaved)" : "Пользовательский"): \(DSPPresetManager.summarizeConfiguration(effectiveDisplayCfg))",
                 action: nil,
                 keyEquivalent: ""
             )
@@ -387,11 +521,20 @@ public final class MenuManager: NSObject {
     }
 
     @objc private func selectDSPPresetMenuItem(_ sender: NSMenuItem) {
-        guard !DLNADiscoveryManager.shared.hasActiveRenderer else {
+        let cfg = AudioEngineController.shared.currentConfigurationSnapshot()
+        let outAvail = AudioEngineController.shared.currentOutputDSPAvailability(targetDeviceUID: cfg.targetDeviceUID)
+        let isBlockedDLNA = DLNADiscoveryManager.shared.hasActiveRenderer && (outAvail.activeTransportType != "upnp_native_dsd")
+        guard !isBlockedDLNA else {
             updateMenuState()
             return
         }
         guard let presetID = sender.representedObject as? String else { return }
+        if let targetPreset = DSPPresetManager.shared.preset(withID: presetID),
+           targetPreset.configuration.mode != .bitPerfectPassthrough,
+           !outAvail.isModeSupported(targetPreset.configuration.mode, dsdRate: targetPreset.configuration.dsdRate) {
+            updateMenuState()
+            return
+        }
         Task {
             guard await DSPPresetManager.shared.applyPreset(id: presetID) != nil else { return }
             let payload = WebSocketServer.buildDSPSettingsDictionary()

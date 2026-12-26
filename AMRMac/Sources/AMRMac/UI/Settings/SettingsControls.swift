@@ -248,6 +248,14 @@ internal final class MusicCheckboxCell: NSButtonCell {
 }
 
 internal final class MusicCheckboxButton: NSButton {
+    override var isEnabled: Bool {
+        didSet {
+            if oldValue != isEnabled {
+                needsDisplay = true
+            }
+        }
+    }
+
     init(title: String, target: AnyObject?, action: Selector?) {
         super.init(frame: .zero)
         let customCell = MusicCheckboxCell(textCell: title)

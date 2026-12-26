@@ -230,7 +230,8 @@ public final class BoundedNoRedirectHTTPClient: NSObject, URLSessionDataDelegate
 
     private let stateLock = NSLock()
     private var tasks: [Int: TaskAccumulation] = [:]
-    private var session: URLSession!
+    internal var session: URLSession!
+    internal var mockFetchHandlerForTesting: (@Sendable (URLRequest) -> (Data?, HTTPURLResponse?, Error?))? = nil
 
     private override init() {
         super.init()
@@ -253,6 +254,13 @@ public final class BoundedNoRedirectHTTPClient: NSObject, URLSessionDataDelegate
         maxBytes: Int = 256 * 1024,
         completion: @escaping @Sendable (Data?, HTTPURLResponse?, Error?) -> Void
     ) -> URLSessionDataTask {
+        if let mockHandler = stateLock.withLock({ mockFetchHandlerForTesting }) {
+            let result = mockHandler(request)
+            DispatchQueue.global(qos: .utility).async {
+                completion(result.0, result.1, result.2)
+            }
+            return session.dataTask(with: URLRequest(url: URL(string: "about:blank")!))
+        }
         let task = session.dataTask(with: request)
         let boundedMax = max(1024, maxBytes)
         stateLock.lock()

@@ -85,6 +85,7 @@ extension QueueManager {
                 PlaybackStateStore.shared.activeOverlapTransition = nil
             }
             PlaybackStateStore.shared.activeCustomQueueIndex = relativeIdx
+            PlaybackStateStore.shared.bumpQueueRevisionLocked()
             PlaybackStateStore.shared.currentTrackPlaybackConfirmed = true
             PlaybackStateStore.shared.lastConfirmedTrackTime = now
             PlaybackStateStore.shared.lastCloudPlayTime = now
@@ -125,6 +126,9 @@ extension QueueManager {
                 enrichedNext.hasArtwork = true
             }
             let plLabel = PlaybackStateStore.shared.activeCustomQueueName ?? "Очередь"
+            let fallbackQuality = (enrichedNext.sampleRate != nil)
+                ? (PlaybackStateStore.shared.lastPlayerStatusCache?.status.audioQuality ?? "Lossless (ALAC 16-bit/44.1kHz)")
+                : AMRLocalization.tr("Detecting Format…", "Определение формата…")
             let immediate = PlayerStatus(
                 playerState: "playing",
                 position: max(0.0, initialPosition),
@@ -134,7 +138,7 @@ extension QueueManager {
                 repeatMode: PlaybackStateStore.shared.repeatMode,
                 playlist: plLabel,
                 isRadio: false,
-                audioQuality: PlaybackStateStore.shared.lastPlayerStatusCache?.status.audioQuality ?? "Lossless (ALAC 16-bit/44.1kHz)",
+                audioQuality: fallbackQuality,
                 track: enrichedNext
             )
             return (enrichedNext, immediate, PlaybackStateStore.shared.playbackGeneration)
@@ -145,24 +149,32 @@ extension QueueManager {
             let newTrack = snapshot.track
             var immediateStatus = snapshot.immediateStatus
             let gen = snapshot.gen
-            PlayerStatusEngine.shared.applyLiveAudioPipelineOverlay(to: &immediateStatus, updateTapFormatIfNeeded: false)
-            PlaybackStateStore.shared.withLock {
-                PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), immediateStatus)
-            }
-            // Push zero-latency optimistic UI & queue update (< 2 ms) before background format/SoundCheck warmup
-            WebSocketServer.shared.broadcastStatus(status: immediateStatus, includeQueue: true)
-
             let canonicalKey = !newTrack.name.isEmpty
                 ? "\(newTrack.artist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()):\(newTrack.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
                 : nil
             let nextCatalogId = MusicKitManager.extractNumericCatalogId(from: newTrack)
             let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: newTrack.artist, title: newTrack.name, catalogId: nextCatalogId)
+            if let fmtHint = BitPerfectLogMonitor.shared.peekNaturalTransitionFormatHint(
+                artist: newTrack.artist,
+                title: newTrack.name,
+                catalogId: nextCatalogId
+            ) {
+                immediateStatus.audioQuality = fmtHint.qualityString
+                immediateStatus.track?.sampleRate = Int(fmtHint.sampleRate.rounded())
+                immediateStatus.track?.bitDepth = fmtHint.bitDepth
+            }
             BitPerfectLogMonitor.shared.resetTrackState(
                 trackKey: canonicalKey,
                 catalogId: nextCatalogId,
                 expectedSampleRate: cachedFmt?.sampleRate,
                 expectedBitDepth: cachedFmt?.bitDepth
             )
+            PlayerStatusEngine.shared.applyLiveAudioPipelineOverlay(to: &immediateStatus, updateTapFormatIfNeeded: false)
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastPlayerStatusCache = (Date(), immediateStatus)
+            }
+            // Push zero-latency optimistic UI & queue update (< 2 ms) with accurate incoming track format hint
+            WebSocketServer.shared.broadcastStatus(status: immediateStatus, includeQueue: true)
             if ExternalAmpTCPController.shared.isActive,
                ExternalAmpTCPController.shared.isSoundCheckEnabled,
                !newTrack.name.isEmpty {
@@ -201,8 +213,17 @@ extension QueueManager {
             )
         }
         guard isCustom && hasQueue && activeIdx < queueTracks.count else {
-            let repMode = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }
-            if repMode == "one" {
+            let (repMode, stopAfter) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.repeatMode, PlaybackStateStore.shared.stopAfterCurrentTrack)
+            }
+            if stopAfter {
+                let state = (info["Player State"] as? String)?.lowercased() ?? ""
+                if !isUserPaused && state != "paused" {
+                    let notifName = (info["Name"] as? String) ?? ""
+                    let notifArtist = info["Artist"] as? String
+                    enforceNativeStopAfterCurrentLocked(triggerTrackName: notifName, triggerArtistName: notifArtist)
+                }
+            } else if repMode == "one" {
                 let state = (info["Player State"] as? String)?.lowercased() ?? ""
                 if !isUserPaused && state != "paused" && state != "stopped" {
                     let notifName = (info["Name"] as? String) ?? ""
@@ -324,7 +345,13 @@ extension QueueManager {
             candidateName: trackName,
             candidateArtist: artistName
         ) {
-            let curRep = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }
+            let (curRep, stopAfter) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.repeatMode, PlaybackStateStore.shared.stopAfterCurrentTrack)
+            }
+            if stopAfter {
+                completeStopAfterCurrentTrack(reason: "notification-forward-intercept")
+                return
+            }
             if curRep == "one" {
                 NSLog("[QueueManager] 🔂 Notification: Intercepted forward advance to '%@' while Repeat ONE is active — replaying index %d ('%@')",
                       trackName, activeIdx, expected.name)
@@ -409,8 +436,12 @@ extension QueueManager {
             )
         }
         guard isCustom && hasQueue else {
-            let repMode = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }
-            if repMode == "one" {
+            let (repMode, stopAfter) = PlaybackStateStore.shared.withLock {
+                (PlaybackStateStore.shared.repeatMode, PlaybackStateStore.shared.stopAfterCurrentTrack)
+            }
+            if stopAfter {
+                enforceNativeStopAfterCurrentLocked()
+            } else if repMode == "one" {
                 enforceRadioRepeatOneLocked()
             } else {
                 stopQueueMonitoring()
@@ -580,7 +611,13 @@ extension QueueManager {
                     candidateName: curTrackName,
                     candidateArtist: curArtist
                 ) {
-                    let curRep = PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.repeatMode }
+                    let (curRep, stopAfter) = PlaybackStateStore.shared.withLock {
+                        (PlaybackStateStore.shared.repeatMode, PlaybackStateStore.shared.stopAfterCurrentTrack)
+                    }
+                    if stopAfter {
+                        completeStopAfterCurrentTrack(reason: "poller-forward-intercept")
+                        return
+                    }
                     if curRep == "one" {
                         NSLog("[QueueManager] 🔂 Poller: Intercepted forward advance to '%@' while Repeat ONE is active — replaying index %d ('%@')",
                               curTrackName, activeIdx, expectedTrack.name)
@@ -653,11 +690,12 @@ extension QueueManager {
             }
 
             // Near-EOF advance (never pre-cut at MediaPlaybackCore's 3-38s fade-out `scheduledSmartTransitionStart`!)
-            let (alreadyTriggered, lastKnownPos, currentRepeatMode, firstNativeQueuedCid) = PlaybackStateStore.shared.withLock {
+            let (alreadyTriggered, lastKnownPos, currentRepeatMode, stopAfterCurrent, firstNativeQueuedCid) = PlaybackStateStore.shared.withLock {
                 (
                     PlaybackStateStore.shared.hasTriggeredAdvanceForCurrentTrack,
                     PlaybackStateStore.shared.lastKnownPosition,
                     PlaybackStateStore.shared.repeatMode,
+                    PlaybackStateStore.shared.stopAfterCurrentTrack,
                     PlaybackStateStore.shared.nativeQueuedUpcomingCatalogIds.first
                 )
             }
@@ -676,7 +714,8 @@ extension QueueManager {
                 return true
             }()
             let hasMatchingNativeNextTrack: Bool = {
-                guard currentRepeatMode != "one",
+                guard !stopAfterCurrent,
+                      currentRepeatMode != "one",
                       let queuedCid = firstNativeQueuedCid,
                       !queuedCid.isEmpty,
                       activeIdx + 1 < queueTracks.count else {
@@ -706,10 +745,54 @@ extension QueueManager {
                 }
             }
 
+            if !PlaybackRouter.shared.isTestingEnvironment,
+               confirmed && !alreadyTriggered && !stopAfterCurrent && currentRepeatMode != "one",
+               dur > 5.0 && effectivePos > 1.0 {
+                let remainingToNaturalEnd = dur - effectivePos
+                if remainingToNaturalEnd > 0.0 && remainingToNaturalEnd <= 1.85,
+                   (hasMatchingNativeNextTrack || isNativePlayingPlaylist),
+                   activeIdx + 1 < queueTracks.count {
+                    let nextTrack = queueTracks[activeIdx + 1]
+                    let nextCatId = MusicKitManager.extractNumericCatalogId(from: nextTrack)
+                    if let nextHint = BitPerfectLogMonitor.shared.peekNaturalTransitionFormatHint(
+                        artist: nextTrack.artist,
+                        title: nextTrack.name,
+                        catalogId: nextCatId
+                    ) {
+                        let curRate = BitPerfectLogMonitor.shared.currentDetectedSampleRate
+                            ?? Double(AudioProcessTapService.shared.sampleRate)
+                        let hasMutedRouteConsumer = AudioEngineController.shared.isActivePipelineHook
+                            || DLNADiscoveryManager.shared.hasActiveRenderer
+                            || RoomAcousticService.shared.isLocalPassthroughEQActive
+                        if hasMutedRouteConsumer && abs(nextHint.sampleRate - curRate) > 100.0 {
+                            if remainingToNaturalEnd <= 0.24 {
+                                AudioProcessTapService.shared.armTransientCrossGridBoundaryMute(maxDurationSeconds: 1.65)
+                                let wakeDelay = max(0.02, min(remainingToNaturalEnd + 0.015, 0.05))
+                                self.schedulePrecisionCutoffWakeup(delay: wakeDelay)
+                            } else {
+                                // Do NOT let the 1.0s regular monitor sleep past the 0.24s boundary window!
+                                let preWakeDelay = max(0.02, min(remainingToNaturalEnd - 0.20, 0.55))
+                                self.schedulePrecisionCutoffWakeup(delay: preWakeDelay)
+                            }
+                        }
+                    }
+                }
+            }
+
             let repeatOneCutoffPos: Double = max(1.0, dur - 0.30)
             let eofLeadWindow: Double = 0.18
 
-            if isIsolatedAMRPlaylist {
+            if stopAfterCurrent && confirmed && !alreadyTriggered && dur > 5.0 && effectivePos > 1.0 {
+                let cutoffPos = dur - eofLeadWindow
+                let remainingToCutoff = cutoffPos - effectivePos
+                if remainingToCutoff <= 0.0 {
+                    self.completeStopAfterCurrentTrack(reason: "smooth-eof-stop-after")
+                    return
+                } else if !PlaybackRouter.shared.isTestingEnvironment && remainingToCutoff <= 0.45 {
+                    let wakeDelay = max(0.015, min(remainingToCutoff + 0.008, remainingToCutoff * 0.65))
+                    self.schedulePrecisionCutoffWakeup(delay: wakeDelay)
+                }
+            } else if isIsolatedAMRPlaylist {
                 if currentRepeatMode == "one" && confirmed && !PlaybackRouter.shared.isTestingEnvironment && dur > 5.0 && effectivePos > 1.0 {
                     let remainingToRepeat = repeatOneCutoffPos - effectivePos
                     if remainingToRepeat <= 0.0 {

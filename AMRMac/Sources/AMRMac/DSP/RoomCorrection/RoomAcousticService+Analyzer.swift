@@ -95,70 +95,73 @@ extension RoomAcousticService {
         }
         try audioData.write(to: tempURL, options: .atomic)
 
+        let targetSampleRate = 48_000.0
+        var samples: [Float] = []
+
         var extFile: ExtAudioFileRef?
         let openStatus = ExtAudioFileOpenURL(tempURL as CFURL, &extFile)
-        guard openStatus == noErr, let fileRef = extFile else {
+        if openStatus == noErr, let fileRef = extFile {
+            defer {
+                ExtAudioFileDispose(fileRef)
+            }
+            var clientFormat = AudioStreamBasicDescription(
+                mSampleRate: targetSampleRate,
+                mFormatID: kAudioFormatLinearPCM,
+                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                mBytesPerPacket: 4,
+                mFramesPerPacket: 1,
+                mBytesPerFrame: 4,
+                mChannelsPerFrame: 1,
+                mBitsPerChannel: 32,
+                mReserved: 0
+            )
+            let fmtStatus = ExtAudioFileSetProperty(
+                fileRef,
+                kExtAudioFileProperty_ClientDataFormat,
+                UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
+                &clientFormat
+            )
+            if fmtStatus == noErr {
+                let maxSamples = 720_000
+                samples.reserveCapacity(240_000)
+                let chunkFrames: UInt32 = 16_384
+                var chunkBuf = [Float](repeating: 0.0, count: Int(chunkFrames))
+
+                while samples.count < maxSamples {
+                    var numFrames = chunkFrames
+                    let readStatus: OSStatus = chunkBuf.withUnsafeMutableBytes { rawPtr in
+                        let audioBuffer = AudioBuffer(
+                            mNumberChannels: 1,
+                            mDataByteSize: UInt32(rawPtr.count),
+                            mData: rawPtr.baseAddress
+                        )
+                        var abl = AudioBufferList(mNumberBuffers: 1, mBuffers: audioBuffer)
+                        return ExtAudioFileRead(fileRef, &numFrames, &abl)
+                    }
+                    if readStatus != noErr || numFrames == 0 {
+                        break
+                    }
+                    samples.append(contentsOf: chunkBuf.prefix(Int(numFrames)))
+                }
+            }
+        }
+
+        // Universal AVFoundation fallback for iOS Voice Memos (HE-AAC / ALAC .m4a) and QuickTime (.mov / .mp4) containers
+        if samples.count < 24_000,
+           let avDecoded = Self.decodeMonoFloat32ViaAVAssetReader(url: tempURL, targetSampleRate: targetSampleRate, maxSamples: 720_000),
+           avDecoded.count > samples.count {
+            samples = avDecoded
+        }
+
+        guard !samples.isEmpty else {
             throw NSError(
                 domain: "RoomAcousticService",
-                code: Int(openStatus),
+                code: Int(openStatus != noErr ? openStatus : 415),
                 userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr(
-                    "Failed to decode microphone audio file (code \(openStatus)). Please use an iOS Voice Memos / Microphone recording (M4A/WAV).",
-                    "Не удалось декодировать аудиофайл микрофона (код \(openStatus)). Используйте запись Voice Memos / Микрофон iOS (M4A/WAV)."
+                    "Failed to decode microphone audio file. Please select an audio recording (.m4a / .wav / .caf).",
+                    "Не удалось декодировать аудиофайл микрофона. Выберите аудиозапись (.m4a / .wav / .caf)."
                 )]
             )
-        }
-        defer {
-            ExtAudioFileDispose(fileRef)
-        }
-
-        let targetSampleRate = 48_000.0
-        var clientFormat = AudioStreamBasicDescription(
-            mSampleRate: targetSampleRate,
-            mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-            mBytesPerPacket: 4,
-            mFramesPerPacket: 1,
-            mBytesPerFrame: 4,
-            mChannelsPerFrame: 1,
-            mBitsPerChannel: 32,
-            mReserved: 0
-        )
-        let fmtStatus = ExtAudioFileSetProperty(
-            fileRef,
-            kExtAudioFileProperty_ClientDataFormat,
-            UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
-            &clientFormat
-        )
-        guard fmtStatus == noErr else {
-            throw NSError(
-                domain: "RoomAcousticService",
-                code: Int(fmtStatus),
-                userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr("Unsupported recording audio format", "Неподдерживаемый аудиоформат записи")]
-            )
-        }
-
-        // Read up to 15 seconds at 48 kHz (720,000 samples max)
-        let maxSamples = 720_000
-        var samples: [Float] = []
-        samples.reserveCapacity(240_000)
-        let chunkFrames: UInt32 = 16_384
-        var chunkBuf = [Float](repeating: 0.0, count: Int(chunkFrames))
-
-        while samples.count < maxSamples {
-            var numFrames = chunkFrames
-            let readStatus: OSStatus = chunkBuf.withUnsafeMutableBytes { rawPtr in
-                let audioBuffer = AudioBuffer(
-                    mNumberChannels: 1,
-                    mDataByteSize: UInt32(rawPtr.count),
-                    mData: rawPtr.baseAddress
-                )
-                var abl = AudioBufferList(mNumberBuffers: 1, mBuffers: audioBuffer)
-                return ExtAudioFileRead(fileRef, &numFrames, &abl)
-            }
-            if readStatus != noErr || numFrames == 0 {
-                break
-            }
-            samples.append(contentsOf: chunkBuf.prefix(Int(numFrames)))
         }
 
         guard samples.count >= 24_000 else {
@@ -180,6 +183,195 @@ extension RoomAcousticService {
             applyMEMSMicCompensation: true,
             autoSaveAndEnable: autoSaveAndEnable
         )
+    }
+
+    // MARK: - Web PWA Full Raw Float32 PCM Streaming & Upload Pipeline
+
+    internal static func unpackLittleEndianFloat32Samples(_ rawBytes: Data, maxCount: Int = RoomAcousticService.maxPWAPCMStreamSamples) -> [Float] {
+        let floatCount = min(maxCount, rawBytes.count / MemoryLayout<UInt32>.size)
+        guard floatCount > 0 else { return [] }
+        var out = [Float](repeating: 0.0, count: floatCount)
+        rawBytes.withUnsafeBytes { srcRaw in
+            guard let base = srcRaw.baseAddress else { return }
+            for i in 0..<floatCount {
+                var leBits: UInt32 = 0
+                memcpy(&leBits, base.advanced(by: i * 4), 4)
+                let val = Float(bitPattern: UInt32(littleEndian: leBits))
+                out[i] = val.isFinite ? max(-4.0, min(4.0, val)) : 0.0
+            }
+        }
+        return out
+    }
+
+    /// Analyzes a full contiguous packed little-endian `Float32` mono PCM waveform uploaded from Web PWA (`POST /api/room-measurement/pcm`).
+    public func analyzeRawFloat32PCMData(
+        _ pcmData: Data,
+        sampleRate: Double,
+        profileName: String?,
+        deviceName: String,
+        applyMEMSMicCompensation: Bool = true,
+        autoSaveAndEnable: Bool = true
+    ) throws -> RoomAcousticProfile {
+        let clampedRate = min(192_000.0, max(16_000.0, sampleRate.isFinite ? sampleRate : 48_000.0))
+        let samples = Self.unpackLittleEndianFloat32Samples(pcmData)
+        guard samples.count >= 24_000 else {
+            throw NSError(
+                domain: "RoomAcousticService",
+                code: 422,
+                userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr(
+                    "PCM stream is too short (at least 1–2 seconds of Pink Noise required)",
+                    "PCM-поток слишком короткий (требуется не менее 1–2 секунд розового шума)"
+                )]
+            )
+        }
+        return try analyzePCMMonoSamples(
+            samples,
+            sampleRate: clampedRate,
+            profileName: profileName,
+            deviceName: deviceName,
+            applyMEMSMicCompensation: applyMEMSMicCompensation,
+            autoSaveAndEnable: autoSaveAndEnable
+        )
+    }
+
+    /// Opens a live Web PWA raw `Float32` PCM streaming session and starts calibrated reference Pink Noise (-14 dBFS).
+    public func beginPWARoomPCMStream(
+        streamID: String,
+        sampleRate: Double,
+        profileName: String?,
+        deviceName: String,
+        applyMEMSCompensation: Bool = true,
+        durationSeconds: TimeInterval = 42.0
+    ) {
+        let cleanID = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanID.isEmpty else { return }
+        let clampedRate = min(192_000.0, max(16_000.0, sampleRate.isFinite ? sampleRate : 48_000.0))
+        let now = Date().timeIntervalSince1970
+        var storage: [Float] = []
+        storage.reserveCapacity(min(Self.maxPWAPCMStreamSamples, max(96_000, Int(clampedRate * 7.0))))
+
+        lock.withLock {
+            activePWAPCMStreams = activePWAPCMStreams.filter { now - $0.value.lastChunkAt < 60.0 }
+            activePWAPCMStreams[cleanID] = PWARoomPCMStreamSession(
+                streamID: cleanID,
+                sampleRate: clampedRate,
+                profileName: profileName,
+                deviceName: deviceName,
+                applyMEMSCompensation: applyMEMSCompensation,
+                createdAt: now,
+                lastChunkAt: now,
+                samples: storage
+            )
+        }
+
+        // Start Pink Noise with `initiatingClientID: nil` so transient iOS Wi-Fi / WebSocket blips never kill the test signal mid-capture.
+        startTestSignal(durationSeconds: max(20.0, min(60.0, durationSeconds)), initiatingClientID: nil)
+    }
+
+    /// Appends a live streamed binary `Float32` PCM chunk (`AMRPCM01`) from the Web PWA and refreshes the Pink Noise lease.
+    @discardableResult
+    public func appendPWARoomPCMStreamChunk(
+        streamID: String,
+        rawFloat32LittleEndian: Data
+    ) -> (totalSamples: Int, sampleRate: Double)? {
+        let cleanID = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanID.isEmpty else { return nil }
+        let chunkSamples = Self.unpackLittleEndianFloat32Samples(rawFloat32LittleEndian)
+        guard !chunkSamples.isEmpty else { return nil }
+        let now = Date().timeIntervalSince1970
+
+        let updated: (Int, Double)? = lock.withLock {
+            guard var session = activePWAPCMStreams[cleanID] else { return nil }
+            let remainingCap = max(0, Self.maxPWAPCMStreamSamples - session.samples.count)
+            if remainingCap > 0 {
+                session.samples.append(contentsOf: chunkSamples.prefix(remainingCap))
+            }
+            session.lastChunkAt = now
+            let count = session.samples.count
+            let rate = session.sampleRate
+            activePWAPCMStreams[cleanID] = session
+            return (count, rate)
+        }
+        if updated != nil && isTestSignalPlaying {
+            scheduleAutoStopTimer(after: 18.0)
+        }
+        return updated
+    }
+
+    /// Finalizes a Web PWA raw PCM stream session, stops Pink Noise, and executes 4096-pt Welch `vDSP` FFT + Auto-PEQ synthesis.
+    public func finalizePWARoomPCMStream(
+        streamID: String,
+        expectedSamples: Int? = nil,
+        fallbackSampleRate: Double? = nil,
+        fallbackProfileName: String? = nil,
+        fallbackDeviceName: String? = nil,
+        fallbackMEMS: Bool? = nil
+    ) throws -> RoomAcousticProfile {
+        let cleanID = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sessionOpt: PWARoomPCMStreamSession? = lock.withLock {
+            activePWAPCMStreams.removeValue(forKey: cleanID)
+        }
+        guard let session = sessionOpt else {
+            throw NSError(
+                domain: "RoomAcousticService",
+                code: 404,
+                userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr(
+                    "PCM stream session not found or expired",
+                    "Сессия PCM-стрима не найдена или истекла"
+                )]
+            )
+        }
+        if let exp = expectedSamples, exp > 0, session.samples.count < (exp * 85 / 100) {
+            throw NSError(
+                domain: "RoomAcousticService",
+                code: 409,
+                userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr(
+                    "Incomplete WebSocket PCM stream (\(session.samples.count)/\(exp) samples) — falling back to direct binary upload",
+                    "Неполный WebSocket PCM-поток (\(session.samples.count)/\(exp) сэмплов) — переход на прямую отправку буфера"
+                )]
+            )
+        }
+
+        // Stop Pink Noise ONLY after verifying the full PCM stream arrived
+        stopTestSignal()
+
+        guard session.samples.count >= 24_000 else {
+            throw NSError(
+                domain: "RoomAcousticService",
+                code: 422,
+                userInfo: [NSLocalizedDescriptionKey: AMRLocalization.tr(
+                    "Recorded PCM stream is too short",
+                    "Записанный PCM-поток слишком короткий"
+                )]
+            )
+        }
+
+        let effRate = fallbackSampleRate.map { min(192_000.0, max(16_000.0, $0)) } ?? session.sampleRate
+        let effName = (fallbackProfileName?.isEmpty == false) ? fallbackProfileName : session.profileName
+        let effDev = (fallbackDeviceName?.isEmpty == false) ? (fallbackDeviceName ?? session.deviceName) : session.deviceName
+        let effMEMS = fallbackMEMS ?? session.applyMEMSCompensation
+
+        let profile = try analyzePCMMonoSamples(
+            session.samples,
+            sampleRate: effRate,
+            profileName: effName,
+            deviceName: effDev,
+            applyMEMSMicCompensation: effMEMS,
+            autoSaveAndEnable: true
+        )
+        NSLog("[RoomAcousticService] ✅ Completed Web PWA streamed PCM room measurement (%d samples @ %.0f Hz, device='%@')", session.samples.count, effRate, effDev)
+        return profile
+    }
+
+    public func abortPWARoomPCMStream(streamID: String? = nil) {
+        lock.withLock {
+            if let sid = streamID?.trimmingCharacters(in: .whitespacesAndNewlines), !sid.isEmpty {
+                _ = activePWAPCMStreams.removeValue(forKey: sid)
+            } else {
+                activePWAPCMStreams.removeAll()
+            }
+        }
+        stopTestSignal()
     }
 
     /// Core Welch 4096-point Hann-windowed `vDSP` FFT analyzer over mono PCM samples.

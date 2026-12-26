@@ -137,6 +137,10 @@ public final class MusicBridge: @unchecked Sendable {
         PlaybackTransportController.shared.setRepeat(mode: mode)
     }
 
+    public func setStopAfterCurrent(_ enabled: Bool? = nil) -> Bool {
+        PlaybackTransportController.shared.setStopAfterCurrent(enabled)
+    }
+
     public func toggleFavorite() -> Bool {
         PlaybackTransportController.shared.toggleFavorite()
     }
@@ -191,6 +195,10 @@ public final class MusicBridge: @unchecked Sendable {
         await QueueManager.shared.removeQueueTrack(at: index)
     }
 
+    public func moveQueueTrack(from sourceIndex: Int, to destinationIndex: Int) async -> Bool {
+        await QueueManager.shared.moveQueueTrack(from: sourceIndex, to: destinationIndex)
+    }
+
     public func clearUpcomingQueue() async -> Bool {
         await QueueManager.shared.clearUpcomingQueue()
     }
@@ -208,7 +216,8 @@ public final class MusicBridge: @unchecked Sendable {
     }
 
     public func playRecentTracks(shuffle: Bool) async -> Bool {
-        await QueueManager.shared.playRecentTracks(shuffle: shuffle)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await QueueManager.shared.playRecentTracks(shuffle: shuffle)
     }
 
     public func checkAndAutoAdvanceCloudQueue() {
@@ -218,47 +227,58 @@ public final class MusicBridge: @unchecked Sendable {
     // MARK: - Playback Routing
 
     public func playPlaylist(name: String, trackId: Int? = nil, trackIndex: Int? = nil, shuffle: Bool = false) -> Bool {
-        PlaybackRouter.shared.playPlaylist(name: name, trackId: trackId, trackIndex: trackIndex, shuffle: shuffle)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return PlaybackRouter.shared.playPlaylist(name: name, trackId: trackId, trackIndex: trackIndex, shuffle: shuffle)
     }
 
     public func playStation(url: String, name: String) async -> Bool {
-        await PlaybackRouter.shared.playStation(url: url, name: name)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playStation(url: url, name: name)
     }
 
     public func playStation(url: String, name: String, type: String, trackTitle: String, artistName: String) async -> Bool {
-        await PlaybackRouter.shared.playStation(url: url, name: name, type: type, trackTitle: trackTitle, artistName: artistName)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playStation(url: url, name: name, type: type, trackTitle: trackTitle, artistName: artistName)
     }
 
     public func playAlbumWithTracks(tracks: [TrackInfo], name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false) async -> Bool {
-        await PlaybackRouter.shared.playAlbumWithTracks(tracks: tracks, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playAlbumWithTracks(tracks: tracks, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle)
     }
 
     public func playAlbum(id: String, name: String, artist: String, startIndex: Int = 0, shuffle: Bool = false, source: String? = nil) async -> Bool {
-        await PlaybackRouter.shared.playAlbum(id: id, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle, source: source)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playAlbum(id: id, name: name, artist: artist, startIndex: startIndex, shuffle: shuffle, source: source)
     }
 
     public func playHeroCard(index: Int, name: String, artist: String? = nil, cardId: String?, url: String?, type: String? = nil) async -> Bool {
-        await PlaybackRouter.shared.playHeroCard(index: index, name: name, artist: artist, cardId: cardId, url: url, type: type)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playHeroCard(index: index, name: name, artist: artist, cardId: cardId, url: url, type: type)
     }
 
     public func playCloud(url: String?, id: String?, name: String?, artist: String?, numericId: Int? = nil, isLocal: Bool? = nil) async -> Bool {
-        await PlaybackRouter.shared.playCloud(url: url, id: id, name: name, artist: artist, numericId: numericId, isLocal: isLocal)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playCloud(url: url, id: id, name: name, artist: artist, numericId: numericId, isLocal: isLocal)
     }
 
     public func playCloudSync(url: String?, id: String?, name: String?, artist: String?) -> Bool {
-        PlaybackRouter.shared.playCloudSync(url: url, id: id, name: name, artist: artist)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return PlaybackRouter.shared.playCloudSync(url: url, id: id, name: name, artist: artist)
     }
 
     public func openMusicUrl(_ urlString: String) -> Bool {
-        PlaybackRouter.shared.openMusicUrl(urlString)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return PlaybackRouter.shared.openMusicUrl(urlString)
     }
 
     public func playCustomTracks(_ tracks: [TrackInfo], startIndex: Int, shuffle: Bool, queueName: String?) -> Bool {
-        PlaybackRouter.shared.playCustomTracks(tracks, startIndex: startIndex, shuffle: shuffle, queueName: queueName)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return PlaybackRouter.shared.playCustomTracks(tracks, startIndex: startIndex, shuffle: shuffle, queueName: queueName)
     }
 
     public func playSearchResults(tracks: [TrackInfo], startIndex: Int = 0, shuffle: Bool, queueName: String? = nil, query: String? = nil, curatorPrompt: String? = nil) async -> Bool {
-        await PlaybackRouter.shared.playSearchResults(tracks: tracks, startIndex: startIndex, shuffle: shuffle, queueName: queueName, query: query, curatorPrompt: curatorPrompt)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.playSearchResults(tracks: tracks, startIndex: startIndex, shuffle: shuffle, queueName: queueName, query: query, curatorPrompt: curatorPrompt)
     }
 
     public func appendTracksToAMRQueue(tracks: [TrackInfo]) async -> Bool {
@@ -266,11 +286,13 @@ public final class MusicBridge: @unchecked Sendable {
     }
 
     public func searchAndPlayDetailed(query: String) async -> PlaybackRouter.SearchAndPlayResult {
-        await PlaybackRouter.shared.searchAndPlayDetailed(query: query)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.searchAndPlayDetailed(query: query)
     }
 
     public func searchAndPlay(query: String) async -> Bool {
-        await PlaybackRouter.shared.searchAndPlay(query: query)
+        DLNADiscoveryManager.shared.noteManualTrackDiscontinuity()
+        return await PlaybackRouter.shared.searchAndPlay(query: query)
     }
 
     @discardableResult
@@ -350,7 +372,7 @@ public final class MusicBridge: @unchecked Sendable {
             MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
         }
         async let cloudTask = MusicKitManager.shared.fetchUserLibraryAlbums(forceRefresh: forceRefresh)
-        _ = LibraryService.shared.getLibrarySongs(forceRefresh: false)
+        _ = LibraryService.shared.getLibrarySongs(forceRefresh: forceRefresh)
         _ = await cloudTask
         return LibraryService.shared.getLibraryRecent(
             limitAlbums: limitAlbums,
@@ -365,7 +387,7 @@ public final class MusicBridge: @unchecked Sendable {
             MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
         }
         async let cloudTask = MusicKitManager.shared.fetchUserLibraryAlbums(forceRefresh: forceRefresh)
-        _ = LibraryService.shared.getLibrarySongs(forceRefresh: false)
+        _ = LibraryService.shared.getLibrarySongs(forceRefresh: forceRefresh)
         _ = await cloudTask
         return LibraryService.shared.getLibraryArtists(forceRefresh: false)
     }
@@ -385,7 +407,7 @@ public final class MusicBridge: @unchecked Sendable {
             MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
         }
         async let cloudTask = MusicKitManager.shared.fetchUserLibraryAlbums(forceRefresh: forceRefresh)
-        _ = LibraryService.shared.getLibrarySongs(forceRefresh: false)
+        _ = LibraryService.shared.getLibrarySongs(forceRefresh: forceRefresh)
         _ = await cloudTask
         return LibraryService.shared.getLibrarySongs(forceRefresh: false)
     }
@@ -396,7 +418,7 @@ public final class MusicBridge: @unchecked Sendable {
             MusicKitManager.shared.invalidateUserLibraryAlbumsCache()
         }
         async let cloudTask = MusicKitManager.shared.fetchUserLibraryAlbums(forceRefresh: forceRefresh)
-        let localAlbums = LibraryService.shared.getLibraryAlbums()
+        let localAlbums = LibraryService.shared.getLibraryAlbums(forceRefresh: forceRefresh)
         let cloudAlbums = await cloudTask
         let recentAlbums = MusicKitManager.shared.getRecentlyAddedLibraryAlbumsSnapshot()
         return Self.mergeLibraryAlbums(cloud: cloudAlbums, local: localAlbums, recentlyAdded: recentAlbums)
@@ -515,12 +537,26 @@ public final class MusicBridge: @unchecked Sendable {
         LibraryService.shared.getPersonalHomeFeed()
     }
 
-    public func addToLibrary(id: String? = nil, trackId: Int?, name: String?, artist: String?, url: String?) -> Bool {
-        LibraryService.shared.addToLibrary(id: id, trackId: trackId, name: name, artist: artist, url: url)
+    public func addToLibrary(
+        id: String? = nil,
+        trackId: Int?,
+        name: String?,
+        artist: String?,
+        album: String? = nil,
+        url: String?
+    ) -> Bool {
+        LibraryService.shared.addToLibrary(id: id, trackId: trackId, name: name, artist: artist, album: album, url: url)
     }
 
-    public func addToLibraryAsync(id: String? = nil, trackId: Int?, name: String?, artist: String?, url: String?) async -> Bool {
-        await LibraryService.shared.addToLibraryAsync(id: id, trackId: trackId, name: name, artist: artist, url: url)
+    public func addToLibraryAsync(
+        id: String? = nil,
+        trackId: Int?,
+        name: String?,
+        artist: String?,
+        album: String? = nil,
+        url: String?
+    ) async -> Bool {
+        await LibraryService.shared.addToLibraryAsync(id: id, trackId: trackId, name: name, artist: artist, album: album, url: url)
     }
 
     public func addPlaylistToLibrary(playlistId: String, name: String = "", tracks: [TrackInfo] = []) async -> Bool {

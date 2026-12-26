@@ -9,6 +9,10 @@
 
   function openSonicBridgeTab(focusDestination = false) {
     if (!state.aiCuratorEnabled) return;
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     if (!isDesktopLayout()) {
       switchMobileView('view-search', true);
     } else {
@@ -160,6 +164,10 @@
       btn.addEventListener('click', () => {
         const prompt = btn.getAttribute('data-ai-prompt') || '';
         if (!prompt) return;
+        if (state.searchReturnToBooklet) {
+          state.searchReturnToBooklet = false;
+          if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+        }
         dom.filterChips.forEach(c => c.classList.toggle('active', c.dataset.scope === 'ai'));
         state.searchScope = 'ai';
         dom.searchInput.value = prompt;
@@ -198,6 +206,10 @@
   renderSearchPlaceholder();
 
   dom.btnClearSearch.addEventListener('click', () => {
+    if (state.searchReturnToBooklet) {
+      state.searchReturnToBooklet = false;
+      if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+    }
     dom.searchInput.value = '';
     dom.btnClearSearch.classList.add('hidden');
     state.searchQuery = '';
@@ -209,6 +221,10 @@
       dom.filterChips.forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       state.searchScope = chip.dataset.scope;
+      if ((state.searchScope === 'bridge' || state.searchScope === 'ai') && state.searchReturnToBooklet) {
+        state.searchReturnToBooklet = false;
+        if (typeof syncSearchBookletReturnUI === 'function') syncSearchBookletReturnUI();
+      }
       if (dom.searchInput) {
         if (state.searchScope === 'bridge') {
           dom.searchInput.placeholder = IS_EN
@@ -334,16 +350,17 @@
       </div>
     `;
 
-    row.appendChild(createTrackRowActionButtons({
+    const normalizedTrack = {
       ...s,
       name: s.name || s.trackName || '',
       artist: s.artist || s.artistName || '',
       album: s.album || s.collectionName || '',
       artwork: s.artwork_url || s.artwork || '',
       is_local: isLocal
-    }, { showDirectDelete: isLocal }));
+    };
+    row.appendChild(createTrackRowActionButtons(normalizedTrack, { showDirectDelete: isLocal }));
 
-    row.addEventListener('click', () => {
+    const playSearchTrack = () => {
       setUIBusy(true, 'Запуск трека...');
       if (currentSearchSongs && currentSearchSongs.length > 0) {
         const sId = `${s.id || s.trackId || ''}`;
@@ -364,7 +381,11 @@
           artwork: s.artwork_url || s.artwork || ''
         }
       });
-    });
+    };
+    row.addEventListener('click', playSearchTrack);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedTrack, { onPlay: playSearchTrack });
+    }
     return row;
   }
 
@@ -399,7 +420,16 @@
       <span class="bridge-progress-pill">${escapeHtml(stageLabel)}</span>
     `;
 
-    row.addEventListener('click', () => {
+    const normalizedBridgeTrack = {
+      ...s,
+      name: s.name || s.trackName || '',
+      artist: s.artist || s.artistName || '',
+      album: s.album || s.collectionName || '',
+      artwork: s.artwork_url || s.artwork || '',
+      is_local: isLocal
+    };
+    row.appendChild(createTrackRowActionButtons(normalizedBridgeTrack, { showDirectDelete: isLocal }));
+    const playBridgeTrack = () => {
       setUIBusy(true, IS_EN ? 'Starting Sonic Bridge...' : 'Запуск маршрута Sonic Bridge...');
       if (currentSearchSongs && currentSearchSongs.length > 0) {
         playSearchResultsList(currentSearchSongs, false, stepIdx, {
@@ -418,7 +448,11 @@
           artwork: s.artwork_url || s.artwork || ''
         }
       });
-    });
+    };
+    row.addEventListener('click', playBridgeTrack);
+    if (typeof attachTrackRowEnhancements === 'function') {
+      attachTrackRowEnhancements(row, normalizedBridgeTrack, { onPlay: playBridgeTrack });
+    }
     return row;
   }
 

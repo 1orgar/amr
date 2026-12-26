@@ -1,5 +1,5 @@
   // ==========================================================================
-  // Quick Room Frequency Response Measurement (iPhone / iPad Mic + Auto-PEQ 64-bit)
+  // Quick Room Frequency Response Measurement (Continuity iOS / Mac AUHAL + Auto-PEQ 64-bit)
   // ==========================================================================
   const ROOM_ISO_BANDS_HZ = [
     20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160,
@@ -9,7 +9,87 @@
 
   let activeRoomMeasureCtx = null;
   let activeRoomMeasureStream = null;
+  let activeRoomMeasureNode = null;
+  let activeRoomMeasureMuteGain = null;
   let activeRoomMeasureTimer = null;
+  let activeRoomPcmStreamId = '';
+  let activeRoomMeasureAbortFn = null;
+  let roomWsRpcSeq = 0;
+  const pendingRoomWSRpcs = new Map();
+
+  function interceptRoomAcousticWSRpc(msg) {
+    if (!msg || !msg.id || !pendingRoomWSRpcs.has(String(msg.id))) {
+      return false;
+    }
+    const reqId = String(msg.id);
+    const entry = pendingRoomWSRpcs.get(reqId);
+    pendingRoomWSRpcs.delete(reqId);
+    clearTimeout(entry.timerId);
+    if (msg.status === 'error') {
+      entry.reject(new Error(msg.error || (msg.data && msg.data.message) || 'Room RPC error'));
+    } else {
+      entry.resolve(msg.data !== undefined ? msg.data : msg);
+    }
+    return true;
+  }
+
+  function requestRoomWSAction(action, params = {}, timeoutMs = 4000) {
+    return new Promise((resolve, reject) => {
+      if (!state.connected) {
+        reject(new Error('WebSocket disconnected'));
+        return;
+      }
+      roomWsRpcSeq += 1;
+      const reqId = `room_rpc_${Date.now()}_${roomWsRpcSeq}`;
+      const timerId = setTimeout(() => {
+        if (pendingRoomWSRpcs.has(reqId)) {
+          pendingRoomWSRpcs.delete(reqId);
+          reject(new Error(`Timeout waiting for ${action}`));
+        }
+      }, timeoutMs);
+      pendingRoomWSRpcs.set(reqId, { resolve, reject, timerId });
+      const sent = send({
+        id: reqId,
+        action,
+        params
+      });
+      if (sent !== true) {
+        pendingRoomWSRpcs.delete(reqId);
+        clearTimeout(timerId);
+        reject(new Error('Failed to send WebSocket message'));
+      }
+    });
+  }
+
+  function packRoomPcmBinaryPacket(streamId, samplesFloat32Subarray) {
+    const headerLen = 44; // 8 bytes "AMRPCM01" + 36 bytes ASCII streamId
+    const byteLen = headerLen + samplesFloat32Subarray.byteLength;
+    const buf = new ArrayBuffer(byteLen);
+    const u8 = new Uint8Array(buf);
+    const magic = 'AMRPCM01';
+    for (let i = 0; i < 8; i++) {
+      u8[i] = magic.charCodeAt(i);
+    }
+    const cleanId = String(streamId || '').slice(0, 36);
+    for (let i = 0; i < cleanId.length; i++) {
+      u8[8 + i] = cleanId.charCodeAt(i) & 0x7f;
+    }
+    const view = new DataView(buf, headerLen);
+    for (let i = 0; i < samplesFloat32Subarray.length; i++) {
+      view.setFloat32(i * 4, samplesFloat32Subarray[i], true);
+    }
+    return buf;
+  }
+
+  function canUseDirectBrowserGetUserMedia() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      window.isSecureContext !== false &&
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === 'function'
+    );
+  }
 
   function roomDbToSvgPoints(valuesDb) {
     if (!Array.isArray(valuesDb) || valuesDb.length === 0) return '';
@@ -103,6 +183,12 @@
     if (payload.is_test_signal_playing !== undefined) {
       state.roomAcoustic.is_test_signal_playing = Boolean(payload.is_test_signal_playing);
     }
+    if (payload.is_server_measuring !== undefined) {
+      state.roomAcoustic.is_server_measuring = Boolean(payload.is_server_measuring);
+    }
+    if (Array.isArray(payload.input_microphones)) {
+      state.roomAcoustic.input_microphones = payload.input_microphones;
+    }
     if (payload.active_profile_id !== undefined) {
       state.roomAcoustic.active_profile_id = String(payload.active_profile_id || '');
     }
@@ -123,10 +209,51 @@
     state.roomCorrectionActive = Boolean(state.roomAcoustic.enabled && activeProf);
     state.roomProfileName = activeProf && activeProf.name ? String(activeProf.name) : '';
 
+    // Seamless Continuity Microphone Reconnect Reconciliation:
+    // If iOS showed the Continuity Microphone screen (temporarily pausing the PWA WebSocket) and the PWA just reconnected:
+    if (state.roomAcoustic.is_server_measuring && !activeRoomMeasureCtx) {
+      state.isMeasuringRoom = true;
+      state.isServerMicMeasuring = true;
+      const progWrap = document.getElementById('room-measure-progress-wrap');
+      const stopBtn = document.getElementById('btn-stop-room-measure');
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+    } else if (!state.roomAcoustic.is_server_measuring && state.isServerMicMeasuring) {
+      const startedMs = Number(state.serverMicMeasureStartedAt || 0);
+      const completedSec = Number(payload.last_measurement_completed_at || 0);
+      const activeUpdatedSec = activeProf ? Number(activeProf.updated_at || activeProf.updatedAt || 0) : 0;
+      const prevUpdatedSec = Number(state.serverMicPrevUpdatedAt || 0);
+      const recentServerErr = payload.last_measurement_error ? String(payload.last_measurement_error) : '';
+
+      // Avoid prematurely clearing right after pressing Start before start_mac_room_measurement reaches Mac (< 1.2s)
+      if (!startedMs || (Date.now() - startedMs > 1200) || completedSec * 1000 >= startedMs - 1000 || recentServerErr) {
+        state.isMeasuringRoom = false;
+        state.isServerMicMeasuring = false;
+        state.serverMicMeasureStartedAt = 0;
+        const progWrap = document.getElementById('room-measure-progress-wrap');
+        const stopBtn = document.getElementById('btn-stop-room-measure');
+        if (progWrap) progWrap.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.add('hidden');
+
+        if (recentServerErr) {
+          showToast(recentServerErr);
+        } else if (
+          (startedMs > 0 && completedSec * 1000 >= startedMs - 2000) ||
+          (activeUpdatedSec > 0 && activeUpdatedSec > prevUpdatedSec + 0.01)
+        ) {
+          showToast(IS_EN
+            ? 'Room measurement complete — Auto-PEQ profile saved & synced to iCloud'
+            : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+        }
+      }
+    }
+
     if (
       !state.roomIsPlayingTestSignal &&
+      !state.roomAcoustic.is_server_measuring &&
       state.isMeasuringRoom &&
       !activeRoomMeasureCtx &&
+      !state.isServerMicMeasuring &&
       (!state.nativePickerOpenedAt || (Date.now() - state.nativePickerOpenedAt > 2500))
     ) {
       state.isMeasuringRoom = false;
@@ -140,9 +267,13 @@
     const badgeEl = document.getElementById('room-eq-status-badge');
     const toggleBtn = document.getElementById('btn-room-eq-toggle');
     const selectEl = document.getElementById('room-profile-select');
+    const micSourceRowEl = document.getElementById('room-mic-source-row');
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
     const delBtn = document.getElementById('btn-delete-room-profile');
     const descEl = document.getElementById('room-eq-desc');
     const startLabelEl = document.getElementById('btn-start-room-measure-label');
+    const pinkBtnEl = document.getElementById('btn-toggle-pink-noise');
+    const pinkBtnLabelEl = document.getElementById('btn-toggle-pink-noise-label');
     const uploadBtnEl = document.getElementById('btn-upload-room-audio');
 
     const hasProfiles = Array.isArray(state.roomAcoustic.profiles) && state.roomAcoustic.profiles.length > 0;
@@ -196,18 +327,83 @@
       delBtn.classList.toggle('hidden', !activeProf || state.allowRoomMeasurement === false);
     }
 
-    const canLiveGetUserMedia = Boolean(
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getUserMedia === 'function'
-    );
+    const canLiveGetUserMedia = canUseDirectBrowserGetUserMedia();
+    const serverMics = Array.isArray(state.roomAcoustic.input_microphones)
+      ? state.roomAcoustic.input_microphones
+        .filter((m) => m && m.uid)
+        .slice()
+        .sort((a, b) => {
+          const aCont = Boolean(a.is_continuity_ios);
+          const bCont = Boolean(b.is_continuity_ios);
+          if (aCont !== bCont) return aCont ? -1 : 1;
+          const aDef = Boolean(a.is_default);
+          const bDef = Boolean(b.is_default);
+          if (aDef !== bDef) return aDef ? -1 : 1;
+          return String(a.name || a.uid).localeCompare(String(b.name || b.uid));
+        })
+      : [];
+
+    if (micSourceSelectEl) {
+      const prevChoice = state.selectedRoomMicSource || micSourceSelectEl.value || '';
+      micSourceSelectEl.innerHTML = '';
+      if (serverMics.length > 0) {
+        serverMics.forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = `mac:${m.uid}`;
+          const tag = m.is_continuity_ios
+            ? (IS_EN ? ' • iOS Continuity' : ' • Continuity iOS')
+            : (m.is_default ? (IS_EN ? ' • Mac Default' : ' • Mac') : '');
+          opt.textContent = `${m.name || m.uid}${tag}`;
+          micSourceSelectEl.appendChild(opt);
+        });
+      }
+      if (canLiveGetUserMedia) {
+        const bOpt = document.createElement('option');
+        bOpt.value = 'browser';
+        bOpt.textContent = IS_EN ? 'This Browser Microphone' : 'Микрофон этого устройства (браузер)';
+        micSourceSelectEl.appendChild(bOpt);
+      } else if (serverMics.length === 0) {
+        const fallbackOpt = document.createElement('option');
+        fallbackOpt.value = 'mac_default';
+        fallbackOpt.textContent = IS_EN ? 'Continuity / Mac Microphone' : 'Микрофон Continuity / Mac';
+        micSourceSelectEl.appendChild(fallbackOpt);
+      }
+
+      const validValues = Array.from(micSourceSelectEl.options).map((o) => o.value);
+      const continuityMic = serverMics.find((m) => m && m.is_continuity_ios);
+      const defMic = continuityMic || serverMics.find((m) => m && m.is_default) || serverMics[0];
+      if (state.userManuallySelectedRoomMic && prevChoice && validValues.includes(prevChoice)) {
+        micSourceSelectEl.value = prevChoice;
+      } else if (defMic && validValues.includes(`mac:${defMic.uid}`)) {
+        micSourceSelectEl.value = `mac:${defMic.uid}`;
+      } else if (prevChoice && validValues.includes(prevChoice)) {
+        micSourceSelectEl.value = prevChoice;
+      } else if (validValues.length > 0) {
+        micSourceSelectEl.value = validValues[0];
+      }
+      state.selectedRoomMicSource = micSourceSelectEl.value;
+      micSourceSelectEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
+    }
+    if (micSourceRowEl) {
+      micSourceRowEl.classList.toggle('hidden', state.allowRoomMeasurement === false);
+    }
+
     if (startLabelEl) {
-      startLabelEl.textContent = canLiveGetUserMedia
-        ? (IS_EN ? 'Measure Room Mic' : 'Быстрый замер микрофоном')
-        : (IS_EN ? 'Measure via iPhone / iPad Mic' : 'Замер микрофоном iPhone / iPad');
+      startLabelEl.textContent = IS_EN ? 'Quick Mic Measure' : 'Быстрый замер микрофоном';
+    }
+    if (pinkBtnEl) {
+      const noiseActive = Boolean(state.roomIsPlayingTestSignal && !state.isMeasuringRoom);
+      pinkBtnEl.classList.toggle('active', noiseActive);
+      pinkBtnEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
+      if (pinkBtnLabelEl) {
+        pinkBtnLabelEl.textContent = noiseActive
+          ? (IS_EN ? 'Stop Noise' : 'Стоп шум')
+          : (IS_EN ? 'Pink Noise' : 'Розовый шум');
+      }
     }
     if (uploadBtnEl) {
-      uploadBtnEl.classList.toggle('hidden', !canLiveGetUserMedia);
+      uploadBtnEl.classList.remove('hidden');
+      uploadBtnEl.disabled = state.allowRoomMeasurement === false || state.isMeasuringRoom;
     }
 
     if (descEl && !state.isMeasuringRoom) {
@@ -218,7 +414,7 @@
           ? `Активен профиль «${activeProf.name}» (${micLabel} • Headroom ${preGain.toFixed(1)} дБ • синхронизирован с iCloud Drive).`
           : `Профиль «${activeProf.name}» сохранён в облаке (${micLabel}). Нажмите «Вкл» для активации 64-bit Auto-PEQ.`;
       } else {
-        descEl.textContent = 'Сядьте в точку прослушивания с iPhone / iPad: Mac подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.';
+        descEl.textContent = 'Сядьте в точку прослушивания с iPhone / iPad: Mac дождётся готовности микрофона, подаст эталонный розовый шум на АС и построит 64-bit Auto-PEQ фильтр с синхронизацией в iCloud.';
       }
     }
 
@@ -234,26 +430,60 @@
     }
   }
 
-  function stopRoomMeasurementSession(sendStopToServer = true) {
-    state.isMeasuringRoom = false;
-    state.awaitingNativeRoomFilePicker = false;
-    state.nativePickerOpenedAt = 0;
+  function releaseLocalWebAudioRoomHardware() {
     if (activeRoomMeasureTimer) {
       clearInterval(activeRoomMeasureTimer);
       activeRoomMeasureTimer = null;
     }
+    if (activeRoomMeasureNode) {
+      try {
+        if (activeRoomMeasureNode.port) activeRoomMeasureNode.port.onmessage = null;
+        activeRoomMeasureNode.onaudioprocess = null;
+        activeRoomMeasureNode.disconnect();
+      } catch (_) {}
+      activeRoomMeasureNode = null;
+    }
+    if (activeRoomMeasureMuteGain) {
+      try { activeRoomMeasureMuteGain.disconnect(); } catch (_) {}
+      activeRoomMeasureMuteGain = null;
+    }
     if (activeRoomMeasureStream) {
       try {
         activeRoomMeasureStream.getTracks().forEach((tr) => tr.stop());
-      } catch (e) {}
+      } catch (_) {}
       activeRoomMeasureStream = null;
     }
     if (activeRoomMeasureCtx) {
-      try { activeRoomMeasureCtx.close(); } catch (e) {}
+      try { activeRoomMeasureCtx.close(); } catch (_) {}
       activeRoomMeasureCtx = null;
     }
+  }
+
+  function stopRoomMeasurementSession(sendStopToServer = true) {
+    const wasServerMeasuring = Boolean(state.isServerMicMeasuring);
+    const activeStreamId = activeRoomPcmStreamId;
+    const abortFn = activeRoomMeasureAbortFn;
+    activeRoomPcmStreamId = '';
+    activeRoomMeasureAbortFn = null;
+    state.isMeasuringRoom = false;
+    state.isServerMicMeasuring = false;
+    state.serverMicMeasureStartedAt = 0;
+    state.awaitingNativeRoomFilePicker = false;
+    state.nativePickerOpenedAt = 0;
+
+    releaseLocalWebAudioRoomHardware();
+    if (typeof abortFn === 'function') {
+      try { abortFn(); } catch (_) {}
+    }
+
     if (sendStopToServer && state.connected) {
-      send({ action: 'stop_room_test_signal' });
+      if (wasServerMeasuring) {
+        send({ action: 'cancel_mac_room_measurement' });
+      } else if (activeStreamId) {
+        send({ action: 'abort_pwa_room_pcm_stream', params: { stream_id: activeStreamId } });
+      } else {
+        send({ action: 'stop_room_test_signal' });
+      }
     }
     const progWrap = document.getElementById('room-measure-progress-wrap');
     const stopBtn = document.getElementById('btn-stop-room-measure');
@@ -262,33 +492,164 @@
     updateRoomAcousticUI(state.roomAcoustic, { skipSignalRefresh: true });
   }
 
-  function triggerNativeIosMicCapture() {
+  function openRoomAudioFilePicker() {
     if (state.allowRoomMeasurement === false) {
       showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
       return;
     }
     const fileInput = document.getElementById('room-mic-file-input');
     if (!fileInput) return;
+    fileInput.value = '';
+    fileInput.click();
+  }
 
+  function startServerMacMicrophoneMeasurement(micUid = '') {
+    if (state.allowRoomMeasurement === false) {
+      showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
+      return;
+    }
+    const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
+    const profName = `${outLabel} (${dateLabel})`;
+
+    const prevProf = state.roomAcoustic && state.roomAcoustic.active_profile;
     state.isMeasuringRoom = true;
-    send({ action: 'start_room_test_signal' });
+    state.isServerMicMeasuring = true;
+    state.serverMicMeasureStartedAt = Date.now();
+    state.serverMicPrevUpdatedAt = prevProf ? Number(prevProf.updated_at || prevProf.updatedAt || 0) : 0;
 
     const progWrap = document.getElementById('room-measure-progress-wrap');
     const progFill = document.getElementById('room-measure-progress-fill');
     const statusTxt = document.getElementById('room-measure-status-text');
     const stopBtn = document.getElementById('btn-stop-room-measure');
     if (progWrap) progWrap.classList.remove('hidden');
-    if (progFill) progFill.style.width = '35%';
+    if (progFill) progFill.style.width = '5%';
     if (statusTxt) {
-      statusTxt.textContent = 'Розовый шум подан на АС — запишите 5–7 сек на микрофон iPhone/iPad и нажмите «Готово»';
+      statusTxt.textContent = IS_EN
+        ? 'Connecting microphone & warming up stream...'
+        : 'Подключение и инициализация микрофона...';
     }
     if (stopBtn) stopBtn.classList.remove('hidden');
     applyDeviceCapabilityPermissionsUI();
 
-    state.awaitingNativeRoomFilePicker = true;
-    state.nativePickerOpenedAt = Date.now();
-    fileInput.value = '';
-    fileInput.click();
+    const sent = send({
+      action: 'start_mac_room_measurement',
+      params: {
+        microphone_uid: micUid,
+        name: profName
+      }
+    });
+    if (sent !== true) {
+      stopRoomMeasurementSession(false);
+      showToast(IS_EN ? 'No connection to AMR Mac server' : 'Нет соединения с сервером AMR на Mac');
+    }
+  }
+
+  function handleServerRoomMeasurementProgress(data) {
+    if (!data || typeof data !== 'object') return;
+    const progWrap = document.getElementById('room-measure-progress-wrap');
+    const progFill = document.getElementById('room-measure-progress-fill');
+    const statusTxt = document.getElementById('room-measure-status-text');
+    const stopBtn = document.getElementById('btn-stop-room-measure');
+
+    if (data.error) {
+      stopRoomMeasurementSession(false);
+      showToast(String(data.error));
+      return;
+    }
+
+    if (data.completed) {
+      state.isMeasuringRoom = false;
+      state.isServerMicMeasuring = false;
+      state.serverMicMeasureStartedAt = 0;
+      if (progFill) progFill.style.width = '100%';
+      if (progWrap) progWrap.classList.add('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      applyDeviceCapabilityPermissionsUI();
+      showToast(IS_EN
+        ? 'Room measurement complete — Auto-PEQ profile saved & synced to iCloud'
+        : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+      return;
+    }
+
+    if (data.is_measuring) {
+      state.isMeasuringRoom = true;
+      state.isServerMicMeasuring = true;
+      if (!state.serverMicMeasureStartedAt) {
+        state.serverMicMeasureStartedAt = Date.now();
+      }
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.remove('hidden');
+      if (progFill && Number.isFinite(Number(data.progress))) {
+        progFill.style.width = `${Math.max(4, Math.min(100, Number(data.progress)))}%`;
+      }
+      if (statusTxt && data.status_text) {
+        statusTxt.textContent = String(data.status_text);
+      }
+      if (Array.isArray(data.live_bands_db) && data.live_bands_db.length > 0) {
+        renderRoomEqChart(null, data.live_bands_db);
+      }
+    }
+  }
+
+  function computeLivePreviewBandsFromAnalyser(analyser, freqBins, sampleRate) {
+    analyser.getFloatFrequencyData(freqBins);
+    const nyquist = sampleRate / 2;
+    const binHz = nyquist / analyser.frequencyBinCount;
+    const instantDb = new Array(ROOM_ISO_BANDS_HZ.length).fill(0);
+    for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
+      const fc = ROOM_ISO_BANDS_HZ[b];
+      const fLow = fc / 1.122462;
+      const fHigh = fc * 1.122462;
+      const kStart = Math.max(1, Math.floor(fLow / binHz));
+      const kEnd = Math.min(freqBins.length - 1, Math.ceil(fHigh / binHz));
+      let powerSum = 0;
+      let count = 0;
+      for (let k = kStart; k <= kEnd; k++) {
+        const db = freqBins[k];
+        if (Number.isFinite(db) && db > -150) {
+          powerSum += Math.pow(10, db / 10);
+          count += 1;
+        }
+      }
+      const avgPower = count > 0 ? (powerSum / count) : 1e-12;
+      const pinkWeighted = avgPower * fc;
+      instantDb[b] = 10 * Math.log10(Math.max(pinkWeighted, 1e-15));
+    }
+    let midSum = 0;
+    let midCnt = 0;
+    for (let i = 11; i <= 20; i++) {
+      midSum += instantDb[i];
+      midCnt += 1;
+    }
+    const midRef = midCnt > 0 ? (midSum / midCnt) : 0;
+    return instantDb.map((v, idx) => {
+      const f = ROOM_ISO_BANDS_HZ[idx];
+      const memsComp = f < 45 ? Math.min(4.2, 2.8 * Math.log2(45 / Math.max(f, 18))) : 0;
+      return (v - midRef) + memsComp;
+    });
+  }
+
+  async function uploadFullRawPcmToServerHTTP(fullPcmBuffer, sampleRate, profName, deviceLabel, applyMems) {
+    const qs = new URLSearchParams({
+      sample_rate: String(Math.round(sampleRate)),
+      mems: applyMems ? '1' : '0',
+      name: profName,
+      device_name: deviceLabel,
+      device_id: state.deviceId
+    });
+    const resp = await fetch(`/api/room-measurement/pcm?${qs.toString()}`, {
+      method: 'POST',
+      headers: buildDeviceAuthHeaders({
+        'Content-Type': 'application/octet-stream'
+      }),
+      body: fullPcmBuffer.buffer
+    });
+    const json = await resp.json();
+    if (!resp.ok || json.status === 'error') {
+      throw new Error(json.error || json.message || (IS_EN ? 'Failed to analyze PCM room stream' : 'Не удалось обработать PCM-поток замера АЧХ'));
+    }
+    return json;
   }
 
   async function startLiveWebAudioRoomMeasurement() {
@@ -296,165 +657,422 @@
       showToast('Быстрое измерение АЧХ отключено для этого устройства в настройках Mac');
       return;
     }
-    const canLive = Boolean(
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getUserMedia === 'function'
-    );
-    if (!canLive) {
-      triggerNativeIosMicCapture();
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
+    const selectedSource = (micSourceSelectEl && micSourceSelectEl.value)
+      ? micSourceSelectEl.value
+      : (state.selectedRoomMicSource || '');
+
+    if (!canUseDirectBrowserGetUserMedia() || selectedSource.startsWith('mac:') || selectedSource === 'mac_default') {
+      const uid = selectedSource.startsWith('mac:') ? selectedSource.slice(4) : '';
+      startServerMacMicrophoneMeasurement(uid);
       return;
     }
+
+    const progWrap = document.getElementById('room-measure-progress-wrap');
+    const progFill = document.getElementById('room-measure-progress-fill');
+    const statusTxt = document.getElementById('room-measure-status-text');
+    const stopBtn = document.getElementById('btn-stop-room-measure');
+
+    let cancelled = false;
+    activeRoomMeasureAbortFn = () => {
+      cancelled = true;
+    };
+
+    state.isMeasuringRoom = true;
+    state.isServerMicMeasuring = false;
+    if (progWrap) progWrap.classList.remove('hidden');
+    if (progFill) progFill.style.width = '4%';
+    if (stopBtn) stopBtn.classList.remove('hidden');
+    if (statusTxt) {
+      statusTxt.textContent = IS_EN
+        ? 'Initializing browser microphone...'
+        : 'Инициализация микрофона браузера...';
+    }
+    applyDeviceCapabilityPermissionsUI();
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
-          autoGainControl: false
+          autoGainControl: false,
+          channelCount: 1
         }
       });
+      if (cancelled || !state.isMeasuringRoom) {
+        stream.getTracks().forEach((tr) => tr.stop());
+        return;
+      }
       activeRoomMeasureStream = stream;
+
+      const trackLabel = (stream.getAudioTracks()[0] && stream.getAudioTracks()[0].label)
+        ? String(stream.getAudioTracks()[0].label)
+        : '';
+      const lowerTrackLabel = trackLabel.toLowerCase();
+      const isCalibrationMic = (
+        lowerTrackLabel.includes('umik') ||
+        lowerTrackLabel.includes('imm-6') ||
+        lowerTrackLabel.includes('measurement') ||
+        lowerTrackLabel.includes('earthworks') ||
+        lowerTrackLabel.includes('ecm8000')
+      );
+      const applyMems = !isCalibrationMic;
+
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AudioCtx();
+      const ctx = new AudioCtx({ latencyHint: 'interactive' });
       activeRoomMeasureCtx = ctx;
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(false);
+        return;
+      }
 
+      const sampleRate = ctx.sampleRate || 48000;
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 8192;
-      analyser.smoothingTimeConstant = 0.22;
+      analyser.smoothingTimeConstant = 0.25;
       source.connect(analyser);
 
-      state.isMeasuringRoom = true;
-      send({ action: 'start_room_test_signal' });
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      silentGain.connect(ctx.destination);
+      activeRoomMeasureMuteGain = silentGain;
 
-      const progWrap = document.getElementById('room-measure-progress-wrap');
-      const progFill = document.getElementById('room-measure-progress-fill');
-      const statusTxt = document.getElementById('room-measure-status-text');
-      const stopBtn = document.getElementById('btn-stop-room-measure');
-      if (progWrap) progWrap.classList.remove('hidden');
-      if (progFill) progFill.style.width = '5%';
-      if (stopBtn) stopBtn.classList.remove('hidden');
-      applyDeviceCapabilityPermissionsUI();
-
-      const warmupMs = state.isDlnaActive ? 1900 : 650;
-      const captureMs = 5400;
-      const totalMs = warmupMs + captureMs;
-      const startedAt = performance.now();
-      const freqBins = new Float32Array(analyser.frequencyBinCount);
-      const nyquist = ctx.sampleRate / 2;
-      const binHz = nyquist / analyser.frequencyBinCount;
-      const bandLinearSums = new Float64Array(ROOM_ISO_BANDS_HZ.length);
-      let accumulatedFrames = 0;
-
-      if (statusTxt) {
-        statusTxt.textContent = 'Прогрев акустики калибровочным розовым шумом...';
+      let onPcmChunk = null;
+      let workletAttached = false;
+      if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof window.AudioWorkletNode === 'function') {
+        try {
+          await ctx.audioWorklet.addModule('/room-pcm-worklet.js');
+          if (!cancelled && state.isMeasuringRoom) {
+            const workletNode = new window.AudioWorkletNode(ctx, 'amr-room-pcm-capture');
+            workletNode.port.onmessage = (ev) => {
+              if (onPcmChunk && ev && ev.data) {
+                onPcmChunk(ev.data instanceof Float32Array ? ev.data : new Float32Array(ev.data));
+              }
+            };
+            source.connect(workletNode);
+            workletNode.connect(silentGain);
+            activeRoomMeasureNode = workletNode;
+            workletAttached = true;
+          }
+        } catch (_) {
+          workletAttached = false;
+        }
       }
 
-      activeRoomMeasureTimer = setInterval(() => {
-        if (!state.isMeasuringRoom) return;
-        const elapsed = performance.now() - startedAt;
-        const pct = Math.min(100, Math.round((elapsed / totalMs) * 100));
-        if (progFill) progFill.style.width = `${pct}%`;
+      if (!workletAttached && !cancelled && state.isMeasuringRoom) {
+        const scriptNode = ctx.createScriptProcessor(4096, 1, 1);
+        scriptNode.onaudioprocess = (ev) => {
+          if (!onPcmChunk) return;
+          const inputData = ev.inputBuffer.getChannelData(0);
+          if (inputData && inputData.length > 0) {
+            onPcmChunk(new Float32Array(inputData));
+          }
+        };
+        source.connect(scriptNode);
+        scriptNode.connect(silentGain);
+        activeRoomMeasureNode = scriptNode;
+      }
 
-        if (elapsed >= warmupMs) {
-          analyser.getFloatFrequencyData(freqBins);
-          const instantDb = new Array(ROOM_ISO_BANDS_HZ.length).fill(0);
+      const ambientRms = await new Promise((resolve) => {
+        let nonZeroBlocks = 0;
+        let rmsAccum = 0;
+        let rmsCount = 0;
+        const gateStart = performance.now();
 
-          for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
-            const fc = ROOM_ISO_BANDS_HZ[b];
-            const fLow = fc / 1.122462;
-            const fHigh = fc * 1.122462;
-            const kStart = Math.max(1, Math.floor(fLow / binHz));
-            const kEnd = Math.min(freqBins.length - 1, Math.ceil(fHigh / binHz));
-            let powerSum = 0;
-            let count = 0;
-            for (let k = kStart; k <= kEnd; k++) {
-              const db = freqBins[k];
-              if (Number.isFinite(db) && db > -150) {
-                powerSum += Math.pow(10, db / 10);
-                count++;
-              }
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            resolve(0.0001);
+            return;
+          }
+          let sumSq = 0;
+          let peak = 0;
+          for (let i = 0; i < chunk.length; i++) {
+            const v = chunk[i];
+            if (Number.isFinite(v)) {
+              const av = Math.abs(v);
+              if (av > peak) peak = av;
+              sumSq += v * v;
             }
-            const avgPower = count > 0 ? (powerSum / count) : 1e-12;
-            // Pink noise has 1/f power density -> multiply by fc for flat 1/3-octave acoustic response
-            const pinkWeighted = avgPower * fc;
-            bandLinearSums[b] += pinkWeighted;
-            instantDb[b] = 10 * Math.log10(Math.max(pinkWeighted, 1e-15));
           }
-          accumulatedFrames++;
-
-          // Normalize live curve around 250 Hz..2 kHz midrange for live visual feedback
-          let midSum = 0;
-          let midCnt = 0;
-          for (let i = 11; i <= 20; i++) {
-            midSum += instantDb[i];
-            midCnt++;
-          }
-          const midRef = midCnt > 0 ? (midSum / midCnt) : 0;
-          const relLive = instantDb.map((v, idx) => {
-            const f = ROOM_ISO_BANDS_HZ[idx];
-            const memsComp = f < 55 ? Math.min(5.5, 1.8 * Math.log2(55 / Math.max(f, 20))) : 0;
-            return (v - midRef) + memsComp;
-          });
-          renderRoomEqChart(null, relLive);
-
-          const remSec = Math.max(0, (totalMs - elapsed) / 1000).toFixed(1);
-          if (statusTxt) {
-            statusTxt.textContent = `Усреднение спектра в точке прослушивания (${remSec} с)...`;
-          }
-        }
-
-        if (elapsed >= totalMs) {
-          const framesCount = Math.max(1, accumulatedFrames);
-          const rawBandsDb = [];
-          for (let b = 0; b < ROOM_ISO_BANDS_HZ.length; b++) {
-            const f = ROOM_ISO_BANDS_HZ[b];
-            const meanPwr = bandLinearSums[b] / framesCount;
-            const memsComp = f < 55 ? Math.min(5.5, 1.8 * Math.log2(55 / Math.max(f, 20))) : 0;
-            rawBandsDb.push(10 * Math.log10(Math.max(meanPwr, 1e-15)) + memsComp);
-          }
-
-          stopRoomMeasurementSession(true);
-
-          const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
-          const profName = `${outLabel} (${dateLabel})`;
-          const sent = send({
-            action: 'submit_room_measurement',
-            params: {
-              name: profName,
-              device_name: state.deviceName || 'iPhone / iPad Mic',
-              bands_db: rawBandsDb
-            }
-          });
-          if (sent === true) {
-            showToast('Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
+          const rms = chunk.length > 0 ? Math.sqrt(sumSq / chunk.length) : 0;
+          if (peak > 1e-6) {
+            nonZeroBlocks += 1;
+            rmsAccum += rms;
+            rmsCount += 1;
           } else {
-            showToast(IS_EN
-              ? 'Connection lost — room measurement could not be sent to Mac'
-              : 'Соединение потеряно — замер АЧХ не удалось отправить на Mac');
+            nonZeroBlocks = 0;
           }
+          if (nonZeroBlocks >= 3 || (performance.now() - gateStart) >= 3200) {
+            onPcmChunk = null;
+            resolve(rmsCount > 0 ? (rmsAccum / rmsCount) : 0.0001);
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve(rmsCount > 0 ? (rmsAccum / rmsCount) : 0.0001);
+          }
+        }, 3300);
+      });
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(false);
+        return;
+      }
+
+      const dateLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const outLabel = state.audioDeviceName || (IS_EN ? 'Room' : 'Комната');
+      const profName = `${outLabel} (${dateLabel})`;
+      const deviceLabel = trackLabel
+        ? `${state.deviceName || 'Web PWA'} (${trackLabel.slice(0, 28)})`
+        : (state.deviceName || 'Web PWA Mic');
+      const streamId = generateUUIDv4();
+      activeRoomPcmStreamId = streamId;
+
+      if (progFill) progFill.style.width = '10%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Starting calibrated Pink Noise on Mac...'
+          : 'Запуск эталонного розового шума (-14 dBFS)...';
+      }
+
+      let isDlnaTransport = Boolean(state.isDlnaActive);
+      try {
+        const beginAck = await requestRoomWSAction('begin_pwa_room_pcm_stream', {
+          stream_id: streamId,
+          sample_rate: sampleRate,
+          name: profName,
+          device_name: deviceLabel,
+          mems_compensation: applyMems,
+          duration: 42
+        }, 5000);
+        if (beginAck && typeof beginAck.is_dlna_active === 'boolean') {
+          isDlnaTransport = beginAck.is_dlna_active;
         }
+      } catch (_) {
+        send({
+          action: 'start_room_test_signal',
+          params: { duration: 42, keep_alive_on_disconnect: true }
+        });
+      }
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const noiseAckAt = performance.now();
+      const minSettleMs = isDlnaTransport ? 1650 : 750;
+      const maxWaitMs = isDlnaTransport ? 4800 : 3000;
+      const rt60ExtraSettleMs = 350;
+      const arrivalThresholdRms = Math.max(ambientRms * 1.85, 0.00014);
+
+      if (progFill) progFill.style.width = '16%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Waiting for Pink Noise acoustic arrival & room field stabilization...'
+          : 'Стабилизация розового шума в комнате...';
+      }
+
+      await new Promise((resolve) => {
+        let energyBlocks = 0;
+        let arrivalLockedAt = 0;
+
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          let sumSq = 0;
+          for (let i = 0; i < chunk.length; i++) {
+            const v = chunk[i];
+            if (Number.isFinite(v)) sumSq += v * v;
+          }
+          const rms = chunk.length > 0 ? Math.sqrt(sumSq / chunk.length) : 0;
+          const nowMs = performance.now();
+          const sinceAck = nowMs - noiseAckAt;
+
+          if (rms >= arrivalThresholdRms) {
+            energyBlocks += 1;
+          } else if (energyBlocks > 0) {
+            energyBlocks -= 1;
+          }
+
+          if (!arrivalLockedAt && energyBlocks >= 3 && sinceAck >= minSettleMs) {
+            arrivalLockedAt = nowMs;
+          }
+
+          if ((arrivalLockedAt > 0 && (nowMs - arrivalLockedAt) >= rt60ExtraSettleMs) || sinceAck >= maxWaitMs) {
+            onPcmChunk = null;
+            resolve();
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve();
+          }
+        }, maxWaitMs + 250);
+      });
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const captureDurationSec = 6.0;
+      const targetSamples = Math.round(sampleRate * captureDurationSec);
+      const fullPcmBuffer = new Float32Array(targetSamples);
+      const streamBatchSize = 16384;
+      let capturedSamples = 0;
+      let streamedOffset = 0;
+      let streamAllChunksOk = true;
+      const freqBins = new Float32Array(analyser.frequencyBinCount);
+
+      activeRoomMeasureTimer = setInterval(() => {
+        if (cancelled || !state.isMeasuringRoom) return;
+        const frac = Math.min(1, capturedSamples / Math.max(1, targetSamples));
+        const pct = Math.round(20 + frac * 74);
+        if (progFill) progFill.style.width = `${pct}%`;
+        const remSec = Math.max(0, ((targetSamples - capturedSamples) / sampleRate)).toFixed(1);
+        if (statusTxt) {
+          statusTxt.textContent = IS_EN
+            ? `Streaming full raw PCM (${remSec}s)...`
+            : `Запись полного PCM-потока (${remSec} с)...`;
+        }
+        const liveCurve = computeLivePreviewBandsFromAnalyser(analyser, freqBins, sampleRate);
+        renderRoomEqChart(null, liveCurve);
       }, 85);
+
+      await new Promise((resolve) => {
+        onPcmChunk = (chunk) => {
+          if (cancelled || !state.isMeasuringRoom) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          const remaining = targetSamples - capturedSamples;
+          if (remaining <= 0) {
+            onPcmChunk = null;
+            resolve();
+            return;
+          }
+          const toCopy = Math.min(remaining, chunk.length);
+          fullPcmBuffer.set(chunk.subarray(0, toCopy), capturedSamples);
+          capturedSamples += toCopy;
+
+          while (
+            streamAllChunksOk &&
+            (capturedSamples - streamedOffset >= streamBatchSize || capturedSamples >= targetSamples) &&
+            streamedOffset < capturedSamples
+          ) {
+            const endIdx = Math.min(capturedSamples, streamedOffset + streamBatchSize);
+            const sub = fullPcmBuffer.subarray(streamedOffset, endIdx);
+            const packet = packRoomPcmBinaryPacket(streamId, sub);
+            if (typeof sendBinary === 'function' && sendBinary(packet)) {
+              streamedOffset = endIdx;
+            } else {
+              streamAllChunksOk = false;
+              break;
+            }
+          }
+
+          if (capturedSamples >= targetSamples) {
+            onPcmChunk = null;
+            resolve();
+          }
+        };
+
+        setTimeout(() => {
+          if (onPcmChunk) {
+            onPcmChunk = null;
+            resolve();
+          }
+        }, Math.round(captureDurationSec * 1000) + 4000);
+      });
+
+      releaseLocalWebAudioRoomHardware();
+
+      if (cancelled || !state.isMeasuringRoom) {
+        stopRoomMeasurementSession(true);
+        return;
+      }
+
+      const validPcm = capturedSamples >= targetSamples
+        ? fullPcmBuffer
+        : fullPcmBuffer.subarray(0, capturedSamples);
+
+      if (validPcm.length < 24000) {
+        stopRoomMeasurementSession(true);
+        showToast(IS_EN
+          ? 'Microphone stream interrupted before enough samples were captured'
+          : 'Запись микрофона прервана — недостаточно аудиосэмплов для анализа АЧХ');
+        return;
+      }
+
+      if (progFill) progFill.style.width = '96%';
+      if (statusTxt) {
+        statusTxt.textContent = IS_EN
+          ? 'Computing 4096-pt Welch vDSP FFT...'
+          : 'Расчёт 4096-pt Welch vDSP FFT...';
+      }
+
+      let finalizedPayload = null;
+      if (streamAllChunksOk && streamedOffset === validPcm.length && state.connected) {
+        try {
+          finalizedPayload = await requestRoomWSAction('finalize_pwa_room_pcm_stream', {
+            stream_id: streamId,
+            expected_samples: validPcm.length,
+            sample_rate: sampleRate,
+            name: profName,
+            device_name: deviceLabel,
+            mems_compensation: applyMems
+          }, 6000);
+        } catch (_) {
+          finalizedPayload = null;
+        }
+      }
+
+      if (!finalizedPayload) {
+        const uploadedJson = await uploadFullRawPcmToServerHTTP(
+          validPcm,
+          sampleRate,
+          profName,
+          deviceLabel,
+          applyMems
+        );
+        finalizedPayload = uploadedJson.room_acoustic || uploadedJson;
+      }
+
+      activeRoomPcmStreamId = '';
+      activeRoomMeasureAbortFn = null;
+      state.isMeasuringRoom = false;
+      if (progFill) progFill.style.width = '100%';
+      if (progWrap) progWrap.classList.add('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      updateRoomAcousticUI(finalizedPayload);
+      showToast(IS_EN
+        ? 'Room measurement complete — Auto-PEQ saved & synced to iCloud'
+        : 'Замер АЧХ завершён — профиль Auto-PEQ сохранён и синхронизирован с iCloud');
     } catch (err) {
       stopRoomMeasurementSession(false);
       if (err && (
         err.name === 'NotAllowedError' ||
-        err.name === 'PermissionDeniedError' ||
-        err.name === 'NotFoundError' ||
-        err.name === 'AbortError' ||
-        err.name === 'NotReadableError'
+        err.name === 'PermissionDeniedError'
       )) {
         showToast(IS_EN
-          ? 'Microphone access denied or unavailable'
-          : 'Доступ к микрофону запрещён или микрофон недоступен');
+          ? 'Microphone access denied in browser'
+          : 'Доступ к микрофону в браузере запрещён');
         return;
       }
-      triggerNativeIosMicCapture();
+      startServerMacMicrophoneMeasurement('');
     }
   }
 
@@ -511,13 +1129,22 @@
   function setupRoomAcousticControls() {
     const toggleBtn = document.getElementById('btn-room-eq-toggle');
     const selectEl = document.getElementById('room-profile-select');
+    const micSourceSelectEl = document.getElementById('room-mic-source-select');
     const delBtn = document.getElementById('btn-delete-room-profile');
     const startBtn = document.getElementById('btn-start-room-measure');
+    const pinkBtn = document.getElementById('btn-toggle-pink-noise');
     const uploadBtn = document.getElementById('btn-upload-room-audio');
     const stopBtn = document.getElementById('btn-stop-room-measure');
     const fileInput = document.getElementById('room-mic-file-input');
 
     renderRoomEqChart(null);
+
+    if (micSourceSelectEl) {
+      micSourceSelectEl.addEventListener('change', () => {
+        state.userManuallySelectedRoomMic = true;
+        state.selectedRoomMicSource = micSourceSelectEl.value;
+      });
+    }
 
     if (toggleBtn) {
       toggleBtn.addEventListener('click', () => {
@@ -575,10 +1202,25 @@
       });
     }
 
+    if (pinkBtn) {
+      pinkBtn.addEventListener('click', () => {
+        if (state.allowRoomMeasurement === false) {
+          showToast('Измерение АЧХ отключено для этого устройства в настройках Mac');
+          return;
+        }
+        triggerHaptic('toggle');
+        if (state.roomIsPlayingTestSignal) {
+          send({ action: 'stop_room_test_signal' });
+        } else {
+          send({ action: 'start_room_test_signal', params: { duration: 45, keep_alive_on_disconnect: true } });
+        }
+      });
+    }
+
     if (uploadBtn) {
       uploadBtn.addEventListener('click', () => {
         triggerHaptic('light');
-        triggerNativeIosMicCapture();
+        openRoomAudioFilePicker();
       });
     }
 

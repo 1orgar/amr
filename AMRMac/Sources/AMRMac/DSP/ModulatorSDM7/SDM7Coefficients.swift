@@ -14,6 +14,20 @@ public enum DSDRateMultiplier: Int, CaseIterable, Sendable, Codable {
     case dsd128 = 128
     case dsd256 = 256
     case dsd512 = 512
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(Int.self)
+        if raw >= 512 {
+            self = .dsd512
+        } else if raw >= 256 {
+            self = .dsd256
+        } else if raw >= 128 {
+            self = .dsd128
+        } else {
+            self = .dsd64
+        }
+    }
 }
 
 public enum BaseClockGrid: Int, CaseIterable, Sendable, Codable {
@@ -24,7 +38,7 @@ public enum BaseClockGrid: Int, CaseIterable, Sendable, Codable {
 /// Выровненная под регистры ARM NEON (float64x2_t / SIMD2<Double>) структура коэффициентов
 /// симплектической биквадратной решётки 7-го порядка с Rank-2 грамианом наблюдаемости Витерби.
 @frozen
-public struct SDM7SectionCoefficients: Sendable {
+public struct SDM7SectionCoefficients: Sendable, Equatable {
     public let sampleRateHz: Int
     public let outOfBandGain: Double
     public let maxPoleQ: Double
@@ -933,5 +947,4 @@ public enum SDM7CoefficientBank {
         softClipThreshold: 9.79999999999999982e-01,
         recommendedTrellisM: 16
     )
-
 }

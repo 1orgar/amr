@@ -642,7 +642,9 @@ extension MusicKitManager {
     }
 
     internal func nudgeMusicAppCloudSyncMenuOnly(allowWhilePlaying: Bool = false) {
-        guard !PlaybackRouter.shared.isTestingEnvironment, AXIsProcessTrusted() else { return }
+        guard !PlaybackRouter.shared.isTestingEnvironment,
+              !AppStorageProvider.isRunningUnderXCTest,
+              AXIsProcessTrusted() else { return }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty else { return }
         let shouldProceed: Bool = Self.stageDedupLock.withLock {
             let now = Date()
@@ -690,7 +692,8 @@ extension MusicKitManager {
     }
 
     internal func triggerCloudLibrarySyncInMusicApp() {
-        guard !PlaybackRouter.shared.isTestingEnvironment else { return }
+        guard !PlaybackRouter.shared.isTestingEnvironment,
+              !AppStorageProvider.isRunningUnderXCTest else { return }
         nudgeMusicAppCloudSyncMenuOnly(allowWhilePlaying: true)
         for delay in [2.5, 6.5, 12.0] {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {

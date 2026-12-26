@@ -338,13 +338,22 @@
 
   function syncTrackLoadingIndicatorUI() {
     const isPlaying = state.playerState === 'playing';
+    const isAmpWarming = Boolean(state.ampWarmingUp);
     const isCloudLoading = Boolean(isPlaying && state.isBuffering);
     const elapsedLoadingMs = state.loadingStartedAtMs ? Math.max(0, Date.now() - state.loadingStartedAtMs) : 0;
-    const showLoadingUI = isCloudLoading && elapsedLoadingMs >= 200;
-    const showShimmer = isCloudLoading;
+    const showLoadingUI = isAmpWarming || (isCloudLoading && elapsedLoadingMs >= 200);
+    const showShimmer = isAmpWarming || isCloudLoading;
 
     let statusText = '';
-    if (showLoadingUI) {
+    if (isAmpWarming) {
+      const brand = state.ampBrandName || (IS_EN ? 'Amplifier' : 'Усилитель');
+      const remSec = Math.max(0, Math.ceil(Number(state.ampWarmupRemainingSec) || 0));
+      statusText = translateTextToEn(
+        remSec > 0
+          ? `Включение усилителя ${brand} (${remSec} с)…`
+          : `Включение усилителя ${brand}…`
+      );
+    } else if (showLoadingUI) {
       if (state.isStreamStalled) {
         statusText = IS_EN ? 'Waiting for Apple Music CDN…' : 'Ожидание CDN Apple Music…';
       } else {
@@ -353,9 +362,9 @@
     }
 
     const t = state.track;
-    const miniText = t ? (t.artist || 'Apple Music') : 'Apple Music';
+    const miniText = isAmpWarming ? statusText : (t ? (t.artist || 'Apple Music') : 'Apple Music');
 
-    const renderKey = `${showLoadingUI ? 1 : 0}|${showShimmer ? 1 : 0}|${statusText}|${miniText}`;
+    const renderKey = `${showLoadingUI ? 1 : 0}|${isAmpWarming ? 1 : 0}|${showShimmer ? 1 : 0}|${statusText}|${miniText}`;
     if (renderKey === lastLoadingPillKey) {
       return;
     }
@@ -363,6 +372,7 @@
 
     if (dom.playerLoadingStatus) {
       dom.playerLoadingStatus.classList.toggle('hidden', !showLoadingUI);
+      dom.playerLoadingStatus.classList.toggle('is-amp-warmup', isAmpWarming);
       dom.playerLoadingStatus.classList.remove('is-buffer');
     }
     if (dom.playerLoadingText && statusText) {
@@ -370,6 +380,7 @@
     }
     if (dom.standbyLoadingStatus) {
       dom.standbyLoadingStatus.classList.toggle('hidden', !showLoadingUI);
+      dom.standbyLoadingStatus.classList.toggle('is-amp-warmup', isAmpWarming);
       dom.standbyLoadingStatus.classList.remove('is-buffer');
     }
     if (dom.standbyLoadingText && statusText) {
@@ -432,12 +443,12 @@
   }
 
   function stepScrubberFrame(tsFrame) {
-    if ((state.isStagingBuffer || state.isBuffering) && (tsFrame - lastLoadingTickCheckMs >= 250)) {
+    if ((state.ampWarmingUp || state.isStagingBuffer || state.isBuffering) && (tsFrame - lastLoadingTickCheckMs >= 250)) {
       lastLoadingTickCheckMs = tsFrame;
       syncTrackLoadingIndicatorUI();
     }
     if (!state.isScrubbing && state.duration > 0) {
-      const waitingForFirstAudioFrame = state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08);
+      const waitingForFirstAudioFrame = state.ampWarmingUp || state.isBuffering || state.isStagingBuffer || (!state.hasStartedAdvancingForTrack && state.lastSyncPos <= 0.08);
       const deltaSec = waitingForFirstAudioFrame ? 0 : ((tsFrame - state.lastSyncTime) / 1000);
       const rawPos = state.lastSyncPos + deltaSec;
       const currentPos = Math.min(state.duration, rawPos);

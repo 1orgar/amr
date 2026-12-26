@@ -224,15 +224,19 @@
           <div class="media-card-title">${escapeHtml(t.name || t.album || 'Unknown')}</div>
           <div class="media-card-sub">${escapeHtml(t.artist || '')}</div>
         `;
+      const heavyAlbPayload = {
+        id: `${t.id || ''}`,
+        name: t.name || t.album || '',
+        artist: t.artist || '',
+        artwork: art,
+        url: t.url || ''
+      };
       card.addEventListener('click', () => {
-        openAlbumDetail({
-          id: `${t.id || ''}`,
-          name: t.name || t.album || '',
-          artist: t.artist || '',
-          artwork: art,
-          url: t.url || ''
-        }, 'home');
+        openAlbumDetail(heavyAlbPayload, 'home');
       });
+      if (typeof attachAlbumCardContextMenu === 'function') {
+        attachAlbumCardContextMenu(card, heavyAlbPayload, 'home', 'catalog');
+      }
       dom.homeHeavyCarousel.appendChild(card);
     });
   }
@@ -275,16 +279,20 @@
         <div class="media-card-title">${escapeHtml(displayMixName)}</div>
         <div class="media-card-sub">${escapeHtml(curator)}</div>
       `;
+      const mixPayload = {
+        id: mix.id || '',
+        name: mName,
+        url: mix.url || '',
+        artwork_url: art,
+        track_count: Number(mix.track_count || mix.trackCount || 0),
+        curator_name: curator
+      };
       card.addEventListener('click', () => {
-        openPlaylistDetail({
-          id: mix.id || '',
-          name: mName,
-          url: mix.url || '',
-          artwork_url: art,
-          track_count: Number(mix.track_count || mix.trackCount || 0),
-          curator_name: curator
-        }, 'home');
+        openPlaylistDetail(mixPayload, 'home');
       });
+      if (typeof attachPlaylistCardContextMenu === 'function') {
+        attachPlaylistCardContextMenu(card, mixPayload, 'home');
+      }
       dom.homeMixesCarousel.appendChild(card);
     });
   }
@@ -335,9 +343,9 @@
           <div class="media-card-sub">${escapeHtml(iSub)}</div>
         `;
 
+        const recItemType = (item.type || '').toLowerCase();
         card.addEventListener('click', () => {
-          const itemType = (item.type || '').toLowerCase();
-          if (itemType === 'album' || itemType === 'albums') {
+          if (recItemType === 'album' || recItemType === 'albums') {
             openAlbumDetail({
               id: `${item.id || ''}`,
               name: iName,
@@ -345,7 +353,7 @@
               artwork: art,
               url: item.url || ''
             }, 'home');
-          } else if (itemType === 'playlist' || itemType === 'playlists') {
+          } else if (recItemType === 'playlist' || recItemType === 'playlists') {
             openPlaylistDetail({
               id: item.id || '',
               name: iName,
@@ -370,6 +378,28 @@
             });
           }
         });
+        if (recItemType === 'album' || recItemType === 'albums') {
+          if (typeof attachAlbumCardContextMenu === 'function') {
+            attachAlbumCardContextMenu(card, {
+              id: `${item.id || ''}`,
+              name: iName,
+              artist: iSub,
+              artwork: art,
+              url: item.url || ''
+            }, 'home', 'catalog');
+          }
+        } else if (recItemType === 'playlist' || recItemType === 'playlists') {
+          if (typeof attachPlaylistCardContextMenu === 'function') {
+            attachPlaylistCardContextMenu(card, {
+              id: item.id || '',
+              name: iName,
+              url: item.url || '',
+              artwork_url: art,
+              track_count: Number(item.track_count || item.trackCount || 0),
+              curator_name: iSub
+            }, 'home');
+          }
+        }
 
         carousel.appendChild(card);
       });
@@ -417,15 +447,19 @@
           <div class="media-card-title">${escapeHtml(aName)}</div>
           <div class="media-card-sub">${escapeHtml(a.artist || '')}</div>
         `;
+        const simAlbPayload = {
+          id: `${a.id || ''}`,
+          name: aName,
+          artist: a.artist || '',
+          artwork: art,
+          url: a.url || ''
+        };
         card.addEventListener('click', () => {
-          openAlbumDetail({
-            id: `${a.id || ''}`,
-            name: aName,
-            artist: a.artist || '',
-            artwork: art,
-            url: a.url || ''
-          }, 'home');
+          openAlbumDetail(simAlbPayload, 'home');
         });
+        if (typeof attachAlbumCardContextMenu === 'function') {
+          attachAlbumCardContextMenu(card, simAlbPayload, 'home', 'catalog');
+        }
         carousel.appendChild(card);
       });
       

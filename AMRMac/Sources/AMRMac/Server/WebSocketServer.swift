@@ -30,6 +30,7 @@ public final class WebSocketServer: @unchecked Sendable {
     var clients: [UUID: NWConnection] = [:]
     var clientHostAddresses: [UUID: String] = [:]
     var liveStreamConnections: [UUID: NWConnection] = [:]
+    var liveStreamStates: [UUID: LiveStreamBackpressureState] = [:]
     var headRequestConnections: Set<ObjectIdentifier> = []
     var connectionQueues: [ObjectIdentifier: DispatchQueue] = [:]
     var connectionClientIds: [ObjectIdentifier: UUID] = [:]
@@ -67,7 +68,7 @@ public final class WebSocketServer: @unchecked Sendable {
         }
     }
 
-    public private(set) var port: Int = 8080
+    public internal(set) var port: Int = 8080
 
     public var hasActiveLiveStreamConnections: Bool {
         liveStreamLock.lock()
@@ -77,20 +78,29 @@ public final class WebSocketServer: @unchecked Sendable {
 
     public func closeLiveStreamConnections() {
         liveStreamLock.lock()
-        let conns = Array(liveStreamConnections.values)
+        let entries = liveStreamConnections
+        let states = liveStreamStates
         liveStreamConnections.removeAll()
+        liveStreamStates.removeAll()
         liveStreamLock.unlock()
-        for conn in conns {
+        for (_, state) in states {
+            _ = state.markClosed()
+        }
+        for (subID, conn) in entries {
+            AudioProcessTapService.shared.removeSubscriberSync(id: subID)
+            AudioEngineController.shared.removeNetworkDSPStreamSubscriber(id: subID)
+            untrackTCPConnection(conn)
             conn.cancel()
         }
-        if !conns.isEmpty {
-            NSLog("[WebSocketServer] 🔌 Closed %d active live audio stream connection(s).", conns.count)
+        if !entries.isEmpty {
+            NSLog("[WebSocketServer] 🔌 Closed %d active live audio stream connection(s).", entries.count)
         }
     }
 
     @discardableResult
     internal func removeLiveStreamConnection(id: UUID) -> NWConnection? {
         liveStreamLock.lock()
+        liveStreamStates.removeValue(forKey: id)
         let removed = liveStreamConnections.removeValue(forKey: id)
         liveStreamLock.unlock()
         return removed
@@ -131,56 +141,77 @@ public final class WebSocketServer: @unchecked Sendable {
 
     private var notifDebounceItem: DispatchWorkItem?
 
+    internal func handleMusicPlayerInfoNotification(_ notif: Notification) {
+        PlaybackStateStore.shared.invalidateStatusCache()
+        // Advance custom queue state FIRST so `activeCustomQueueIndex`, `activeTrackTitleVariants`, and
+        // `completeNaturalForwardQueueAdvance` reflect the incoming track before resolving `catalogId` for Bit-Perfect clock lock.
+        QueueManager.shared.handleTrackNotification(userInfo: notif.userInfo)
+        if let info = notif.userInfo {
+            let rawName = (info["Name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let rawArtist = (info["Artist"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let rawAlbum = (info["Album"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let canonicalKey = !rawName.isEmpty
+                ? "\(rawArtist.lowercased()):\(rawName.lowercased())"
+                : String(describing: info["PersistentID"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !canonicalKey.isEmpty && canonicalKey != self.lastNotificationTrackKey {
+                self.lastNotificationTrackKey = canonicalKey
+                let activeCid: String? = PlaybackStateStore.shared.withLock {
+                    if let ov = PlaybackStateStore.shared.activeOverlapTransition,
+                       QueueManager.shared.isTrackMatching(expected: ov.incomingTrack, candidateName: rawName, candidateArtist: rawArtist),
+                       let ovCid = MusicKitManager.extractNumericCatalogId(from: ov.incomingTrack) {
+                        return ovCid
+                    }
+                    guard PlaybackStateStore.shared.isCustomQueuePlayback else { return nil }
+                    let q = PlaybackStateStore.shared.activeCustomQueue
+                    let idx = PlaybackStateStore.shared.activeCustomQueueIndex
+                    if idx >= 0 && idx < q.count {
+                        let cur = q[idx]
+                        if QueueManager.shared.matchesExpectedQueueTrack(cur, candidateName: rawName, candidateArtist: rawArtist),
+                           let cid = MusicKitManager.extractNumericCatalogId(from: cur) {
+                            return cid
+                        }
+                    }
+                    if let exact = q.first(where: {
+                        QueueManager.shared.isTrackMatching(expected: $0, candidateName: rawName, candidateArtist: rawArtist)
+                    }) {
+                        return MusicKitManager.extractNumericCatalogId(from: exact)
+                    }
+                    return nil
+                } ?? MusicKitManager.shared.getCachedTrackCatalogId(name: rawName, artist: rawArtist, album: rawAlbum)
+                let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: rawArtist, title: rawName, catalogId: activeCid)
+                BitPerfectLogMonitor.shared.resetTrackState(
+                    trackKey: canonicalKey,
+                    catalogId: activeCid,
+                    expectedSampleRate: cachedFmt?.sampleRate,
+                    expectedBitDepth: cachedFmt?.bitDepth
+                )
+                PlaybackStateStore.shared.invalidateStatusCache()
+            }
+        }
+        self.notifDebounceItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            PlaybackStateStore.shared.withLock {
+                PlaybackStateStore.shared.lastPlayerStatusCache = nil
+            }
+            self.broadcastStatus(includeQueue: true)
+            if UPnPMediaRendererServer.shared.hasActiveSubscribers {
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.3) { [weak self] in
+                    PlaybackStateStore.shared.invalidateStatusCache()
+                    self?.broadcastStatus(includeQueue: false)
+                }
+            }
+        }
+        self.notifDebounceItem = work
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.03, execute: work)
+    }
+
     private func setupDistributedNotifications() {
         guard !observersSetup else { return }
         observersSetup = true
 
         let handler: (Notification) -> Void = { [weak self] notif in
-            guard let self = self else { return }
-            PlaybackStateStore.shared.invalidateStatusCache()
-            if let info = notif.userInfo {
-                let rawName = (info["Name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let rawArtist = (info["Artist"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let canonicalKey = !rawName.isEmpty
-                    ? "\(rawArtist.lowercased()):\(rawName.lowercased())"
-                    : String(describing: info["PersistentID"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if !canonicalKey.isEmpty && canonicalKey != self.lastNotificationTrackKey {
-                    self.lastNotificationTrackKey = canonicalKey
-                    let activeCid: String? = PlaybackStateStore.shared.withLock {
-                        guard PlaybackStateStore.shared.isCustomQueuePlayback else { return nil }
-                        let q = PlaybackStateStore.shared.activeCustomQueue
-                        let idx = PlaybackStateStore.shared.activeCustomQueueIndex
-                        guard idx >= 0 && idx < q.count else { return nil }
-                        let cur = q[idx]
-                        guard QueueManager.shared.isTrackMatching(expected: cur, candidateName: rawName, candidateArtist: rawArtist) else { return nil }
-                        return MusicKitManager.extractNumericCatalogId(from: cur)
-                    }
-                    let cachedFmt = BitPerfectLogMonitor.shared.getCachedFormat(artist: rawArtist, title: rawName, catalogId: activeCid)
-                    BitPerfectLogMonitor.shared.resetTrackState(
-                        trackKey: canonicalKey,
-                        catalogId: activeCid,
-                        expectedSampleRate: cachedFmt?.sampleRate,
-                        expectedBitDepth: cachedFmt?.bitDepth
-                    )
-                }
-            }
-            QueueManager.shared.handleTrackNotification(userInfo: notif.userInfo)
-            self.notifDebounceItem?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                PlaybackStateStore.shared.withLock {
-                    PlaybackStateStore.shared.lastPlayerStatusCache = nil
-                }
-                self.broadcastStatus(includeQueue: true)
-                if UPnPMediaRendererServer.shared.hasActiveSubscribers {
-                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.3) { [weak self] in
-                        PlaybackStateStore.shared.invalidateStatusCache()
-                        self?.broadcastStatus(includeQueue: false)
-                    }
-                }
-            }
-            self.notifDebounceItem = work
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.03, execute: work)
+            self?.handleMusicPlayerInfoNotification(notif)
         }
 
         DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name("com.apple.Music.playerInfo"), object: nil, queue: notifQueue, using: handler)
@@ -195,6 +226,7 @@ public final class WebSocketServer: @unchecked Sendable {
             guard let self = self else { return }
             let devList = devices.map { $0.dictionary }
             self.broadcastEvent(name: "audio_devices_changed", data: ["devices": devList])
+            self.broadcastEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary())
             self.broadcastStatus(includeQueue: false)
         }
 
@@ -732,7 +764,13 @@ public final class WebSocketServer: @unchecked Sendable {
             self.sendEvent("player_state_changed", data: status, to: conn)
             self.sendEvent(name: "ai_curator_settings", data: NativeMusicCuratorService.shared.getSettingsDictionary(), to: conn)
             self.sendEvent(name: "dsp_settings", data: Self.buildDSPSettingsDictionary(), to: conn)
+            self.sendEvent(name: "room_acoustic_settings", data: RoomAcousticService.shared.statusDictionary(), to: conn)
+            if let activeProgress = RoomAcousticService.shared.currentServerMeasurementProgressSnapshot() {
+                self.sendEvent(name: "room_measurement_progress", data: activeProgress, to: conn)
+            }
             self.sendEvent(name: "tv_library_config", data: TVLibraryConfigurationStore.shared.toDictionary(), to: conn)
+            self.sendEvent(name: "signal_path_topology", data: SignalPathTopologyStore.shared.toDictionary(), to: conn)
+            self.sendEvent(name: "software_update_status", data: SoftwareUpdateService.shared.statusDictionary(), to: conn)
             let queue = await MusicBridge.shared.getPlaybackQueue()
             guard let activeConn = self.clientConnection(for: clientId) else { return }
             self.sendEvent("queue", data: queue, to: activeConn)

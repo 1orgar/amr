@@ -65,6 +65,14 @@ public final class HeadroomISPProcessor: @unchecked Sendable {
     private var histR: (Double, Double, Double) = (0.0, 0.0, 0.0)
     private var envelopeGain: Double = 1.0
 
+    // C¹ косинусный сглаживатель live-переключения Headroom (0 щелчков, 0 задержки на стартовом блоке)
+    private var currentAppliedGain: Double = -1.0
+    private var gainRampStart: Double = 1.0
+    private var gainRampTarget: Double = 1.0
+    private var gainRampPos: Int = 0
+    private var gainRampLen: Int = 0
+    private var hasProcessedFrames: Bool = false
+
     /// Порог срабатывания мягкого True Peak лимитера после применения headroom (`-0.5 dBFS` = `0.94406`).
     private let ispCeiling: Double = 0.9440608762859234
 
@@ -79,31 +87,97 @@ public final class HeadroomISPProcessor: @unchecked Sendable {
         histL = (0.0, 0.0, 0.0)
         histR = (0.0, 0.0, 0.0)
         envelopeGain = 1.0
+        currentAppliedGain = -1.0
+        gainRampPos = 0
+        gainRampLen = 0
+        hasProcessedFrames = false
+    }
+
+    @inline(__always)
+    private func applySmoothedHeadroomGain(
+        left: UnsafeMutablePointer<Double>,
+        right: UnsafeMutablePointer<Double>,
+        frameCount: Int,
+        targetGain: Double
+    ) {
+        if !hasProcessedFrames || currentAppliedGain < 0.0 {
+            hasProcessedFrames = true
+            currentAppliedGain = targetGain
+            gainRampStart = targetGain
+            gainRampTarget = targetGain
+            gainRampPos = 0
+            gainRampLen = 0
+        } else if abs(targetGain - gainRampTarget) > 1.0e-12 {
+            gainRampStart = currentAppliedGain
+            gainRampTarget = targetGain
+            gainRampPos = 0
+            gainRampLen = 512
+        }
+
+        if gainRampLen == 0 {
+            var gain = currentAppliedGain
+            let n = vDSP_Length(frameCount)
+            vDSP_vsmulD(left, 1, &gain, left, 1, n)
+            vDSP_vsmulD(right, 1, &gain, right, 1, n)
+            return
+        }
+
+        let startG = gainRampStart
+        let deltaG = gainRampTarget - startG
+        let total = gainRampLen
+        let invTotalPi = Double.pi / Double(total)
+        var pos = gainRampPos
+        var curG = currentAppliedGain
+
+        for i in 0..<frameCount {
+            if pos < total {
+                pos &+= 1
+                if pos >= total {
+                    curG = gainRampTarget
+                } else {
+                    let w = 0.5 * (1.0 - cos(Double(pos) * invTotalPi))
+                    curG = startG + deltaG * w
+                }
+            }
+            left[i] *= curG
+            right[i] *= curG
+        }
+
+        currentAppliedGain = curG
+        if pos >= total {
+            gainRampPos = 0
+            gainRampLen = 0
+        } else {
+            gainRampPos = pos
+        }
     }
 
     public func resetClipCounter() {
         ispClipCount = 0
     }
 
+    // Точные диадические веса базиса Кэтмулла–Рома в точках t = [0.00, 0.25, 0.50, 0.75] (знаменатель 128 = 2^7, 0 ошибок округления IEEE-754)
+    @usableFromInline
+    internal static let ispBasisW0 = SIMD4<Double>(0.0, -9.0 / 128.0, -1.0 / 16.0, -3.0 / 128.0)
+    @usableFromInline
+    internal static let ispBasisW1 = SIMD4<Double>(1.0, 111.0 / 128.0, 9.0 / 16.0, 29.0 / 128.0)
+    @usableFromInline
+    internal static let ispBasisW2 = SIMD4<Double>(0.0, 29.0 / 128.0, 9.0 / 16.0, 111.0 / 128.0)
+    @usableFromInline
+    internal static let ispBasisW3 = SIMD4<Double>(0.0, -3.0 / 128.0, -1.0 / 16.0, -9.0 / 128.0)
+
     /// Оценивает максимальный 4-кратный межвыборочный пик (ISP) на интервале `[x1, x2]` по 4 опорным точкам `x0, x1, x2, x3`
-    /// методом кубического сплайна Кэтмулла–Рома (в точках t = 0.25, 0.50, 0.75).
+    /// методом кубического сплайна Кэтмулла–Рома за 4 аппаратных SIMD4 FMA-инструкции (`t = 0.00, 0.25, 0.50, 0.75`).
     @inlinable
     internal static func estimateTruePeak4x(x0: Double, x1: Double, x2: Double, x3: Double) -> Double {
-        var maxPeak = max(abs(x1), abs(x2))
-        let a0 = -0.5 * x0 + 1.5 * x1 - 1.5 * x2 + 0.5 * x3
-        let a1 = x0 - 2.5 * x1 + 2.0 * x2 - 0.5 * x3
-        let a2 = -0.5 * x0 + 0.5 * x2
-        let a3 = x1
-
-        // t = 0.25
-        let p25 = ((a0 * 0.25 + a1) * 0.25 + a2) * 0.25 + a3
-        // t = 0.50
-        let p50 = ((a0 * 0.50 + a1) * 0.50 + a2) * 0.50 + a3
-        // t = 0.75
-        let p75 = ((a0 * 0.75 + a1) * 0.75 + a2) * 0.75 + a3
-
-        maxPeak = max(maxPeak, max(abs(p25), max(abs(p50), abs(p75))))
-        return maxPeak
+        var acc = ispBasisW0 * x0
+        acc.addProduct(ispBasisW1, SIMD4<Double>(repeating: x1))
+        acc.addProduct(ispBasisW2, SIMD4<Double>(repeating: x2))
+        acc.addProduct(ispBasisW3, SIMD4<Double>(repeating: x3))
+        let absVec = SIMD4<Double>(abs(acc.x), abs(acc.y), abs(acc.z), abs(acc.w))
+        let m01 = max(absVec.x, absVec.y)
+        let m23 = max(absVec.z, absVec.w)
+        return max(abs(x2), max(m01, m23))
     }
 
     /// Конвертирует входной планарный блок `Float32` в 64-байтно выровненный `Double` с применением
@@ -117,36 +191,36 @@ public final class HeadroomISPProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
 
-        // 1. Векторная конвертация Float32 -> Double через vDSP + масштабирование на linearHeadroomGain
+        // 1. Векторная конвертация Float32 -> Double через vDSP + C¹-гладкое масштабирование на linearHeadroomGain
         vDSP_vspdp(inputL, 1, outputL, 1, vDSP_Length(frameCount))
         vDSP_vspdp(inputR, 1, outputR, 1, vDSP_Length(frameCount))
+        applySmoothedHeadroomGain(left: outputL, right: outputR, frameCount: frameCount, targetGain: linearHeadroomGain)
 
-        var gain = linearHeadroomGain
-        vDSP_vsmulD(outputL, 1, &gain, outputL, 1, vDSP_Length(frameCount))
-        vDSP_vsmulD(outputR, 1, &gain, outputR, 1, vDSP_Length(frameCount))
-
-        guard ispProtectionEnabled else { return }
-
-        // 2. Детекция межвыборочных пиков (True Peak 4x) с 2-отсчётной линией предпросмотра (look-ahead):
-        // интервал [l1, l2] оценивается по опорным точкам (l0, l1, l2, l3) ДО выдачи l1 на выход,
-        // что гарантирует 0% проскока межвыборочного пика выше -0.5 dBFS в модулятор 7-го порядка.
+        // 2. Детекция межвыборочных пиков (True Peak 4x) с постоянной 2-отсчётной линией предпросмотра (look-ahead):
+        // линия задержки (l0, l1, l2) тактируется непрерывно даже при live-отключении `ispProtectionEnabled`,
+        // исключая фазовый скачок в 2 отсчёта и щелчок при переключении тумблера ISP налету.
         var (l0, l1, l2) = histL
         var (r0, r1, r2) = histR
         var env = envelopeGain
         let releaseCoeff = 0.9995 // Плавное восстановление усиления (~45 мс)
+        let ispActive = ispProtectionEnabled
         var clippedInBlock = false
 
         for i in 0..<frameCount {
             let l3 = outputL[i]
             let r3 = outputR[i]
 
-            let tpL = max(Self.estimateTruePeak4x(x0: l0, x1: l1, x2: l2, x3: l3), abs(l3))
-            let tpR = max(Self.estimateTruePeak4x(x0: r0, x1: r1, x2: r2, x3: r3), abs(r3))
-            let peak = max(tpL, tpR)
+            if ispActive {
+                let tpL = max(Self.estimateTruePeak4x(x0: l0, x1: l1, x2: l2, x3: l3), abs(l3))
+                let tpR = max(Self.estimateTruePeak4x(x0: r0, x1: r1, x2: r2, x3: r3), abs(r3))
+                let peak = max(tpL, tpR)
 
-            if peak * env > ispCeiling {
-                env = ispCeiling / max(peak, 1.0e-12)
-                clippedInBlock = true
+                if peak * env > ispCeiling {
+                    env = ispCeiling / max(peak, 1.0e-12)
+                    clippedInBlock = true
+                } else if env < 1.0 {
+                    env = min(1.0, env * releaseCoeff + (1.0 - releaseCoeff))
+                }
             } else if env < 1.0 {
                 env = min(1.0, env * releaseCoeff + (1.0 - releaseCoeff))
             }
@@ -166,39 +240,71 @@ public final class HeadroomISPProcessor: @unchecked Sendable {
         envelopeGain = env
     }
 
-    /// Применяет `Headroom` и `True Peak 4x ISP` защиту поверх уже сконвертированного `FP64` буфера
-    /// (позволяет запускать `MasteringDeClipper` и `Weiss De-Esser` на «сырой» шкале `0 dBFS` до аттенюатора).
+    /// Применяет `Headroom` и (при `applyPreISPStage == true`, для `1-bit SDM7`) предварительную `True Peak 4x ISP` защиту
+    /// поверх уже сконвертированного `FP64` буфера. Для ветки `HQ NOS PCM` `applyPreISPStage` отключается, так как
+    /// весь тракт фильтрации (`Room EQ`, `64k/262k Sinc`, `ZOH sinc⁻¹`) работает в линейном `FP64` без клиппинга,
+    /// а точное `16x..64x` подавление истинных межсэмпловых пиков выполняется после оверсэмплера в `NOSTruePeakOversampledLimiter`.
     public func processPlanarDoubleInPlace(
         left: UnsafeMutablePointer<Double>,
         right: UnsafeMutablePointer<Double>,
         frameCount: Int,
-        maxLinearGainCap: Double = 1.0
+        maxLinearGainCap: Double = 1.0,
+        applyPreISPStage: Bool = true
     ) {
         guard frameCount > 0 else { return }
+        let n = vDSP_Length(frameCount)
+        var sumL: Double = 0.0
+        var sumR: Double = 0.0
+        var peakInL: Double = 0.0
+        var peakInR: Double = 0.0
+        vDSP_sveD(left, 1, &sumL, n)
+        vDSP_sveD(right, 1, &sumR, n)
+        vDSP_maxmgvD(left, 1, &peakInL, n)
+        vDSP_maxmgvD(right, 1, &peakInR, n)
+        if !sumL.isFinite || !peakInL.isFinite || peakInL > 8.0 {
+            for i in 0..<frameCount {
+                let v = left[i]
+                if !v.isFinite || abs(v) > 8.0 {
+                    left[i] = 0.0
+                }
+            }
+        }
+        if !sumR.isFinite || !peakInR.isFinite || peakInR > 8.0 {
+            for i in 0..<frameCount {
+                let v = right[i]
+                if !v.isFinite || abs(v) > 8.0 {
+                    right[i] = 0.0
+                }
+            }
+        }
 
-        var gain = min(linearHeadroomGain, maxLinearGainCap)
-        vDSP_vsmulD(left, 1, &gain, left, 1, vDSP_Length(frameCount))
-        vDSP_vsmulD(right, 1, &gain, right, 1, vDSP_Length(frameCount))
+        let targetGain = min(linearHeadroomGain, maxLinearGainCap)
+        applySmoothedHeadroomGain(left: left, right: right, frameCount: frameCount, targetGain: targetGain)
 
-        guard ispProtectionEnabled else { return }
+        guard applyPreISPStage else { return }
 
         var (l0, l1, l2) = histL
         var (r0, r1, r2) = histR
         var env = envelopeGain
         let releaseCoeff = 0.9995
+        let ispActive = ispProtectionEnabled
         var clippedInBlock = false
 
         for i in 0..<frameCount {
             let l3 = left[i]
             let r3 = right[i]
 
-            let tpL = max(Self.estimateTruePeak4x(x0: l0, x1: l1, x2: l2, x3: l3), abs(l3))
-            let tpR = max(Self.estimateTruePeak4x(x0: r0, x1: r1, x2: r2, x3: r3), abs(r3))
-            let peak = max(tpL, tpR)
+            if ispActive {
+                let tpL = max(Self.estimateTruePeak4x(x0: l0, x1: l1, x2: l2, x3: l3), abs(l3))
+                let tpR = max(Self.estimateTruePeak4x(x0: r0, x1: r1, x2: r2, x3: r3), abs(r3))
+                let peak = max(tpL, tpR)
 
-            if peak * env > ispCeiling {
-                env = ispCeiling / max(peak, 1.0e-12)
-                clippedInBlock = true
+                if peak * env > ispCeiling {
+                    env = ispCeiling / max(peak, 1.0e-12)
+                    clippedInBlock = true
+                } else if env < 1.0 {
+                    env = min(1.0, env * releaseCoeff + (1.0 - releaseCoeff))
+                }
             } else if env < 1.0 {
                 env = min(1.0, env * releaseCoeff + (1.0 - releaseCoeff))
             }

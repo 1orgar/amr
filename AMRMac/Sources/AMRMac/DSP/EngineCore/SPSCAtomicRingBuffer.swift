@@ -107,7 +107,13 @@ public struct SPSCRingRawView {
         let r = amr_atomic_load_i64_relaxed(rPtr)
         let w = amr_atomic_load_i64_acquire(wPtr)
 
-        let avail = max(0, Int(w - r))
+        let diff = w - r
+        if diff < 0 || diff > Int64(capacity) {
+            amr_atomic_store_i64_release(rPtr, w)
+            _ = amr_atomic_inc_u64_relaxed(indicesPtr.underrunCountAtomicPtr)
+            return 0
+        }
+        let avail = Int(diff)
         let rawToRead = min(count, avail)
         let toRead = ((count & 1) == 0) ? (rawToRead & ~1) : rawToRead
         if toRead < count {
@@ -321,14 +327,22 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
     public var availableFramesToRead: Int {
         let w = amr_atomic_load_i64_acquire(indicesPtr.writeIndexAtomicPtr)
         let r = amr_atomic_load_i64_acquire(indicesPtr.readIndexAtomicPtr)
-        return max(0, Int(w - r))
+        let diff = w - r
+        if diff <= 0 || diff > Int64(frameCapacity) {
+            return 0
+        }
+        return Int(diff)
     }
 
     @inlinable
     public var availableFramesToWrite: Int {
         let w = amr_atomic_load_i64_acquire(indicesPtr.writeIndexAtomicPtr)
         let r = amr_atomic_load_i64_acquire(indicesPtr.readIndexAtomicPtr)
-        return max(0, frameCapacity - Int(w - r))
+        let used = max(Int64(0), w - r)
+        if used >= Int64(frameCapacity) {
+            return 0
+        }
+        return frameCapacity - Int(used)
     }
 
     public func reset() {
@@ -346,7 +360,8 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
         let w = amr_atomic_load_i64_relaxed(wPtr)
         let r = amr_atomic_load_i64_acquire(rPtr)
 
-        let freeFrames = max(0, frameCapacity - Int(w - r))
+        let used = max(Int64(0), w - r)
+        let freeFrames = (used >= Int64(frameCapacity)) ? 0 : (frameCapacity - Int(used))
         let toWrite = min(frameCount, freeFrames)
         guard toWrite > 0 else { return 0 }
 
@@ -374,7 +389,8 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
         let w = amr_atomic_load_i64_relaxed(wPtr)
         let r = amr_atomic_load_i64_acquire(rPtr)
 
-        let freeFrames = max(0, frameCapacity - Int(w - r))
+        let used = max(Int64(0), w - r)
+        let freeFrames = (used >= Int64(frameCapacity)) ? 0 : (frameCapacity - Int(used))
         let toWrite = min(frameCount, freeFrames)
         guard toWrite > 0 else { return 0 }
 
@@ -408,7 +424,8 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
         let w = amr_atomic_load_i64_relaxed(wPtr)
         let r = amr_atomic_load_i64_acquire(rPtr)
 
-        let freeFrames = max(0, frameCapacity - Int(w - r))
+        let used = max(Int64(0), w - r)
+        let freeFrames = (used >= Int64(frameCapacity)) ? 0 : (frameCapacity - Int(used))
         let toWrite = min(frameCount, freeFrames)
         guard toWrite > 0 else { return 0 }
 
@@ -445,7 +462,12 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
         let r = amr_atomic_load_i64_relaxed(rPtr)
         let w = amr_atomic_load_i64_acquire(wPtr)
 
-        let avail = max(0, Int(w - r))
+        let diff = w - r
+        if diff < 0 || diff > Int64(frameCapacity) {
+            amr_atomic_store_i64_release(rPtr, w)
+            return 0
+        }
+        let avail = Int(diff)
         let toRead = min(maxFrames, avail)
         guard toRead > 0 else { return 0 }
 
@@ -461,6 +483,50 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
 
         amr_atomic_store_i64_release(rPtr, r + Int64(toRead))
         return toRead
+    }
+
+    /// 100% SPSC-безопасный сброс накопленных входных кадров со стороны потока-читателя (Consumer),
+    /// продвигающий только `readIndex` до текущего `writeIndex` без гонок с `AudioDeviceIOProc`.
+    @discardableResult
+    @inlinable
+    public func discardAvailableForConsumer() -> Int {
+        let rPtr = indicesPtr.readIndexAtomicPtr
+        let wPtr = indicesPtr.writeIndexAtomicPtr
+        let r = amr_atomic_load_i64_relaxed(rPtr)
+        let w = amr_atomic_load_i64_acquire(wPtr)
+        let diff = w - r
+        if diff < 0 || diff > Int64(frameCapacity) {
+            amr_atomic_store_i64_release(rPtr, w)
+            return 0
+        }
+        let avail = Int(diff)
+        if avail > 0 {
+            amr_atomic_store_i64_release(rPtr, w)
+        }
+        return avail
+    }
+
+    /// 100% SPSC-безопасная подрезка старого хвоста буфера со стороны читателя (Consumer):
+    /// сохраняет не более `maxFramesToKeep` самых свежих кадров (например, интро нового трека во время реклока USB UAC2 PLL),
+    /// продвигая только `readIndex` без гонок с `AudioDeviceIOProc`.
+    @discardableResult
+    @inlinable
+    public func trimToLatestFramesForConsumer(maxFramesToKeep: Int) -> Int {
+        let clampedKeep = max(0, min(frameCapacity, maxFramesToKeep))
+        let rPtr = indicesPtr.readIndexAtomicPtr
+        let wPtr = indicesPtr.writeIndexAtomicPtr
+        let r = amr_atomic_load_i64_relaxed(rPtr)
+        let w = amr_atomic_load_i64_acquire(wPtr)
+        let diff = w - r
+        if diff < 0 || diff > Int64(frameCapacity) {
+            amr_atomic_store_i64_release(rPtr, w)
+            return 0
+        }
+        let avail = Int(diff)
+        guard avail > clampedKeep else { return 0 }
+        let discardCount = avail - clampedKeep
+        amr_atomic_store_i64_release(rPtr, r + Int64(discardCount))
+        return discardCount
     }
 
     /// Читает `frameCount` стерео-сэмплов с конвертацией в `Double` (`FP64`), аттенюацией Headroom и детекцией ISP.
@@ -479,7 +545,12 @@ public final class SPSCStereoFloatRingBuffer: @unchecked Sendable {
         let r = amr_atomic_load_i64_relaxed(rPtr)
         let w = amr_atomic_load_i64_acquire(wPtr)
 
-        let avail = max(0, Int(w - r))
+        let diff = w - r
+        if diff < 0 || diff > Int64(frameCapacity) {
+            amr_atomic_store_i64_release(rPtr, w)
+            return 0
+        }
+        let avail = Int(diff)
         let toRead = min(frameCount, avail)
         guard toRead > 0 else { return 0 }
 
