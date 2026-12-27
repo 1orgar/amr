@@ -382,10 +382,15 @@ extension SpectralIntegrityAnalyzer {
         let count = ebuGated400msBlocks.count
         let trigger20 = (!emittedDynamicsAt20 && count >= 20)
         let trigger80 = (!emittedDynamicsAt80 && count >= 80)
-        guard trigger20 || trigger80 else { return }
+        let trigger240 = (!emittedDynamicsAt240 && count >= 240)
+        guard trigger20 || trigger80 || trigger240 else { return }
         if trigger20 { emittedDynamicsAt20 = true }
         if trigger80 {
             emittedDynamicsAt80 = true
+            loudnessFinalizedForTrack = true
+        }
+        if trigger240 {
+            emittedDynamicsAt240 = true
             loudnessFinalizedForTrack = true
         }
 
@@ -398,7 +403,7 @@ extension SpectralIntegrityAnalyzer {
             return
         }
 
-        let isRefined = trigger80
+        let isRefined = trigger80 || trigger240
         let peakSnap = liveTruePeakDbtp ?? loudnessMaxPeakDb
         let measuredPLRDb = max(3.5, min(24.0, peakSnap - measuredLufsDb))
         let computedGainDb = max(-12.0, min(0.0, -16.5 - measuredLufsDb))
@@ -408,18 +413,16 @@ extension SpectralIntegrityAnalyzer {
         persistenceQueue.async {
             let hasFinalizedMeta = AppleSoundCheckService.shared.hasFinalizedCachedGain(trackId: tId, trackKey: tKey)
             let cachedMetaGain = ExternalAmpTCPController.shared.currentTrackGainDb
-            let isDigitalSoundCheckActive: Bool
-            if hasFinalizedMeta,
-               let metaGain = cachedMetaGain,
-               metaGain <= -5.5,
-               PlaybackStateStore.shared.isVolumeLockedTo100,
-               !AudioDuckingController.shared.isDucked,
-               measuredLufsDb <= -14.8,
-               peakSnap <= metaGain + 2.5 {
-                isDigitalSoundCheckActive = true
-            } else {
-                isDigitalSoundCheckActive = false
-            }
+            let isDigitalSoundCheckActive = Self.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: BitPerfectLogMonitor.shared.readMusicAppDigitalSoundCheckPreference(),
+                hasFinalizedMeta: hasFinalizedMeta,
+                cachedMetaGain: cachedMetaGain,
+                isVolumeLockedTo100: PlaybackStateStore.shared.isVolumeLockedTo100,
+                isDucked: AudioDuckingController.shared.isDucked,
+                gatedBlockCount: count,
+                measuredLufsDb: measuredLufsDb,
+                peakSnapDb: peakSnap
+            )
 
             let effectivePLRDb: Double
             if hasFinalizedMeta, !isDigitalSoundCheckActive, let metaGain = cachedMetaGain, metaGain < -3.0 {
@@ -443,6 +446,37 @@ extension SpectralIntegrityAnalyzer {
                 )
             }
         }
+    }
+
+    /// Determines whether `Music.app` internal digital Sound Check (`optimizeSongVolume`) is already attenuating
+    /// the PCM stream, preventing temporary `+3..+4` volume spikes during quiet acoustic/piano intros of loud tracks.
+    internal static func evaluateDigitalSoundCheckActive(
+        musicAppSoundCheckPreference: Bool?,
+        hasFinalizedMeta: Bool,
+        cachedMetaGain: Double?,
+        isVolumeLockedTo100: Bool,
+        isDucked: Bool,
+        gatedBlockCount: Int,
+        measuredLufsDb: Double,
+        peakSnapDb: Double
+    ) -> Bool {
+        guard isVolumeLockedTo100, !isDucked else { return false }
+        if let pref = musicAppSoundCheckPreference {
+            guard pref else { return false }
+            return (cachedMetaGain ?? -6.0) < -1.0
+        }
+        // Fallback only when `com.apple.Music` has no `optimizeSongVolume` key on disk:
+        // never trigger on early 2s quiet intros (`gatedBlockCount < 80` or `measuredLufsDb < -20.5`).
+        guard gatedBlockCount >= 80,
+              hasFinalizedMeta,
+              let metaGain = cachedMetaGain,
+              metaGain <= -6.0,
+              measuredLufsDb >= -20.5,
+              measuredLufsDb <= -14.8,
+              peakSnapDb <= metaGain + 1.8 else {
+            return false
+        }
+        return true
     }
 
     internal static func statusForTtDr(_ score: Int?) -> String {

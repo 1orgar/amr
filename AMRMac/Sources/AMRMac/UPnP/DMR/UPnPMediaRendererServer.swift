@@ -449,7 +449,7 @@ public final class UPnPMediaRendererServer: @unchecked Sendable {
             <manufacturerURL>https://github.com/1orgar/amr</manufacturerURL>
             <modelDescription>AMR — Audio &amp; Music Remote UPnP/DLNA Media Renderer</modelDescription>
             <modelName>AMR-MediaRenderer</modelName>
-            <modelNumber>3.1.0</modelNumber>
+            <modelNumber>3.1.1</modelNumber>
             <modelURL>https://github.com/1orgar/amr</modelURL>
             <serialNumber>AMR-MAC-\(SSDPService.shared.deviceUUID.prefix(8))</serialNumber>
             <UDN>\(udn)</UDN>

@@ -855,6 +855,7 @@
     'ОБНОВЛЕНИЕ СЕРВЕРА': 'SERVER UPDATE',
     'АКТУАЛЬНО': 'UP TO DATE',
     'Установлена актуальная версия v3.1.0': 'AMR v3.1.0 is up to date',
+    'Установлена актуальная версия v3.1.1': 'AMR v3.1.1 is up to date',
     'Проверить обновления': 'Check for Updates',
     'Обновить и перезапустить': 'Update & Restart',
     'ПРОВЕРКА…': 'CHECKING…',
@@ -1775,9 +1776,10 @@
       amp_connection_label: ''
     },
     softwareUpdateLoaded: false,
+    lastNotifiedUpdateVersion: '',
     softwareUpdate: {
-      current_version: '3.1.0',
-      latest_version: '3.1.0',
+      current_version: '3.1.1',
+      latest_version: '3.1.1',
       phase: 'idle',
       update_available: false,
       is_busy: false,
@@ -9026,7 +9028,7 @@
           developerToken: devToken,
           app: {
             name: 'AMR — Audio & Music Remote',
-            build: '3.1.0'
+            build: '3.1.1'
           }
         });
         musicKitInstance = window.MusicKit.getInstance();
@@ -26023,16 +26025,22 @@
     syncSoftwareUpdateUI();
 
     const isManualCheckAck = (actionType === 'check_for_updates' || actionType === 'check_software_update');
-    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date') {
+    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date' && !state.softwareUpdate.update_available) {
       showToast(translateTextToEn('Установлена актуальная версия AMR'));
-    } else if (!prevAvail && state.softwareUpdate.update_available && isManualCheckAck) {
+    } else if (isManualCheckAck && state.softwareUpdate.update_available) {
+      state.lastNotifiedUpdateVersion = String(state.softwareUpdate.latest_version || '');
+      showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
+    } else if (isManualCheckAck && state.softwareUpdate.phase === 'error' && state.softwareUpdate.error) {
+      showToast(translateTextToEn(state.softwareUpdate.error));
+    } else if (!prevAvail && state.softwareUpdate.update_available && state.lastNotifiedUpdateVersion !== state.softwareUpdate.latest_version) {
+      state.lastNotifiedUpdateVersion = String(state.softwareUpdate.latest_version || '');
       showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
     }
   }
 
   function syncSoftwareUpdateUI() {
     const sw = state.softwareUpdate || {};
-    const curVer = sw.current_version || '3.1.0';
+    const curVer = sw.current_version || '3.1.1';
     const latestVer = sw.latest_version || curVer;
     const phase = sw.phase || 'idle';
     const hasUpdate = Boolean(sw.update_available);

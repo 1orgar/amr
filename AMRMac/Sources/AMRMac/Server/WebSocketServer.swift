@@ -544,7 +544,16 @@ public final class WebSocketServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self, weak connection] content, _, isComplete, error in
             guard let self = self, let conn = connection else { return }
             if let error = error {
-                NSLog("[Server] Initial receive error: %@", error.localizedDescription)
+                let isBenignIdlePreconnectReset: Bool = {
+                    guard buffer.isEmpty && (content?.isEmpty ?? true) else { return false }
+                    if case .posix(let code) = error, (code == .ECONNRESET || code == .ECANCELED || code == .ETIMEDOUT) {
+                        return true
+                    }
+                    return false
+                }()
+                if !isBenignIdlePreconnectReset {
+                    NSLog("[Server] Initial receive error: %@", error.localizedDescription)
+                }
                 conn.cancel()
                 self.removeClient(clientId: clientId, connection: conn)
                 return

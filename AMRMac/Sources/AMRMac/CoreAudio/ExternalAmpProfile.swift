@@ -256,7 +256,7 @@ public enum ExternalAmpProfile: String, CaseIterable, Codable, Sendable {
     public func buildQueryStatusCommand(includePower: Bool = false) -> String {
         switch self {
         case .rotel:
-            return includePower ? "get_current_power!get_volume!get_mute_status!" : "get_volume!get_mute_status!"
+            return includePower ? "power?volume?mute?" : "volume?mute?"
         case .denonMarantz:
             return includePower ? "PW?\rMV?\rMU?\r" : "MV?\rMU?\r"
         case .hegel:
@@ -275,6 +275,17 @@ public enum ExternalAmpProfile: String, CaseIterable, Codable, Sendable {
             return includePower ? "(PWR ?)\r(VOL ?)\r(MUT ?)\r" : "(VOL ?)\r(MUT ?)\r"
         case .cambridge:
             return includePower ? "#01,01\r#01,04\r#01,03\r" : "#01,04\r#01,03\r"
+        }
+    }
+
+    /// Optional legacy status query syntax used as a fallback poll when an older firmware revision
+    /// (e.g. legacy Rotel RS232 v1 vs modern Rotel ASCII v2 `:9590`) ignores primary `?` queries.
+    internal var legacyFallbackQueryStatusCommand: String? {
+        switch self {
+        case .rotel:
+            return "get_current_power!get_current_volume!get_mute_status!"
+        default:
+            return nil
         }
     }
 

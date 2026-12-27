@@ -896,11 +896,30 @@ extension ExternalAmpTCPController {
             guard let self, let conn = self.connection else { return }
             self.pollCycleCounter &+= 1
             let tick = self.pollCycleCounter
-            let (connected, prof, watchdogSec, includePower) = self.lock.withLock {
-                let needPwr = (self._isPoweredOn == nil) || (tick % 2 == 0)
-                return (self._isConnected, self._profile, self.pollWatchdogTimeoutForTesting ?? 120.0, needPwr)
+            let (connected, prof, watchdogSec, includePower, isStandby, hasTestWatchdog) = self.lock.withLock {
+                let standby = (self._isPoweredOn == false)
+                let needPwr = (self._isPoweredOn == nil) || standby || (tick % 2 == 0)
+                return (
+                    self._isConnected,
+                    self._profile,
+                    self.pollWatchdogTimeoutForTesting ?? 120.0,
+                    needPwr,
+                    standby,
+                    self.pollWatchdogTimeoutForTesting != nil
+                )
             }
             guard connected else { return }
+
+            // In Standby (`_isPoweredOn == false`), many amplifier Network-Standby MCUs power down their preamp query
+            // responder while keeping the TCP socket alive via kernel TCP Keepalive (`25s + 3×10s`).
+            // Poll power gently every 60s without tearing down healthy Standby sockets every 2 minutes.
+            if isStandby && !hasTestWatchdog {
+                if tick % 2 == 0 {
+                    let pwrQuery: String = (prof == .rotel) ? "power?" : prof.buildQueryStatusCommand(includePower: true)
+                    self.sendRawCommandOnQueue(pwrQuery, profile: prof, on: conn)
+                }
+                return
+            }
 
             let silenceSec = Date().timeIntervalSince(self.lastInboundWireActivityAt)
             if silenceSec >= watchdogSec {
@@ -921,7 +940,13 @@ extension ExternalAmpTCPController {
                 return
             }
 
-            self.sendRawCommandOnQueue(prof.buildQueryStatusCommand(includePower: includePower), profile: prof, on: conn)
+            if silenceSec >= interval * 0.85,
+               tick % 2 == 0,
+               let legacyCmd = prof.legacyFallbackQueryStatusCommand {
+                self.sendRawCommandOnQueue(legacyCmd, profile: prof, on: conn)
+            } else {
+                self.sendRawCommandOnQueue(prof.buildQueryStatusCommand(includePower: includePower), profile: prof, on: conn)
+            }
         }
         pollTimer = timer
         timer.resume()
@@ -1065,6 +1090,9 @@ extension ExternalAmpTCPController {
         let cmd = profile.buildPowerCommand(on: targetPower)
         queue.async { [weak self] in
             guard let self else { return }
+            if targetPower {
+                self.lastInboundWireActivityAt = Date()
+            }
             if let conn = self.connection, self.lock.withLock({ self._isConnected }) {
                 self.sendRawCommandOnQueue(cmd, profile: profile, on: conn)
             } else {

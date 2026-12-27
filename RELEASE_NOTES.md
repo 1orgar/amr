@@ -1,14 +1,21 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png?v=3" alt="AMR — Audio & Music Remote 3.1 — Schumann" width="100%">
+  <img src="https://raw.githubusercontent.com/1orgar/amr/main/docs/images/amr-social-preview.png?v=3" alt="AMR — Audio & Music Remote 3.1.1 — Schumann" width="100%">
 </div>
 
-# AMR — Audio & Music Remote 3.1.0 — "Schumann"
+# AMR — Audio & Music Remote 3.1.1 — "Schumann"
 
-> *Your Mac’s music and audio, controlled from anywhere.*
-
-**v3.1.0 ("Schumann")** expands AMR's 64-bit Studio DSP and CoreAudio engine with **Network Native `DSD64–DSD512` & `HQ NOS` streaming over `SDM-Link v1` (`:49153` `UDP-ISO` / `TCP`) and `UPnP / DLNA` (`AMR NAA`)**, a covariant **`DSD512 Dynamic 7EC`** 1-bit modulator with cross-architecture **`ARM64 NEON` & `x86_64 AVX2/SSE4.2` Radix-4 Viterbi Trellis (`4–32` branches, `L=20`)**, **`HQ NOS PCM Ultra`** tailored for discrete **`20-bit` & `24-bit` R2R ladder DACs** (`UPOLS Sinc-M 262k` / `AMX 64k`, `Gerzon–Craven LNS15` & `NS9`, `ZOH sinc⁻¹`, and a **4× Catmull–Rom `FP64` True-Peak ISP Limiter**), the signed **`AMRHiResBridge.driver` (`44.1–384 kHz`)** virtual HAL transport with **`Stereo Master Enforcement`**, **4-Phase Continuity iPhone Microphone Room `Auto-PEQ` over LAN HTTP**, **Per-DAC Custom Signal Path Topology**, **Web PWA UI/UX Parity with the Native iOS Client** (3-tab Signal Path + Blind A/B & PEQ A/B, Sleep Timer with TCP Amp Standby, Showcase Detail Headers, Tandem OLED Burn-In Shield), **Linn Kazoo-style Live Queue Drag-and-Drop**, **`10`-Brand TCP Amplifier Power & Volume Lifecycle**, **Remote Headless OTA Software Updates**, **Automatic Diagnostic Log Rotation**, and **644 automated Swift unit & DSP verification tests (~80% production coverage)**.
+**v3.1.1 ("Schumann")** refines external TCP amplifier volume leveling, Rotel `:9590` ASCII v2 status polling & standby TCP conservation, and OTA Software Update notifications following prolonged production hardware telemetry:
+* **Authoritative `Music.app` Sound Check Detection & Quiet-Intro Volume Guard**: Reads `com.apple.Music` `optimizeSongVolume` directly (plus a `24 s` crest-factor refinement checkpoint) — eliminating `+3..+4` step hardware amplifier volume jumps on quiet intros of loud masters (*Renegades*, *Californication*, *Wonder*) when `Stereo Master Enforcement` or Bit-Perfect playback disables Sound Check.
+* **Rotel TCP `:9590` ASCII v2 (`?`) + Legacy v1 (`!`) Dual-Protocol Polling & Standby Conservation**: Switches primary status queries to Rotel ASCII v2 (`power?volume?mute?`) with automatic v1 fallback (`get_current_power!get_current_volume!get_mute_status!`) while relaxing standby polling (`60 s` + kernel TCP Keepalive) — eliminating `120 s` watchdog socket reconnect loops during overnight standby.
+* **OTA Software Update Notifications & WebSocket Log Hygiene**: Adds automatic background staleness checks on client connect, a macOS Menu Bar `⬆️` update indicator, race-free Web PWA update toasts matching the native iOS client, and clean suppression of 0-byte browser HTTP preconnect TCP resets.
 
 🌐 **Website & Interactive Signal Lab:** [https://amraudio.app](https://amraudio.app)
+
+---
+
+## ✨ Full `v3.1 "Schumann"` Feature Highlights
+
+**AMR 3.1 ("Schumann")** expands AMR's 64-bit Studio DSP and CoreAudio engine with **Network Native `DSD64–DSD512` & `HQ NOS` streaming over `SDM-Link v1` (`:49153` `UDP-ISO` / `TCP`) and `UPnP / DLNA` (`AMR NAA`)**, a covariant **`DSD512 Dynamic 7EC`** 1-bit modulator with cross-architecture **`ARM64 NEON` & `x86_64 AVX2/SSE4.2` Radix-4 Viterbi Trellis (`4–32` branches, `L=20`)**, **`HQ NOS PCM Ultra`** tailored for discrete **`20-bit` & `24-bit` R2R ladder DACs** (`UPOLS Sinc-M 262k` / `AMX 64k`, `Gerzon–Craven LNS15` & `NS9`, `ZOH sinc⁻¹`, and a **4× Catmull–Rom `FP64` True-Peak ISP Limiter**), the signed **`AMRHiResBridge.driver` (`44.1–384 kHz`)** virtual HAL transport with **`Stereo Master Enforcement`**, **4-Phase Continuity iPhone Microphone Room `Auto-PEQ` over LAN HTTP**, **Per-DAC Custom Signal Path Topology**, **Web PWA UI/UX Parity with the Native iOS Client** (3-tab Signal Path + Blind A/B & PEQ A/B, Sleep Timer with TCP Amp Standby, Showcase Detail Headers, Tandem OLED Burn-In Shield), **Linn Kazoo-style Live Queue Drag-and-Drop**, **`10`-Brand TCP Amplifier Power & Volume Lifecycle**, **Remote Headless OTA Software Updates**, **Automatic Diagnostic Log Rotation**, and **645 automated Swift unit & DSP verification tests (~80% production coverage)**.
 
 ---
 
@@ -71,8 +78,8 @@
 * **Remote Headless OTA Software Updates (`SoftwareUpdateService`)**:
   * Automatically checks GitHub Releases and surfaces available updates in **macOS Settings**, the **Menu Bar**, and the **Web PWA** (Home screen update banner + System & Device inspector), with 1-click remote OTA installation for authorized admin devices.
   * Enforces `SHA-256` digest verification, `Developer ID` + `TeamIdentifier` matching, Gatekeeper `spctl --assess` pre-flight validation, and `LSFileQuarantineEnabled = false` so headless Mac mini servers update and restart cleanly with **zero macOS `"downloaded from the Internet"` prompts**.
-* **Automatic Diagnostic Log Rotation & `644` Unit Tests (`~80%` Coverage)**:
-  * Configurable size-bounded log rotation (`MB × archive count`) in `DiagnosticLogger`, backed by **644 passing Swift unit & DSP verification tests** across `215+` production source files.
+* **Automatic Diagnostic Log Rotation & `645` Unit Tests (`~80%` Coverage)**:
+  * Configurable size-bounded log rotation (`MB × archive count`) in `DiagnosticLogger`, backed by **645 passing Swift unit & DSP verification tests** across `215+` production source files.
 
 ---
 

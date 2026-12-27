@@ -68,7 +68,7 @@ final class UPnPMediaRendererFullTests: XCTestCase {
         // 3. Relative AMR server URL
         let relTrack = TrackInfo(name: "Local Song", artworkUrl: "/api/artwork/track?id=42")
         let relArt = server.resolveArtworkURI(for: relTrack, lanIP: ip)
-        XCTAssertEqual(relArt, "http://192.168.1.50:8080/api/artwork/track?id=42")
+        XCTAssertEqual(relArt, "http://192.168.1.50:\(WebSocketServer.shared.port)/api/artwork/track?id=42")
 
         // 4. Empty artwork fallback to UPnP endpoint
         let emptyTrack = TrackInfo(id: "123", name: "No Art", artist: "Artist", artworkUrl: "")

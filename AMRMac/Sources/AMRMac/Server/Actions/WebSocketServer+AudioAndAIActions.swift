@@ -472,6 +472,7 @@ extension WebSocketServer {
 
         case "get_software_update_status", "software_update_status":
             sendSuccess(action: action, data: SoftwareUpdateService.shared.statusDictionary(), id: id, to: connection)
+            SoftwareUpdateService.shared.checkInBackgroundIfStale(maxAgeSeconds: 1800.0)
             return true
 
         case "check_for_updates", "check_software_update":

@@ -785,9 +785,10 @@
       amp_connection_label: ''
     },
     softwareUpdateLoaded: false,
+    lastNotifiedUpdateVersion: '',
     softwareUpdate: {
-      current_version: '3.1.0',
-      latest_version: '3.1.0',
+      current_version: '3.1.1',
+      latest_version: '3.1.1',
       phase: 'idle',
       update_available: false,
       is_busy: false,

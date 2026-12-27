@@ -217,7 +217,8 @@ public final class MenuManager: NSObject {
                     }
                     return min(256, dspCfg.dsdRate.rawValue)
                 }()
-                button.title = " DSD\(effDSDMult) • \(profShort)"
+                let updTag = SoftwareUpdateService.shared.isUpdateAvailable ? " • ⬆️" : ""
+                button.title = " DSD\(effDSDMult) • \(profShort)\(updTag)"
             } else if effectiveBadgeMode == .hqNOSPCM {
                 let nosShort: String = {
                     switch dspCfg.nosDitherMode {
@@ -227,11 +228,13 @@ public final class MenuManager: NSObject {
                     case .tpdf:       return "TPDF"
                     }
                 }()
-                button.title = " NOS • \(nosShort)"
+                let updTag = SoftwareUpdateService.shared.isUpdateAvailable ? " • ⬆️" : ""
+                button.title = " NOS • \(nosShort)\(updTag)"
             } else {
                 let khz = rate / 1000.0
                 let khzStr = (khz.truncatingRemainder(dividingBy: 1) == 0) ? String(format: "%.0f", khz) : String(format: "%.1f", khz)
-                button.title = isEn ? " \(khzStr) kHz • \(bitDepth)-bit" : " \(khzStr) кГц • \(bitDepth) бит"
+                let updTag = SoftwareUpdateService.shared.isUpdateAvailable ? " • ⬆️" : ""
+                button.title = isEn ? " \(khzStr) kHz • \(bitDepth)-bit\(updTag)" : " \(khzStr) кГц • \(bitDepth) бит\(updTag)"
             }
         }
 

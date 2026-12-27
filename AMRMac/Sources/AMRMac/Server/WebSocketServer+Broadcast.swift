@@ -264,7 +264,19 @@ extension WebSocketServer {
                 self.sendLock.unlock()
             }
             if let err = error {
-                NSLog("[WebSocket] send error: %@", err.localizedDescription)
+                let shouldSilence: Bool = {
+                    if case .posix(let code) = err, code == .ECANCELED {
+                        return true
+                    }
+                    guard let self = self else { return true }
+                    self.clientLock.lock()
+                    let stillTracked = self.clients.values.contains(where: { $0 === connection })
+                    self.clientLock.unlock()
+                    return !stillTracked
+                }()
+                if !shouldSilence {
+                    NSLog("[WebSocket] send error: %@", err.localizedDescription)
+                }
             }
         }))
         sendLock.unlock()

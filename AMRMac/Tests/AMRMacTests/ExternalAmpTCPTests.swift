@@ -68,7 +68,9 @@ final class ExternalAmpTCPTests: XCTestCase {
         XCTAssertEqual(profile.buildSetVolumeCommand(120), "vol_96!")
         XCTAssertEqual(profile.buildMuteCommand(muted: true), "mute_on!")
         XCTAssertEqual(profile.buildMuteCommand(muted: false), "mute_off!")
-        XCTAssertEqual(profile.buildQueryStatusCommand(), "get_volume!get_mute_status!")
+        XCTAssertEqual(profile.buildQueryStatusCommand(), "volume?mute?")
+        XCTAssertEqual(profile.buildQueryStatusCommand(includePower: true), "power?volume?mute?")
+        XCTAssertEqual(profile.legacyFallbackQueryStatusCommand, "get_current_power!get_current_volume!get_mute_status!")
 
         let p1 = profile.parseToken("volume=42")
         XCTAssertEqual(p1.volume, 42)
@@ -1406,6 +1408,76 @@ final class ExternalAmpTCPTests: XCTestCase {
             mockServer.snapshot().accepted,
             acceptedBeforePolls,
             "Periodic notifyPlaybackState(isPlaying: true) polls during ongoing playback must not bypass reconnect backoff"
+        )
+    }
+
+    func testDigitalSoundCheckEvaluationNeverFalseTriggersOnQuietRockIntros() {
+        // 1. Authoritative Music.app `optimizeSongVolume == false` (or Stereo Master Enforcement ON):
+        // quiet 2s acoustic/piano intro of a loud -10.45 dB rock track (`Wonder`, `Californication`, `Renegades`)
+        // must NEVER trigger `digitalSC=1` (+3..+4 volume jump)!
+        XCTAssertFalse(
+            SpectralIntegrityAnalyzer.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: false,
+                hasFinalizedMeta: true,
+                cachedMetaGain: -10.45,
+                isVolumeLockedTo100: true,
+                isDucked: false,
+                gatedBlockCount: 20,
+                measuredLufsDb: -22.4,
+                peakSnapDb: -11.2
+            )
+        )
+        XCTAssertFalse(
+            SpectralIntegrityAnalyzer.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: false,
+                hasFinalizedMeta: true,
+                cachedMetaGain: -8.33,
+                isVolumeLockedTo100: true,
+                isDucked: false,
+                gatedBlockCount: 80,
+                measuredLufsDb: -17.0,
+                peakSnapDb: -8.0
+            )
+        )
+
+        // 2. Authoritative Music.app `optimizeSongVolume == true`: double-attenuation guard DOES engage cleanly
+        XCTAssertTrue(
+            SpectralIntegrityAnalyzer.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: true,
+                hasFinalizedMeta: true,
+                cachedMetaGain: -9.50,
+                isVolumeLockedTo100: true,
+                isDucked: false,
+                gatedBlockCount: 20,
+                measuredLufsDb: -16.8,
+                peakSnapDb: -9.2
+            )
+        )
+
+        // 3. Fallback when `optimizeSongVolume` plist key is nil: early 2s quiet intro (`count = 20`) or quiet -24 LUFS intro never triggers
+        XCTAssertFalse(
+            SpectralIntegrityAnalyzer.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: nil,
+                hasFinalizedMeta: true,
+                cachedMetaGain: -10.45,
+                isVolumeLockedTo100: true,
+                isDucked: false,
+                gatedBlockCount: 20,
+                measuredLufsDb: -18.0,
+                peakSnapDb: -10.0
+            )
+        )
+        XCTAssertFalse(
+            SpectralIntegrityAnalyzer.evaluateDigitalSoundCheckActive(
+                musicAppSoundCheckPreference: nil,
+                hasFinalizedMeta: true,
+                cachedMetaGain: -10.45,
+                isVolumeLockedTo100: true,
+                isDucked: false,
+                gatedBlockCount: 80,
+                measuredLufsDb: -24.0,
+                peakSnapDb: -12.0
+            )
         )
     }
 }

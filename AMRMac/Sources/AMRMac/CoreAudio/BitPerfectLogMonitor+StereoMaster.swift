@@ -90,6 +90,31 @@ extension BitPerfectLogMonitor {
     private static let kSavedSoundEnhancerKey = "StereoMasterSavedSoundEnhancerEnabled"
     private static let kSavedEQEnabledKey = "StereoMasterSavedEQEnabled"
 
+    /// Reads Music.app's authoritative `optimizeSongVolume` ("Sound Check") preference from `com.apple.Music`.
+    /// Returns `false` when Stereo Master Enforcement is active or `optimizeSongVolume == 0`,
+    /// `true` when `optimizeSongVolume == 1`, and `nil` only if no preference exists on disk.
+    public func readMusicAppDigitalSoundCheckPreference() -> Bool? {
+        stereoMasterPrefLock.lock()
+        let testAccessor = musicStereoMasterPrefAccessorForTesting
+        stereoMasterPrefLock.unlock()
+
+        if let testAccessor {
+            return testAccessor.readSoundCheckEnabled()
+        }
+        if isStereoMasterEnforcementEnabled {
+            return false
+        }
+        guard !PlaybackRouter.shared.isTestingEnvironment else {
+            return nil
+        }
+        let domain = "com.apple.Music" as CFString
+        let soundCheckKey = "optimizeSongVolume" as CFString
+        if let raw = CFPreferencesCopyAppValue(soundCheckKey, domain) as? NSNumber {
+            return raw.boolValue
+        }
+        return UserDefaults(suiteName: "com.apple.Music")?.object(forKey: "optimizeSongVolume") as? Bool
+    }
+
     public func syncMusicAppStereoMasterPreferences(
         enabled: Bool,
         minimumEnforceInterval: TimeInterval = 0

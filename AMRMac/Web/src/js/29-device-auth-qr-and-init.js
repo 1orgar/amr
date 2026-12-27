@@ -217,16 +217,22 @@
     syncSoftwareUpdateUI();
 
     const isManualCheckAck = (actionType === 'check_for_updates' || actionType === 'check_software_update');
-    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date') {
+    if (isManualCheckAck && state.softwareUpdate.phase === 'up_to_date' && !state.softwareUpdate.update_available) {
       showToast(translateTextToEn('Установлена актуальная версия AMR'));
-    } else if (!prevAvail && state.softwareUpdate.update_available && isManualCheckAck) {
+    } else if (isManualCheckAck && state.softwareUpdate.update_available) {
+      state.lastNotifiedUpdateVersion = String(state.softwareUpdate.latest_version || '');
+      showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
+    } else if (isManualCheckAck && state.softwareUpdate.phase === 'error' && state.softwareUpdate.error) {
+      showToast(translateTextToEn(state.softwareUpdate.error));
+    } else if (!prevAvail && state.softwareUpdate.update_available && state.lastNotifiedUpdateVersion !== state.softwareUpdate.latest_version) {
+      state.lastNotifiedUpdateVersion = String(state.softwareUpdate.latest_version || '');
       showToast(translateTextToEn(`Доступна новая версия: AMR v${state.softwareUpdate.latest_version}`));
     }
   }
 
   function syncSoftwareUpdateUI() {
     const sw = state.softwareUpdate || {};
-    const curVer = sw.current_version || '3.1.0';
+    const curVer = sw.current_version || '3.1.1';
     const latestVer = sw.latest_version || curVer;
     const phase = sw.phase || 'idle';
     const hasUpdate = Boolean(sw.update_available);

@@ -79,7 +79,7 @@ public struct SoftwareReleaseInfo: Codable, Equatable, Sendable {
 public final class SoftwareUpdateService: @unchecked Sendable {
     public static let shared = SoftwareUpdateService()
 
-    public static let fallbackAppVersion = "3.1.0"
+    public static let fallbackAppVersion = "3.1.1"
     public static let expectedBundleIdentifier = "org.ksholokhov.amr.mac"
     public static let expectedDeveloperTeamID = "886CSW93R8"
     public static let defaultReleasePageURLString = "https://github.com/1orgar/amr/releases/latest"
@@ -370,11 +370,15 @@ public final class SoftwareUpdateService: @unchecked Sendable {
     }
 
     public func checkOnWakeIfStale() {
+        checkInBackgroundIfStale(maxAgeSeconds: Self.periodicCheckIntervalSeconds)
+    }
+
+    public func checkInBackgroundIfStale(maxAgeSeconds: TimeInterval = 1800.0) {
         guard !Self.isTestingEnvironment else { return }
         let isStale: Bool = lock.withLock {
             guard !_isOperationInFlight else { return false }
             guard let last = _lastCheckedAt else { return true }
-            return Date().timeIntervalSince(last) >= Self.periodicCheckIntervalSeconds
+            return Date().timeIntervalSince(last) >= maxAgeSeconds
         }
         guard isStale else { return }
         Task.detached(priority: .utility) { [weak self] in

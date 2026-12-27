@@ -268,6 +268,7 @@ public final class SpectralIntegrityAnalyzer: @unchecked Sendable {
     internal var liveLoudnessRangeLu: Double? = nil
     internal var emittedDynamicsAt20: Bool = false
     internal var emittedDynamicsAt80: Bool = false
+    internal var emittedDynamicsAt240: Bool = false
 
     // 4x Polyphase FIR True Peak (dBTP) & Inter-Sample Peak (ISP) state
     internal static let truePeakPolyphasePhases: [[Float]] = {
@@ -511,6 +512,7 @@ public final class SpectralIntegrityAnalyzer: @unchecked Sendable {
         liveLoudnessRangeLu = nil
         emittedDynamicsAt20 = false
         emittedDynamicsAt80 = false
+        emittedDynamicsAt240 = false
 
         // Reset 4x Polyphase True Peak & ISP counter
         for i in 0..<24 {
