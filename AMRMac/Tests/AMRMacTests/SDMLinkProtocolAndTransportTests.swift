@@ -2346,9 +2346,9 @@ private final class MockSDMLinkServer: @unchecked Sendable {
         activeClientFD = -1
         lock.unlock()
 
-        if lfd >= 0 { Darwin.close(lfd) }
-        if ufd >= 0 { Darwin.close(ufd) }
-        if cfd >= 0 { Darwin.close(cfd) }
+        if lfd >= 0 { Darwin.shutdown(lfd, SHUT_RDWR); Darwin.close(lfd) }
+        if ufd >= 0 { Darwin.shutdown(ufd, SHUT_RDWR); Darwin.close(ufd) }
+        if cfd >= 0 { Darwin.shutdown(cfd, SHUT_RDWR); Darwin.close(cfd) }
     }
 
     func receivedUDPCount(forSession sid: UInt16) -> Int {
@@ -2413,9 +2413,15 @@ private final class MockSDMLinkServer: @unchecked Sendable {
                 acceptedTCPConnectionsCount += 1
             }
             handleClientSession(cfd: cfd)
-            Darwin.close(cfd)
-            lock.withLock {
-                if activeClientFD == cfd { activeClientFD = -1 }
+            let shouldClose = lock.withLock { () -> Bool in
+                if activeClientFD == cfd {
+                    activeClientFD = -1
+                    return true
+                }
+                return false
+            }
+            if shouldClose {
+                Darwin.close(cfd)
             }
         }
     }

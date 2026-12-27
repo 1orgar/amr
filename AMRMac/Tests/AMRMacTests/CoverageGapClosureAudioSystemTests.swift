@@ -11,7 +11,7 @@ import XCTest
 private final class LoopbackRotelTCPServer: @unchecked Sendable {
     private var listenFD: Int32 = -1
     private let lock = NSLock()
-    private var clientFDs: [Int32] = []
+    private var clientFDs: Set<Int32> = []
     private var isStopped = false
     private let queue = DispatchQueue(label: "com.amr.tests.loopback-rotel-server", qos: .userInitiated)
     private(set) var port: UInt16 = 0
@@ -70,7 +70,15 @@ private final class LoopbackRotelTCPServer: @unchecked Sendable {
             guard cfd >= 0 else { break }
             var noSigPipe: Int32 = 1
             _ = Darwin.setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-            lock.withLock { clientFDs.append(cfd) }
+            let inserted = lock.withLock { () -> Bool in
+                guard !isStopped else { return false }
+                clientFDs.insert(cfd)
+                return true
+            }
+            guard inserted else {
+                Darwin.close(cfd)
+                break
+            }
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 self?.handleClient(cfd)
             }
@@ -113,11 +121,14 @@ private final class LoopbackRotelTCPServer: @unchecked Sendable {
                 _ = Darwin.write(cfd, bytes, bytes.count)
             }
         }
-        Darwin.close(cfd)
+        let shouldClose = lock.withLock { clientFDs.remove(cfd) != nil }
+        if shouldClose {
+            Darwin.close(cfd)
+        }
     }
 
     func pushStatusToAllClients(_ payload: String) {
-        let fds = lock.withLock { clientFDs }
+        let fds = lock.withLock { Array(clientFDs) }
         let bytes = Array(payload.utf8)
         for fd in fds where fd >= 0 {
             _ = Darwin.write(fd, bytes, bytes.count)
@@ -129,7 +140,7 @@ private final class LoopbackRotelTCPServer: @unchecked Sendable {
             isStopped = true
             let l = listenFD
             listenFD = -1
-            let c = clientFDs
+            let c = Array(clientFDs)
             clientFDs.removeAll()
             return (l, c)
         }

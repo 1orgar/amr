@@ -892,7 +892,7 @@ final class ExternalAmpTCPTests: XCTestCase {
         let port: UInt16
         private var listenFD: Int32 = -1
         private let lock = NSLock()
-        private var clientFDs: [Int32] = []
+        private var clientFDs: Set<Int32> = []
         private var running = false
         var replyToCommands: Bool = true
         var dropWithRstImmediatelyOnAccept: Bool = false
@@ -991,7 +991,7 @@ final class ExternalAmpTCPTests: XCTestCase {
                     if dropWithRstImmediatelyOnAccept {
                         return true
                     }
-                    clientFDs.append(cfd)
+                    clientFDs.insert(cfd)
                     return false
                 }
                 if shouldDropRst {
@@ -1032,7 +1032,10 @@ final class ExternalAmpTCPTests: XCTestCase {
                     }
                 }
             }
-            Darwin.close(clientFD)
+            let shouldClose = lock.withLock { clientFDs.remove(clientFD) != nil }
+            if shouldClose {
+                Darwin.close(clientFD)
+            }
         }
 
         func dropAllClientsAndStopListener() {
@@ -1040,7 +1043,7 @@ final class ExternalAmpTCPTests: XCTestCase {
                 running = false
                 let l = listenFD
                 listenFD = -1
-                let c = clientFDs
+                let c = Array(clientFDs)
                 clientFDs.removeAll()
                 return (l, c)
             }
