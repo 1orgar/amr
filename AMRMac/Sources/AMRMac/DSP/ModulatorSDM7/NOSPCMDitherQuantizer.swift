@@ -120,6 +120,15 @@ public struct NOSZOHCompensator: Sendable {
         var pos = fadeStepPos
         var curMix = wetMix
 
+        let mpC0: Double = 1.1081723271815214
+        let mpC1: Double = 0.1203243687394418
+        let mpC2: Double = 0.0126411783184416
+        let mpC3: Double = 0.0005089645938931
+        let mpC4: Double = 0.0000198278333719
+        let lpC0: Double = 1067.0 / 960.0
+        let lpC1: Double = 29.0 / 480.0
+        let lpC2: Double = 3.0 / 640.0
+
         for i in 0..<frameCount {
             let inL = left[i].isFinite ? left[i] : 0.0
             let inR = right[i].isFinite ? right[i] : 0.0
@@ -127,15 +136,16 @@ public struct NOSZOHCompensator: Sendable {
             let dry = isMinPhase ? x : z2
             let wet: SIMD2<Double>
             if isMinPhase {
-                wet = 1.1081723271815214 * x
-                    - 0.1203243687394418 * z1
-                    + 0.0126411783184416 * z2
-                    - 0.0005089645938931 * z3
-                    + 0.0000198278333719 * z4
+                var acc: SIMD2<Double> = mpC0 * x - mpC1 * z1
+                acc += mpC2 * z2 - mpC3 * z3
+                acc += mpC4 * z4
+                wet = acc
             } else {
-                wet = (1067.0 / 960.0) * z2
-                    - (29.0 / 480.0) * (z1 + z3)
-                    + (3.0 / 640.0) * (x + z4)
+                let pair13: SIMD2<Double> = z1 + z3
+                let pair04: SIMD2<Double> = x + z4
+                var acc: SIMD2<Double> = lpC0 * z2 - lpC1 * pair13
+                acc += lpC2 * pair04
+                wet = acc
             }
             if pos < total {
                 pos &+= 1
@@ -145,7 +155,8 @@ public struct NOSZOHCompensator: Sendable {
                     curMix = startM + deltaM * (0.5 * (1.0 - cos(Double(pos) * invTotalPi)))
                 }
             }
-            let out = dry + curMix * (wet - dry)
+            let diff: SIMD2<Double> = wet - dry
+            let out: SIMD2<Double> = dry + curMix * diff
             z4 = z3; z3 = z2; z2 = z1; z1 = x
             left[i] = out.x
             right[i] = out.y

@@ -164,7 +164,21 @@ jobs:
             fi
           fi
 
+      - name: Check Existing Notarized Release Assets
+        id: check_existing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HAS_CI_SIGN_CERT: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 != '' && '1' || '0' }}
+        run: |
+          if [ "$HAS_CI_SIGN_CERT" != "1" ] && gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "AMR-Universal.dmg"; then
+            echo "skip_upload=true" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ Release ${{ github.ref_name }} already contains Developer ID notarized AMR-Universal.dmg; skipping un-notarized CI overwrite."
+          else
+            echo "skip_upload=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release and Upload Assets
+        if: steps.check_existing.outputs.skip_upload != 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.release_meta.outputs.release_name }}
