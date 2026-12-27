@@ -125,6 +125,13 @@ public final class MusicAppLifecycleManager: @unchecked Sendable {
         return max(0, rem)
     }
 
+    public var secondsSinceLastLaunch: TimeInterval? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard lastLaunchDate > .distantPast else { return nil }
+        return max(0, nowProvider().timeIntervalSince(lastLaunchDate))
+    }
+
     // MARK: - Initialization
 
     public init() {

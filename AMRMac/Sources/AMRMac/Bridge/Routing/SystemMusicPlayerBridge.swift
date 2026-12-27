@@ -25,6 +25,17 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     private var mockDescriptorClassForTesting: AnyClass?
     private var mockWaitBudgetSecondsForTesting: TimeInterval?
     private var activePlayConfirmationsInFlight: Int = 0
+    private var bridgeInitializedAt: Date = Date()
+    private var confirmedCloudStartsInCurrentMusicSession: Int = 0
+
+    public struct CloudStartConfirmationTimeouts: Equatable, Sendable {
+        public let isColdStartWindow: Bool
+        public let prepareMainThreadTimeoutSeconds: TimeInterval
+        public let prepareBackgroundTimeoutSeconds: TimeInterval
+        public let primaryWaitSeconds: TimeInterval
+        public let alternateWaitSeconds: TimeInterval
+        public let slowCDNGraceSeconds: TimeInterval
+    }
 
     /// Indicates whether `SystemMusicPlayerBridge` is actively dispatching a `MPMusicPlayerStoreQueueDescriptor`
     /// and awaiting `"playing"` confirmation from `Music.app` (`attemptStartAndConfirm`).
@@ -86,7 +97,63 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
     private typealias PrepareCompletionBlock = @convention(block) (NSError?) -> Void
     private typealias PrepareFn = @convention(c) (AnyObject, Selector, @escaping PrepareCompletionBlock) -> Void
 
-    private init() {}
+    private init() {
+        MusicAppProvider.shared.addMusicAppLaunchedObserver { [weak self] in
+            self?.resetColdStartupSessionState()
+        }
+        MusicAppProvider.shared.addMusicAppTerminatedObserver { [weak self] in
+            self?.resetColdStartupSessionState()
+        }
+    }
+
+    internal func resetColdStartupSessionState(initializedAt: Date = Date()) {
+        bridgeLock.lock()
+        bridgeInitializedAt = initializedAt
+        confirmedCloudStartsInCurrentMusicSession = 0
+        bridgeLock.unlock()
+    }
+
+    internal func setColdStartupStateForTesting(initializedAt: Date, confirmedCloudStarts: Int) {
+        bridgeLock.lock()
+        bridgeInitializedAt = initializedAt
+        confirmedCloudStartsInCurrentMusicSession = max(0, confirmedCloudStarts)
+        bridgeLock.unlock()
+    }
+
+    internal func recordConfirmedCloudStart() {
+        bridgeLock.lock()
+        confirmedCloudStartsInCurrentMusicSession &+= 1
+        bridgeLock.unlock()
+    }
+
+    internal func resolveConfirmationTimeouts(now: Date = Date()) -> CloudStartConfirmationTimeouts {
+        let (sessionStarts, initAt) = bridgeLock.withLock {
+            (confirmedCloudStartsInCurrentMusicSession, bridgeInitializedAt)
+        }
+        let recentMusicLaunch = MusicAppLifecycleManager.shared.secondsSinceLastLaunch.map { $0 < 90.0 } ?? false
+        let recentBridgeInit = now.timeIntervalSince(initAt) < 90.0
+        let hwClockBusy = AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
+            || AudioEngineController.shared.secondsSinceLastHardwareReconfigurationCompleted < 3.0
+        let isCold = (sessionStarts < 3) || recentMusicLaunch || recentBridgeInit || hwClockBusy
+        if isCold {
+            return CloudStartConfirmationTimeouts(
+                isColdStartWindow: true,
+                prepareMainThreadTimeoutSeconds: 3.0,
+                prepareBackgroundTimeoutSeconds: 4.0,
+                primaryWaitSeconds: 9.5,
+                alternateWaitSeconds: 7.5,
+                slowCDNGraceSeconds: 3.5
+            )
+        }
+        return CloudStartConfirmationTimeouts(
+            isColdStartWindow: false,
+            prepareMainThreadTimeoutSeconds: 1.5,
+            prepareBackgroundTimeoutSeconds: 2.0,
+            primaryWaitSeconds: 4.2,
+            alternateWaitSeconds: 4.4,
+            slowCDNGraceSeconds: 2.4
+        )
+    }
 
     private func registerNotificationObserverIfNeededLocked() {
         guard !didRegisterNotifications else { return }
@@ -338,6 +405,7 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
         invokeSetInt(player, selectorName: "setShuffleMode:", value: 1)
         invokeSetInt(player, selectorName: "setRepeatMode:", value: isRepeatOne ? 2 : 1)
 
+        let prepTimeouts = resolveConfirmationTimeouts()
         let prepSel = NSSelectorFromString("prepareToPlayWithCompletionHandler:")
         if let prepMethod = class_getInstanceMethod(playerClass, prepSel) {
             let prepFn = unsafeBitCast(method_getImplementation(prepMethod), to: PrepareFn.self)
@@ -352,7 +420,7 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
                     completed = true
                     sema.signal()
                 }
-                let deadline = Date().addingTimeInterval(1.5)
+                let deadline = Date().addingTimeInterval(prepTimeouts.prepareMainThreadTimeoutSeconds)
                 while !completed && Date() < deadline {
                     _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
                 }
@@ -363,7 +431,7 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
                     }
                     sema.signal()
                 }
-                _ = sema.wait(timeout: .now() + 2.0)
+                _ = sema.wait(timeout: .now() + prepTimeouts.prepareBackgroundTimeoutSeconds)
             }
         }
 
@@ -675,11 +743,18 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
             defer { bridgeLock.unlock() }
             return mockWaitBudgetSecondsForTesting
         }()
+        let timeouts = resolveConfirmationTimeouts()
         let probe = TrackInfo(id: targetCid, numericId: nil, name: cleanName, artist: cleanArtist, album: "", duration: 0, catalogId: targetCid)
         let primaryQueueIds = [targetCid] + upcomingVerifiedIds
         let t0 = Date()
         let primaryStartedAt = Date()
-        if attemptStartAndConfirm(storeIds: primaryQueueIds, primaryId: targetCid, expectedProbe: probe, waitSeconds: customWait ?? 4.2) {
+        if attemptStartAndConfirm(
+            storeIds: primaryQueueIds,
+            primaryId: targetCid,
+            expectedProbe: probe,
+            waitSeconds: customWait ?? timeouts.primaryWaitSeconds
+        ) {
+            recordConfirmedCloudStart()
             PlaybackStateStore.shared.withLock {
                 if PlaybackStateStore.shared.playbackGeneration == expectedGeneration {
                     PlaybackStateStore.shared.nativeQueuedUpcomingCatalogIds = upcomingVerifiedIds
@@ -724,7 +799,13 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
                 catalogId: alt.id
             )
             invokeVoid(player, selectorName: "stop")
-            if attemptStartAndConfirm(storeIds: [alt.id] + upcomingVerifiedIds, primaryId: alt.id, expectedProbe: altProbe, waitSeconds: customWait ?? 4.4) {
+            if attemptStartAndConfirm(
+                storeIds: [alt.id] + upcomingVerifiedIds,
+                primaryId: alt.id,
+                expectedProbe: altProbe,
+                waitSeconds: customWait ?? timeouts.alternateWaitSeconds
+            ) {
+                recordConfirmedCloudStart()
                 MusicKitManager.shared.markUnstageableCatalogId(originalCid)
                 MusicKitManager.shared.recordPreferredAlternateCatalogSong(for: originalCid, alternate: alt)
                 PlaybackStateStore.shared.withLock {
@@ -741,8 +822,13 @@ public final class SystemMusicPlayerBridge: @unchecked Sendable {
             }
         }
 
-        // Give slow CDN streams one extra 2.4s grace check if no alternate existed (`anifi — SPECIALZ`)
-        if alternates.isEmpty && waitForTrackConfirmation(since: primaryStartedAt, expectedProbe: probe, waitSeconds: customWait ?? 2.4) {
+        // Give slow CDN streams one extra grace check if no alternate existed (`anifi — SPECIALZ`)
+        if alternates.isEmpty && waitForTrackConfirmation(
+            since: primaryStartedAt,
+            expectedProbe: probe,
+            waitSeconds: customWait ?? timeouts.slowCDNGraceSeconds
+        ) {
+            recordConfirmedCloudStart()
             PlaybackStateStore.shared.withLock {
                 if PlaybackStateStore.shared.playbackGeneration == expectedGeneration {
                     PlaybackStateStore.shared.nativeQueuedUpcomingCatalogIds = upcomingVerifiedIds

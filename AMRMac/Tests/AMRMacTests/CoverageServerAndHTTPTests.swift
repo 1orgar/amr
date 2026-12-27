@@ -1586,6 +1586,7 @@ final class CoverageServerAndHTTPTests: XCTestCase {
         await sendJSON(["action": "get_dlna_discovery_status"], clientId: authConnId)
         await sendJSON(["action": "set_dlna_discovery", "params": ["enabled": true]], clientId: restrictedConnId) // denied
         await sendJSON(["action": "set_dlna_discovery", "params": ["enabled": false]], clientId: authConnId)
+        DLNADiscoveryManager.shared.queue.sync {}
         DLNADiscoveryManager.shared.lock.withLock {
             DLNADiscoveryManager.shared.discoveredRenderers[mockRendererId] = mockRenderer
         }

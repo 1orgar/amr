@@ -1012,6 +1012,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             if key != lockedKey {
                 self.currentLockedTrackKey = key
                 if self.isFormatLockedForCurrentTrack, self.isAuthoritativelyLocked, self.currentIsLossless,
+                   self.activeHeldMidTrackHostSampleRateHz == nil,
                    let rate = self.currentDetectedSampleRate {
                     let depth = self.currentDetectedBitDepth ?? (rate >= 48000.0 ? 24 : 16)
                     self.cacheLockedTrackKeyFormat(key, catalogId: self.currentLockedCatalogId, sampleRate: rate, bitDepth: depth)
@@ -2049,6 +2050,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             if let rp = rpSerial {
                 self.lastConfirmedAudioQueueRPSerial = max(self.lastConfirmedAudioQueueRPSerial ?? rp, rp)
             }
+            let prevPeak = self.peakConfirmedLosslessRateForCurrentTrack ?? 0.0
+            if activeRate > prevPeak {
+                self.peakConfirmedLosslessRateForCurrentTrack = activeRate
+            }
             let targetRate = self.pendingRate ?? rate
             let targetDepth = self.pendingBitDepth ?? validDepth
             self.pendingRate = nil
@@ -2078,7 +2083,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 allowHardwareSwitch: true,
                 isQualityUpgrade: true,
                 isAuthoritativeSelfHeal: true,
-                confirmedSampleTimeSeconds: sampleTimeSeconds
+                confirmedSampleTimeSeconds: sampleTimeSeconds,
+                isMidTrackABRFallback: true
             )
         }
         debounceWorkItem = item
@@ -2154,10 +2160,14 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 let nearEnd = dur > 0 && (dur - pos) < endWindow && pos > 4.0
                 return (nearEnd, pos)
             }
+            let trackLosslessCeiling = max(
+                peakConfirmedLosslessRateForCurrentTrack ?? 0.0,
+                preInspectedRateForCurrentTrack ?? 0.0
+            )
             let isRecoveringPriorConfirmedLosslessOnCurrentTrack = !isNearTrackEnd
                 && isLossless
-                && (peakConfirmedLosslessRateForCurrentTrack ?? 0.0) > curRate + 100.0
-                && rate <= (peakConfirmedLosslessRateForCurrentTrack ?? 0.0) + 100.0
+                && trackLosslessCeiling > curRate + 100.0
+                && rate <= trackLosslessCeiling + 100.0
             let withinOpeningLosslessABRWindow = !currentIsLossless
                 || !isAuthoritativelyLocked
                 || currentPlayheadPos <= 20.0
@@ -2451,10 +2461,12 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         if isLossless && isAuthoritativelyLocked && initialAuthoritativeLosslessRateForCurrentTrack == nil {
                             initialAuthoritativeLosslessRateForCurrentTrack = rate
                         }
-                        if isLossless, let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
-                            cacheLockedTrackKeyFormat(lockedKey, catalogId: currentLockedCatalogId, sampleRate: rate, bitDepth: effectiveDepth)
-                        } else if !isLossless {
-                            evictCachedTrackFormat(lockedKey: currentLockedTrackKey, catalogId: currentLockedCatalogId)
+                        if activeHeldMidTrackHostSampleRateHz == nil {
+                            if isLossless, let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
+                                cacheLockedTrackKeyFormat(lockedKey, catalogId: currentLockedCatalogId, sampleRate: rate, bitDepth: effectiveDepth)
+                            } else if !isLossless {
+                                evictCachedTrackFormat(lockedKey: currentLockedTrackKey, catalogId: currentLockedCatalogId)
+                            }
                         }
                         if wasUnauthoritative && isAuthoritative {
                             let keyLabel = (currentLockedTrackKey?.isEmpty == false) ? " for '\(currentLockedTrackKey!)'" : ""
@@ -2541,7 +2553,30 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 // 1a-sync-up: Active AudioQueue HLS ABR Upgrade (including post-fallback recovery `48k AAC -> 48k/88.2k Lossless`
                 // and mid-track Segment 1 Hi-Res switch `44.1k/16 -> 96k/24` on `Minor Piece` where a newly constructed `FigAudioQueue`
                 // naturally reports its own internal `mSampleTime ~ 0.0s` even when `elapsed > 3.0s`!).
-                if let cand = pendingHLSUpgradeCandidate,
+                let resolvedUpgradeCandidate: (sampleRate: Double, bitDepth: Int, rpSerial: Int?, timestamp: Date, reason: String)? = {
+                    if let cand = pendingHLSUpgradeCandidate {
+                        return cand
+                    }
+                    if let sampleSec = sampleTimeSeconds,
+                       sampleSec >= 4.0,
+                       !isNearTrackEnd,
+                       let nextFmt = pendingNextTrackFormat,
+                       pendingNextTrackPrebufferMeta?.isHLSAdaptive == true,
+                       let curFam = Self.baseClockFamilyHz(for: curRate),
+                       let newFam = Self.baseClockFamilyHz(for: rate),
+                       curFam == newFam,
+                       rate > curRate + 100.0 {
+                        return (
+                            sampleRate: nextFmt.sampleRate,
+                            bitDepth: nextFmt.bitDepth,
+                            rpSerial: nil,
+                            timestamp: nextFmt.timestamp,
+                            reason: pendingNextTrackPrebufferMeta?.reason ?? reason
+                        )
+                    }
+                    return nil
+                }()
+                if let cand = resolvedUpgradeCandidate,
                    (!currentIsLossless || rate > curRate + 100.0 || (abs(rate - curRate) <= 100.0 && cand.bitDepth > curDepth)),
                    abs(cand.sampleRate - rate) <= 100.0,
                    now.timeIntervalSince(cand.timestamp) < 25.0,
@@ -2720,6 +2755,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                     if isLossless && currentIsLossless {
                         hiResFastStartShieldUntil = .distantPast
                     }
+                    let tapSyncRateHz = activeHeldMidTrackHostSampleRateHz ?? Int(rate.rounded())
                     if isLossless && currentIsLossless && (!isAuthoritativelyLocked || isRearmedForSameTrackReplay) {
                         debounceWorkItem?.cancel()
                         debounceWorkItem = nil
@@ -2729,9 +2765,11 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         pendingHLSFallbackCandidate = nil
                         isRearmedForSameTrackReplay = false
                         isAuthoritativelyLocked = true
-                        AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: Int(rate.rounded()))
+                        if activeHeldMidTrackHostSampleRateHz == nil {
+                            AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: tapSyncRateHz)
+                        }
                         AudioProcessTapService.shared.notifySameTrackAudioQueueStartupSynced(
-                            sampleRateHz: Int(rate.rounded()),
+                            sampleRateHz: tapSyncRateHz,
                             rpSerial: rpSerial,
                             queueBuiltAt: syncedQueueBuiltAt,
                             allowInTesting: allowSameTrackQueueRebuildRelatchInTesting
@@ -2740,7 +2778,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         let isNewerOrUntrackedRP = (rpSerial == nil) || (prevConfirmedRP == nil) || (rpSerial! > prevConfirmedRP!)
                         if isNewerOrUntrackedRP {
                             AudioProcessTapService.shared.notifySameTrackAudioQueueStartupSynced(
-                                sampleRateHz: Int(rate.rounded()),
+                                sampleRateHz: tapSyncRateHz,
                                 rpSerial: rpSerial,
                                 queueBuiltAt: syncedQueueBuiltAt,
                                 allowInTesting: allowSameTrackQueueRebuildRelatchInTesting
@@ -2895,7 +2933,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         if isLossless && isAuthoritativelyLocked && initialAuthoritativeLosslessRateForCurrentTrack == nil {
                             initialAuthoritativeLosslessRateForCurrentTrack = rate
                         }
-                        if isLossless, let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
+                        if isLossless, activeHeldMidTrackHostSampleRateHz == nil, let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
                             cacheLockedTrackKeyFormat(lockedKey, catalogId: currentLockedCatalogId, sampleRate: rate, bitDepth: validDepth)
                         }
                         if wasUnauthoritative {
@@ -2909,7 +2947,9 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                                 desc,
                                 reason
                             )
-                            AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: Int(rate.rounded()))
+                            if activeHeldMidTrackHostSampleRateHz == nil {
+                                AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: Int(rate.rounded()))
+                            }
                         }
                         return
                     }
@@ -3405,10 +3445,109 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let desc = formatQualityString(rate: rate, bitDepth: validDepth, isLossless: isLossless)
         currentQualityDescription = desc
 
+        // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track),
+        // EXCEPT on a genuine upward HLS ABR quality upgrade OR when the first authoritative decoder self-heals a stale cached/pre-inspected rate!
+        var canSwitchHardware = allowHardwareSwitch
+        if canSwitchHardware && !isQualityUpgrade && !isAuthoritativeSelfHeal && !PlaybackRouter.shared.isTestingEnvironment {
+            let sinceReset = Date().timeIntervalSince(self.lastResetTimestamp)
+            if sinceReset > 2.4 {
+                let (stillTransitioning, isPlayingNow, curPos) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, Double) in
+                    let trans = PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack
+                    var pos = PlaybackStateStore.shared.lastKnownPosition
+                    var playing = false
+                    if let cached = PlaybackStateStore.shared.lastPlayerStatusCache {
+                        playing = (cached.status.playerState == "playing")
+                        let age = max(0.0, Date().timeIntervalSince(cached.timestamp))
+                        let interp = playing ? cached.status.position + age : cached.status.position
+                        pos = max(pos, interp)
+                    }
+                    return (trans, playing, pos)
+                }
+                if !stillTransitioning && isPlayingNow && curPos > 2.2 {
+                    canSwitchHardware = false
+                    NSLog("[BitPerfectLogMonitor] 🛡 Suppressed mid-playback hardware DAC switch at pos=%.1fs (%.1f kHz, %d-bit cached for next play)", curPos, rate / 1000.0, validDepth)
+                }
+            }
+        }
+
+        let enabled = self.isEnabled
+        let dspActive = AudioEngineController.shared.isActivePipelineHook
+        let dspConfigured = AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
+        let dlnaActive = DLNADiscoveryManager.shared.hasActiveRenderer
+        let activeSDMLink = dlnaActive && (DLNADiscoveryManager.shared.getActiveRenderer()?.isSDMLink == true)
+        let targetRateHz = Int(rate.rounded())
+        let existingHeldHostRate = self.activeHeldMidTrackHostSampleRateHz
+
+        let isHostStillRunningAtRate: (Int) -> Bool = { expectedHz in
+            if dspActive || (dspConfigured && !dlnaActive) {
+                return AudioEngineController.shared.currentSourceSampleRateHz == expectedHz
+            }
+            if dlnaActive {
+                return AudioProcessTapService.shared.sampleRate == expectedHz
+            }
+            if enabled && !PlaybackRouter.shared.isTestingEnvironment,
+               let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
+               defID != 0 {
+                return abs(HALDeviceManager.nominalSampleRate(deviceID: defID) - Double(expectedHz)) < 1.0
+            }
+            return true
+        }
+
+        var didHoldSameFamilyMidTrackHostClock = false
+        var didResumeAlreadyHeldHostClock = false
+        if canSwitchHardware {
+            if isMidTrackABRFallback {
+                var candidateHostRateHz = existingHeldHostRate ?? 0
+                if dspActive || (dspConfigured && !dlnaActive) {
+                    candidateHostRateHz = max(candidateHostRateHz, AudioEngineController.shared.currentSourceSampleRateHz)
+                } else if dlnaActive {
+                    candidateHostRateHz = max(candidateHostRateHz, AudioProcessTapService.shared.sampleRate)
+                } else if enabled {
+                    if !PlaybackRouter.shared.isTestingEnvironment,
+                       let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
+                       defID != 0 {
+                        let hwRate = Int(HALDeviceManager.nominalSampleRate(deviceID: defID).rounded())
+                        candidateHostRateHz = max(candidateHostRateHz, hwRate)
+                    } else if let peak = self.peakConfirmedLosslessRateForCurrentTrack {
+                        candidateHostRateHz = max(candidateHostRateHz, Int(peak.rounded()))
+                    }
+                }
+                if Self.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+                    activeHostRateHz: candidateHostRateHz,
+                    fallbackRateHz: targetRateHz
+                ) {
+                    self.activeHeldMidTrackHostSampleRateHz = candidateHostRateHz
+                    canSwitchHardware = false
+                    didHoldSameFamilyMidTrackHostClock = true
+                } else {
+                    self.activeHeldMidTrackHostSampleRateHz = nil
+                }
+            } else if let held = existingHeldHostRate {
+                let hostStillAtHeldRate = isHostStillRunningAtRate(held)
+                if hostStillAtHeldRate && Self.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+                    activeHostRateHz: held,
+                    fallbackRateHz: targetRateHz
+                ) {
+                    // Intermediate HLS ABR recovery rung (`96k -> 48k AAC -> 48k 24-bit ALAC -> 96k 24-bit ALAC`
+                    // or `192k -> 48k -> 96k -> 192k`): keep holding the active higher same-family host clock (`96/192 kHz`)
+                    // instead of tearing down `96 -> 48 -> 96 kHz` across intermediate rungs!
+                    self.activeHeldMidTrackHostSampleRateHz = held
+                    canSwitchHardware = false
+                    didHoldSameFamilyMidTrackHostClock = true
+                } else if hostStillAtHeldRate && held == targetRateHz && isLossless {
+                    self.activeHeldMidTrackHostSampleRateHz = nil
+                    canSwitchHardware = false
+                    didResumeAlreadyHeldHostClock = true
+                } else {
+                    self.activeHeldMidTrackHostSampleRateHz = nil
+                }
+            }
+        }
+
         if isLossless {
             if let lockedKey = currentLockedTrackKey, !lockedKey.isEmpty {
                 let canPersistCacheNow: Bool = {
-                    if preserveExistingHigherHiResCache {
+                    if preserveExistingHigherHiResCache || didHoldSameFamilyMidTrackHostClock {
                         return false
                     }
                     if isAuthoritativeSelfHeal {
@@ -3448,7 +3587,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                     cacheLockedTrackKeyFormat(lockedKey, catalogId: currentLockedCatalogId, sampleRate: rate, bitDepth: validDepth)
                 }
             }
-        } else {
+        } else if !didHoldSameFamilyMidTrackHostClock {
             evictCachedTrackFormat(lockedKey: currentLockedTrackKey, catalogId: currentLockedCatalogId)
         }
         // Do NOT call PlaybackStateStore.shared.invalidateStatusCache() here!
@@ -3457,112 +3596,34 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         MusicAppLifecycleManager.shared.reportAudioActivity()
 
         NSLog("[BitPerfectLogMonitor] 🎯 Locked track format: %.1f kHz, %d-бит (%@) [Trigger: %@]", rate / 1000.0, validDepth, desc, reason)
-
-        // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track),
-        // EXCEPT on a genuine upward HLS ABR quality upgrade OR when the first authoritative decoder self-heals a stale cached/pre-inspected rate!
-        var canSwitchHardware = allowHardwareSwitch
-        if canSwitchHardware && !isQualityUpgrade && !isAuthoritativeSelfHeal && !PlaybackRouter.shared.isTestingEnvironment {
-            let sinceReset = Date().timeIntervalSince(self.lastResetTimestamp)
-            if sinceReset > 2.4 {
-                let (stillTransitioning, isPlayingNow, curPos) = PlaybackStateStore.shared.withLock { () -> (Bool, Bool, Double) in
-                    let trans = PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isTransitioningTrack
-                    var pos = PlaybackStateStore.shared.lastKnownPosition
-                    var playing = false
-                    if let cached = PlaybackStateStore.shared.lastPlayerStatusCache {
-                        playing = (cached.status.playerState == "playing")
-                        let age = max(0.0, Date().timeIntervalSince(cached.timestamp))
-                        let interp = playing ? cached.status.position + age : cached.status.position
-                        pos = max(pos, interp)
-                    }
-                    return (trans, playing, pos)
-                }
-                if !stillTransitioning && isPlayingNow && curPos > 2.2 {
-                    canSwitchHardware = false
-                    NSLog("[BitPerfectLogMonitor] 🛡 Suppressed mid-playback hardware DAC switch at pos=%.1fs (%.1f kHz, %d-bit cached for next play)", curPos, rate / 1000.0, validDepth)
-                }
-            }
+        if didHoldSameFamilyMidTrackHostClock, let heldNow = self.activeHeldMidTrackHostSampleRateHz {
+            NSLog(
+                "[BitPerfectLogMonitor] 🛡 [Hitless HLS ABR] Holding active %.1f kHz same-family host clock across %.1f kHz (%@) ABR rung (0 ms interruption)",
+                Double(heldNow) / 1000.0,
+                rate / 1000.0,
+                desc
+            )
+        } else if didResumeAlreadyHeldHostClock {
+            NSLog(
+                "[BitPerfectLogMonitor] ✅ [Hitless HLS ABR] Stream recovered to %.1f kHz (%d-bit) on already-held host clock (0 ms interruption)",
+                rate / 1000.0,
+                validDepth
+            )
         }
 
-        let enabled = self.isEnabled
-        let dspActive = AudioEngineController.shared.isActivePipelineHook
-        let dspConfigured = AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
-        let dlnaActive = DLNADiscoveryManager.shared.hasActiveRenderer
-        let activeSDMLink = dlnaActive && (DLNADiscoveryManager.shared.getActiveRenderer()?.isSDMLink == true)
-        let targetRateHz = Int(rate.rounded())
-        let existingHeldHostRate = self.activeHeldMidTrackHostSampleRateHz
-
-        var didHoldSameFamilyMidTrackHostClock = false
-        var didResumeAlreadyHeldHostClock = false
-        if canSwitchHardware {
-            if isMidTrackABRFallback {
-                var candidateHostRateHz = existingHeldHostRate ?? 0
-                if dspActive || (dspConfigured && !dlnaActive) {
-                    candidateHostRateHz = max(candidateHostRateHz, AudioEngineController.shared.currentSourceSampleRateHz)
-                } else if dlnaActive {
-                    candidateHostRateHz = max(candidateHostRateHz, AudioProcessTapService.shared.sampleRate)
-                } else if enabled {
-                    if !PlaybackRouter.shared.isTestingEnvironment,
-                       let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
-                       defID != 0 {
-                        let hwRate = Int(HALDeviceManager.nominalSampleRate(deviceID: defID).rounded())
-                        candidateHostRateHz = max(candidateHostRateHz, hwRate)
-                    } else if let peak = self.peakConfirmedLosslessRateForCurrentTrack {
-                        candidateHostRateHz = max(candidateHostRateHz, Int(peak.rounded()))
-                    }
-                }
-                if Self.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
-                    activeHostRateHz: candidateHostRateHz,
-                    fallbackRateHz: targetRateHz
-                ) {
-                    self.activeHeldMidTrackHostSampleRateHz = candidateHostRateHz
-                    canSwitchHardware = false
-                    didHoldSameFamilyMidTrackHostClock = true
-                    NSLog(
-                        "[BitPerfectLogMonitor] 🛡 [Hitless HLS ABR] Holding active %.1f kHz same-family host clock across mid-track %.1f kHz (%@) ABR dip (0 ms interruption)",
-                        Double(candidateHostRateHz) / 1000.0,
-                        rate / 1000.0,
-                        desc
-                    )
-                } else {
-                    self.activeHeldMidTrackHostSampleRateHz = nil
-                }
-            } else if let held = existingHeldHostRate {
-                self.activeHeldMidTrackHostSampleRateHz = nil
-                if held == targetRateHz && isLossless {
-                    let hostStillAtHeldRate: Bool = {
-                        if dspActive || (dspConfigured && !dlnaActive) {
-                            return AudioEngineController.shared.currentSourceSampleRateHz == held
-                        }
-                        if dlnaActive {
-                            return AudioProcessTapService.shared.sampleRate == held
-                        }
-                        if enabled && !PlaybackRouter.shared.isTestingEnvironment,
-                           let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
-                           defID != 0 {
-                            return abs(HALDeviceManager.nominalSampleRate(deviceID: defID) - Double(held)) < 1.0
-                        }
-                        return true
-                    }()
-                    if hostStillAtHeldRate {
-                        canSwitchHardware = false
-                        didResumeAlreadyHeldHostClock = true
-                        NSLog(
-                            "[BitPerfectLogMonitor] ✅ [Hitless HLS ABR] Stream recovered to %.1f kHz (%d-bit) on already-held host clock (0 ms interruption)",
-                            rate / 1000.0,
-                            validDepth
-                        )
-                    }
-                }
-            }
-        }
-
-        if isAuthoritativelyLocked && !didHoldSameFamilyMidTrackHostClock {
+        let effectiveTapRate = canSwitchHardware
+            ? AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: targetRateHz)
+            : targetRateHz
+        let engineWillOwnRateReconfig = canSwitchHardware
+            && (dspActive || (dspConfigured && !dlnaActive))
+            && (AudioEngineController.shared.currentSourceSampleRateHz != effectiveTapRate
+                || AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration)
+        if isAuthoritativelyLocked && !didHoldSameFamilyMidTrackHostClock && !engineWillOwnRateReconfig {
             AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: targetRateHz)
         }
 
         if canSwitchHardware {
             formatSwitchCountForCurrentTrack += 1
-            let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: targetRateHz)
             if dspActive || (dspConfigured && !dlnaActive && AudioEngineController.shared.isHardwareReconfigurationInFlight) {
                 Self.routeFormatSwitchToActiveDSP(
                     effectiveTapRate: effectiveTapRate,

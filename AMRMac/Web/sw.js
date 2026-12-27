@@ -1,5 +1,5 @@
 // AMR — Audio & Music Remote - Service Worker for PWA
-const CACHE_NAME = 'amr-shell-efda0402';
+const CACHE_NAME = 'amr-shell-a08b9372';
 
 const SHELL_PATHS = new Set([
   '/',

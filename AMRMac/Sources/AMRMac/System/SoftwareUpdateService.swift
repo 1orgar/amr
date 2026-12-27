@@ -79,7 +79,7 @@ public struct SoftwareReleaseInfo: Codable, Equatable, Sendable {
 public final class SoftwareUpdateService: @unchecked Sendable {
     public static let shared = SoftwareUpdateService()
 
-    public static let fallbackAppVersion = "3.1.2"
+    public static let fallbackAppVersion = "3.1.3"
     public static let expectedBundleIdentifier = "org.ksholokhov.amr.mac"
     public static let expectedDeveloperTeamID = "886CSW93R8"
     public static let defaultReleasePageURLString = "https://github.com/1orgar/amr/releases/latest"

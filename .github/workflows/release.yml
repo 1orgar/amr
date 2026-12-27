@@ -168,9 +168,12 @@ jobs:
         id: check_existing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HAS_CI_SIGN_CERT: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 != '' && '1' || '0' }}
         run: |
-          if [ "$HAS_CI_SIGN_CERT" != "1" ] && gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "AMR-Universal.dmg"; then
+          CI_DMG_STAPLED="0"
+          if xcrun stapler validate AMR-Universal.dmg >/dev/null 2>&1; then
+            CI_DMG_STAPLED="1"
+          fi
+          if [ "$CI_DMG_STAPLED" != "1" ] && gh release view "${{ github.ref_name }}" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "AMR-Universal.dmg"; then
             echo "skip_upload=true" >> "$GITHUB_OUTPUT"
             echo "ℹ️ Release ${{ github.ref_name }} already contains Developer ID notarized AMR-Universal.dmg; skipping un-notarized CI overwrite."
           else

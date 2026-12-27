@@ -288,6 +288,10 @@ public actor AudioEngineController {
         withStateLock { _isReconfiguringHardwareFlag }
     }
 
+    public nonisolated var hasPendingOrInFlightHardwareReconfiguration: Bool {
+        withStateLock { _isReconfiguringHardwareFlag || _hasPendingRateReconfigTask }
+    }
+
     public nonisolated var secondsSinceLastHardwareReconfigurationCompleted: TimeInterval {
         withStateLock { Date().timeIntervalSince(_lastHardwareReconfigCompletedAt) }
     }
@@ -355,6 +359,24 @@ public actor AudioEngineController {
             return true
         }
         return pos >= 0.0 && pos < 3.0
+    }
+
+    /// Strict `0:00` track-boundary window (`< 2.2 s` after track reset or `pos < 1.8 s`) within which holding
+    /// `Music.app` transport protects the incoming song's intro without ever pausing already-audible playback (e.g. at `+4.2 s`).
+    internal nonisolated static func isWithinBoundaryTransportHoldWindow(now: Date = Date()) -> Bool {
+        if now.timeIntervalSince(BitPerfectLogMonitor.shared.lastResetTimestamp) < 2.2 {
+            return true
+        }
+        let (pos, isStaging) = PlaybackStateStore.shared.withLock {
+            (
+                PlaybackStateStore.shared.lastKnownPosition,
+                PlaybackStateStore.shared.isStagingCloudTrack || PlaybackStateStore.shared.isActivelyStagingInBuffer
+            )
+        }
+        if isStaging {
+            return true
+        }
+        return pos >= 0.0 && pos < 1.8
     }
 
     internal nonisolated func clearCaptureRingBufferFromConsumerSafely() {
@@ -1154,7 +1176,7 @@ public actor AudioEngineController {
         }
         if needsEagerLocalClockHold
             && !DLNADiscoveryManager.shared.hasActiveRenderer
-            && Self.isWithinTrackStartIntroPreservationWindow() {
+            && Self.isWithinBoundaryTransportHoldWindow() {
             _ = acquireMusicTransportHoldForClockLockIfNeeded()
         }
         if shouldSpawnTask {
@@ -1594,7 +1616,7 @@ public actor AudioEngineController {
             && ((existingFmt?.dsdMultiplier != nil) == (route.effectiveMode == .sdmDoP))
             && (existingFmt?.isHogModeLocked == cfg.hogModeEnabled)
 
-        let isIntroPreservationWindow = !isLocal && Self.isWithinTrackStartIntroPreservationWindow()
+        let isBoundaryHoldWindow = !isLocal && Self.isWithinBoundaryTransportHoldWindow()
         var isMigratingOffPhysicalDAC = false
         var needsBridgeSwitchOrRateChange = false
         var canPreserveExistingBridgeTap = false
@@ -1612,7 +1634,7 @@ public actor AudioEngineController {
 
         let shouldHoldTransportForReconfig = !wasPipelineActive
             || isMigratingOffPhysicalDAC
-            || isIntroPreservationWindow
+            || isBoundaryHoldWindow
         if !isLocal
             && !Self.isTestingEnvironment
             && shouldHoldTransportForReconfig
@@ -1632,7 +1654,7 @@ public actor AudioEngineController {
         stopWorkerThreadOnly()
         if wasPipelineActive && canKeepHALOpen {
             let hitlessCushionMs = needsBridgeSwitchOrRateChange
-                ? (shouldHoldTransportForReconfig ? 260 : 115)
+                ? (shouldHoldTransportForReconfig ? 260 : 140)
                 : 80
             bridgeHitlessTransitionTailAndCushion(
                 prevRoute: prevRoute,
@@ -1752,8 +1774,13 @@ public actor AudioEngineController {
         }
 
         if canKeepHALOpen {
-            let cushionNumerator = shouldHoldTransportForReconfig ? 3 : 2
-            let targetCushionFrames = max(8_192, (route.dopCarrierRateHz * cushionNumerator) / 20)
+            // When `Music.app` transport was NOT paused (`!shouldHoldTransportForReconfig`), `AMRHiResBridge` and
+            // `Process Tap` are already bound above and live audio arrives on the next ~10.7 ms tap quantum; keep a
+            // ~50 ms post-bind cushion (safely above the 18 ms `minIdleFrames` floor across 10.7–21.3 ms tap callbacks)
+            // instead of injecting 100–150 ms of extra mid-track silence.
+            let targetCushionFrames = shouldHoldTransportForReconfig
+                ? max(8_192, (route.dopCarrierRateHz * 3) / 20)
+                : max(8_192, route.dopCarrierRateHz / 20)
             let currentFrames = outputRingBuffer.availableToRead / 2
             if currentFrames < targetCushionFrames {
                 prefillOutputSilence(route: route, frames: targetCushionFrames - currentFrames)

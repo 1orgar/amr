@@ -787,8 +787,8 @@
     softwareUpdateLoaded: false,
     lastNotifiedUpdateVersion: '',
     softwareUpdate: {
-      current_version: '3.1.2',
-      latest_version: '3.1.2',
+      current_version: '3.1.3',
+      latest_version: '3.1.3',
       phase: 'idle',
       update_available: false,
       is_busy: false,

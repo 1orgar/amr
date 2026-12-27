@@ -1114,7 +1114,17 @@ public final class AudioProcessTapService: @unchecked Sendable {
             let awaitingRelatch = self.isAwaitingPostDecoderTapRelatchFlag
             os_unfair_lock_unlock(&self.mutingGuardSpinLock)
 
-            let effectiveTarget = self.resolveEffectiveTapSampleRate(forRequestedRate: confirmedRateHz)
+            let resolvedRequestedHz: Int = {
+                if let held = BitPerfectLogMonitor.shared.activeHeldMidTrackHostSampleRateHz,
+                   BitPerfectLogMonitor.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+                       activeHostRateHz: held,
+                       fallbackRateHz: confirmedRateHz
+                   ) {
+                    return held
+                }
+                return confirmedRateHz
+            }()
+            let effectiveTarget = self.resolveEffectiveTapSampleRate(forRequestedRate: resolvedRequestedHz)
             var formatMismatch = false
             if allowInTesting && abs(Double(self.sampleRate) - Double(effectiveTarget)) >= 1.0 {
                 formatMismatch = true
@@ -1133,7 +1143,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
                 guard let self = self else { return }
                 self.postDecoderRelatchWorkItem = nil
                 self.performPostDecoderTapRelatchOnQueue(
-                    confirmedRateHz: confirmedRateHz,
+                    confirmedRateHz: resolvedRequestedHz,
                     allowInTesting: allowInTesting
                 )
             }
@@ -1173,7 +1183,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
         let transportHeldOrStaging: Bool = {
             if !effectiveAllowTesting && (
                 AudioEngineController.shared.isHoldingTransportForHardwareClockLock
-                || AudioEngineController.shared.isHardwareReconfigurationInFlight
+                || AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
             ) {
                 return true
             }
@@ -1299,7 +1309,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
             remainingSettleNs = max(remainingSettleNs, (transportResumeNs &+ minAfterResumeNs) - nowNs)
         }
 
-        let hwOrTransportBusy = AudioEngineController.shared.isHardwareReconfigurationInFlight
+        let hwOrTransportBusy = AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
             || AudioEngineController.shared.isHoldingTransportForHardwareClockLock
             || isStagingNow
         let musicActivelyRendering = observedNonZero || Self.isMusicAppRunningAudioOutput()
@@ -1420,7 +1430,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
         let (isBlocked, isImminentEnd) = Self.evaluateMidTrackRelatchEligibility()
         guard !isBlocked, !isImminentEnd else { return }
         if !allowInTesting && (
-            AudioEngineController.shared.isHardwareReconfigurationInFlight
+            AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
             || AudioEngineController.shared.isHoldingTransportForHardwareClockLock
         ) {
             return
@@ -1488,7 +1498,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
         guard !isPausedOrStaging, !isImminentTrackEnd else { return }
 
         if !allowInTesting && (
-            AudioEngineController.shared.isHardwareReconfigurationInFlight
+            AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
             || AudioEngineController.shared.isHoldingTransportForHardwareClockLock
         ) {
             return
@@ -1606,8 +1616,14 @@ public final class AudioProcessTapService: @unchecked Sendable {
                 let item = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
                     self.postDecoderRelatchWorkItem = nil
+                    let targetHz = BitPerfectLogMonitor.shared.activeHeldMidTrackHostSampleRateHz.flatMap { held in
+                        BitPerfectLogMonitor.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+                            activeHostRateHz: held,
+                            fallbackRateHz: sampleRateHz
+                        ) ? held : nil
+                    } ?? sampleRateHz
                     self.performPostDecoderTapRelatchOnQueue(
-                        confirmedRateHz: sampleRateHz,
+                        confirmedRateHz: targetHz,
                         allowInTesting: allowInTesting
                     )
                 }
@@ -1691,7 +1707,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
             return
         }
         if !allowInTesting && (
-            AudioEngineController.shared.isHardwareReconfigurationInFlight
+            AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration
             || AudioEngineController.shared.isHoldingTransportForHardwareClockLock
         ) {
             clearEarlySuppression()
@@ -1755,7 +1771,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
 
     internal func handleActiveTapFormatDriftOnQueue() {
         guard !isTestingEnv, isRealTapActive, aggregateDeviceID != 0 else { return }
-        guard !AudioEngineController.shared.isHardwareReconfigurationInFlight else { return }
+        guard !AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration else { return }
         let targetRate = self.sampleRate
         let resolvedASBD = ensureAggregateInputStreamFloat32Format(aggregateDeviceID, sampleRate: Double(targetRate))
         let tapHz = readUnderlyingTapSampleRate()
@@ -1799,7 +1815,7 @@ public final class AudioProcessTapService: @unchecked Sendable {
     public func reconcileCaptureAfterRouteChange(afterDelaySeconds: TimeInterval = 0) {
         let block: () -> Void = { [weak self] in
             guard let self = self else { return }
-            if !self.isTestingEnv && AudioEngineController.shared.isHardwareReconfigurationInFlight {
+            if !self.isTestingEnv && AudioEngineController.shared.hasPendingOrInFlightHardwareReconfiguration {
                 self.scheduleDeferredTapRecoveryOnQueue(delay: 0.22)
                 return
             }

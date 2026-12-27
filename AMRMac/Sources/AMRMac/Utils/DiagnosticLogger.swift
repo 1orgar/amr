@@ -228,7 +228,7 @@ public final class DiagnosticLogger: @unchecked Sendable {
             }
             let mb = max(1, Int(maxLogFileBytes / (1024 * 1024)))
             let banner = "\n================================================================================\n" +
-                         "[\(Self.isoTimestamp())] Diagnostic File Logging ENABLED — AMR — Audio & Music Remote v3.1.2\n" +
+                         "[\(Self.isoTimestamp())] Diagnostic File Logging ENABLED — AMR — Audio & Music Remote v3.1.3\n" +
                          "Log File: \(logFileURL.path) (rotation: \(mb) MB × \(maxBackupCount) archives)\n" +
                          "================================================================================\n"
             writeRawToLogFileLocked(banner)

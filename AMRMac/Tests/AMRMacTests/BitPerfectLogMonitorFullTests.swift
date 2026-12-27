@@ -7258,4 +7258,487 @@ final class BitPerfectLogMonitorFullTests: XCTestCase {
 
         await controller.updateConfiguration(prevDSPConfig)
     }
+
+    /// Regression test for exact cold-HLS-cache production hardware log (`amr.log 21:13:33..21:26:58`,
+    /// after flushing `~/Library/Caches/com.apple.Music` on `Singxer USB Audio 2.0 G2` `768 kHz HQ NOS PCM`):
+    /// 1. `Snow (Hey Oh)` (`lines 291–365`):
+    ///    - `0:00`: Pre-locked `96.0 kHz` across `48.0 kHz / 24-bit` Segment-0 prebuffer
+    ///    - `+4.23s`: `[HLS Fast-Start Fallback]` (`96 -> 48 kHz / 24-bit`) holds `96.0 kHz` host clock (0 switches, 0 `app.pause()`, `96.0 kHz` cache preserved)
+    ///    - `1:17.6`: `FigPlaybackReport` upgrade (`48 -> 96 kHz / 24-bit`) resumes on already-held `96.0 kHz` clock (0 switches)
+    ///    - `1:42.2`: `subaq_performStartupSync` (`RP/XJ.36`) fallback (`96 -> 48 kHz AAC`) holds `96.0 kHz` clock & `96.0 kHz` cache (0 switches)
+    ///    - `3:45.0`: Intermediate ABR rung (`48 kHz AAC -> 48 kHz / 24-bit ALAC`, `RP/XJ.37`) CONTINUES holding `96.0 kHz` clock (0 switches!)
+    ///    - `3:57.6`: Final ABR rung (`48 kHz / 24-bit -> 96 kHz / 24-bit ALAC`, `RP/XJ.38`) resumes on already-held `96.0 kHz` clock (0 switches!)
+    /// 2. `Otherside` (`lines 234–268`):
+    ///    - `96.0 kHz` -> `48.0 kHz AAC` (`RP/XJ.19`) -> direct `<12s` `ACCPEDecoderWrapper 48.0 kHz / 24-bit qlac` -> `96.0 kHz / 24-bit alac` (`RP/XJ.21`) -> `48.0 kHz AAC` (`RP/XJ.22`) at EOF
+    ///    - Executes strictly `1` hardware switch at `0:00` and preserves `96.0 kHz` in `trackFormatCache` across EOF AAC dip.
+    func testColdHLSCacheSnowHeyOhAndOthersideMultiRungSameFamilyFastStartAndRecoveryZeroInterruptions() async {
+        let monitor = BitPerfectLogMonitor.shared
+        let controller = AudioEngineController.shared
+        let store = PlaybackStateStore.shared
+
+        let prevEnabled = monitor.isEnabled
+        let prevColdHLS = monitor.coldHLSSettleInterval
+        let prevFastHold = monitor.hlsHiResFastStartHoldInterval
+        let prevSimLive = monitor.simulateLiveLogStreamAttachedForTesting
+        let prevDSPConfig = controller.currentConfigurationSnapshot()
+        let prevLiveStatusProvider = PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting
+        let prevLastKnownPos = store.withLock { store.lastKnownPosition }
+        let prevStatusCache = store.withLock { store.lastPlayerStatusCache }
+        defer {
+            PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = prevLiveStatusProvider
+            store.withLock {
+                store.lastKnownPosition = prevLastKnownPos
+                store.lastPlayerStatusCache = prevStatusCache
+            }
+            monitor.simulateLiveLogStreamAttachedForTesting = prevSimLive
+            monitor.isEnabled = prevEnabled
+            monitor.coldHLSSettleInterval = prevColdHLS
+            monitor.hlsHiResFastStartHoldInterval = prevFastHold
+            monitor.evictCachedTrackFormat(lockedKey: "red hot chili peppers:snow (hey oh)", catalogId: "945578420")
+            monitor.evictCachedTrackFormat(lockedKey: "red hot chili peppers:otherside", catalogId: "945575410")
+            monitor.resetTrackStateSyncForTesting()
+            controller.resetHardwareReconfigTimestampForTesting()
+        }
+
+        monitor.isEnabled = true
+        monitor.simulateLiveLogStreamAttachedForTesting = true
+        monitor.coldHLSSettleInterval = 0.10
+        monitor.hlsHiResFastStartHoldInterval = 0.14
+
+        var nosCfg = prevDSPConfig
+        nosCfg.mode = .hqNOSPCM
+        nosCfg.maxNOSPCMRateHz = 768_000
+        await controller.updateConfiguration(nosCfg)
+
+        // =========================================================================
+        // PART A: Cold-HLS `Snow (Hey Oh)` (`amr.log:291-365`)
+        // =========================================================================
+        monitor.cacheTrackFormat(
+            artist: "Red Hot Chili Peppers",
+            title: "Snow (Hey Oh)",
+            catalogId: "945578420",
+            sampleRate: 96_000.0,
+            bitDepth: 24
+        )
+        monitor.pendingNextTrackFormat = (sampleRate: 48_000.0, bitDepth: 24, timestamp: Date())
+        monitor.pendingNextTrackPrebufferMeta = (
+            reason: "FigPlaybackReport: <0x750462ce00|I/IGE.01>: [AudioFormat qlac is  decodable] [Rendition Lossless] [SampleRate 48000] [BitDepth 24]",
+            isHLSAdaptive: true
+        )
+
+        monitor.resetTrackStateSyncForTesting(
+            trackKey: "red hot chili peppers:snow (hey oh)",
+            catalogId: "945578420",
+            expectedSampleRate: 96_000.0,
+            expectedBitDepth: 24
+        )
+        controller.requestSourceSampleRateChange(96_000.0)
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+        XCTAssertEqual(controller.currentSourceSampleRateHz, 96_000)
+
+        let snowTrack = TrackInfo(
+            id: "945578420",
+            numericId: nil,
+            name: "Snow (Hey Oh)",
+            artist: "Red Hot Chili Peppers",
+            album: "Stadium Arcadium",
+            duration: 334.0,
+            isLocal: false,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            catalogId: "945578420"
+        )
+
+        // 1. `+4.23s` (`21:22:35.694`): `[HLS Fast-Start Fallback]` fires (`96.0 -> 48.0 kHz / 24-bit`):
+        let statusAt4s = PlayerStatus(
+            playerState: "playing",
+            position: 4.23,
+            duration: 334.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "Hi-Res Lossless (ALAC 24-bit/96kHz)",
+            track: snowTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { statusAt4s }
+        store.withLock {
+            store.lastKnownPosition = 4.23
+            store.lastPlayerStatusCache = (timestamp: Date(), status: statusAt4s)
+        }
+
+        let fastStartDeadline = Date().addingTimeInterval(0.60)
+        while Date() < fastStartDeadline && monitor.currentDetectedSampleRate != 48_000.0 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            monitor.queue.sync {}
+        }
+        monitor.queue.sync {
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-4.23)
+        }
+        XCTAssertFalse(
+            AudioEngineController.isWithinBoundaryTransportHoldWindow(),
+            "+4.23s into playback must NEVER pause Music.app transport"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48_000.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+        XCTAssertEqual(
+            monitor.activeHeldMidTrackHostSampleRateHz,
+            96_000,
+            "Same-family 96 -> 48 kHz HLS Fast-Start Fallback must hold 96.0 kHz host clock with 0 ms interruption"
+        )
+        XCTAssertEqual(controller.currentSourceSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1, "Interruption #1 at 0:04.2 eliminated: 0 bridge/tap switches")
+        XCTAssertEqual(
+            monitor.getCachedFormat(artist: "Red Hot Chili Peppers", title: "Snow (Hey Oh)", catalogId: "945578420")?.sampleRate,
+            96_000.0,
+            "Holding same-family 96.0 kHz host clock across cold 48.0 kHz fast-start must preserve 96.0 kHz cache entry"
+        )
+
+        // 2. `1:17.6` (`21:23:49.024`): `FigPlaybackReport` upgrades `48.0 -> 96.0 kHz / 24-bit`:
+        let statusAt78s = PlayerStatus(
+            playerState: "playing",
+            position: 77.6,
+            duration: 334.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "Lossless (ALAC 24-bit/48kHz)",
+            track: snowTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { statusAt78s }
+        store.withLock {
+            store.lastKnownPosition = 77.6
+            store.lastPlayerStatusCache = (timestamp: Date(), status: statusAt78s)
+        }
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-73.3)
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-77.6)
+        }
+        monitor.processLogMessageForTesting(
+            "ACCPEDecoderWrapper.cpp:320   (0x7507cc1100) Input format:  2 ch,  96000 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame"
+        )
+        XCTAssertNotNil(
+            monitor.pendingHLSUpgradeCandidate,
+            "Pre-inspected 96.0 kHz ceiling must stage pendingHLSUpgradeCandidate at 1:11 even after cold +4.2s fast-start fallback"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FigStreamPlayer >>>> fpfs_ReportAudioPlaybackThroughFigLog: [QE Critical][0x7507aef400|P/XJ]: <0x750462ce00|I/IGE.01>: [AudioFormat qlac is  decodable] [Rendition Lossless] [SampleRate 96000] [BitDepth 24]"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0)
+        XCTAssertNil(monitor.activeHeldMidTrackHostSampleRateHz)
+        XCTAssertEqual(controller.currentSourceSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1, "Interruption #2 at 1:17.6 eliminated: already on 96.0 kHz host clock")
+
+        // 3. `1:42.2` (`21:24:13.639`): `subaq_performStartupSync RP/XJ.36` fallback `96.0 kHz -> 48.0 kHz AAC`:
+        let statusAt102s = PlayerStatus(
+            playerState: "playing",
+            position: 102.2,
+            duration: 334.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "Hi-Res Lossless (ALAC 24-bit/96kHz)",
+            track: snowTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { statusAt102s }
+        store.withLock {
+            store.lastKnownPosition = 102.2
+            store.lastPlayerStatusCache = (timestamp: Date(), status: statusAt102s)
+        }
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-24.6)
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-102.2)
+        }
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7505bddc00:0x75047a7480] RP/XJ.36 Creating AudioQueue with format:'aac ', framesPerPacket:1024, sampleRate:48000"
+        )
+        monitor.processLogMessageForTesting(
+            "ACMP4AACBaseDecoder.cpp:311   (0x7507a7c000) Input format:  2 ch,  48000 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7505bddc00:0x75047a7480] RP/XJ.36 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 1165295 (24.277 seconds), faq->srcASBD->mSampleRate 48000, mHostTime 47717755035579 }"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48_000.0)
+        XCTAssertFalse(monitor.currentIsLossless)
+        XCTAssertEqual(monitor.activeHeldMidTrackHostSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+        XCTAssertEqual(
+            monitor.getCachedFormat(artist: "Red Hot Chili Peppers", title: "Snow (Hey Oh)", catalogId: "945578420")?.sampleRate,
+            96_000.0,
+            "Same-family 96 -> 48 kHz AAC mid-track dip must preserve 96.0 kHz cache entry"
+        )
+
+        // 4. `3:45.0` (`21:26:16.481`): Intermediate ABR recovery rung `48.0 kHz AAC -> 48.0 kHz (24-bit ALAC)` (`RP/XJ.37`):
+        let statusAt225s = PlayerStatus(
+            playerState: "playing",
+            position: 225.0,
+            duration: 334.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "AAC (256 kbps)",
+            track: snowTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { statusAt225s }
+        store.withLock {
+            store.lastKnownPosition = 225.0
+            store.lastPlayerStatusCache = (timestamp: Date(), status: statusAt225s)
+        }
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-122.8)
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-225.0)
+        }
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7505bde000:0x75047a4380] RP/XJ.37 Creating AudioQueue with format:'alac', framesPerPacket:4096, sampleRate:48000"
+        )
+        monitor.processLogMessageForTesting(
+            "ALACDecoder: ACAppleLosslessDecoder.cpp:681   (0x750802b700) Input format:  2 ch,  48000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7505bde000:0x75047a4380] RP/XJ.37 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 5828513 (121.427 seconds), faq->srcASBD->mSampleRate 48000, mHostTime 47720703254735 }"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48_000.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+        XCTAssertEqual(
+            monitor.activeHeldMidTrackHostSampleRateHz,
+            96_000,
+            "Intermediate 48.0 kHz (24-bit ALAC) ABR rung MUST keep holding 96.0 kHz host clock instead of tearing down 96 -> 48 kHz"
+        )
+        XCTAssertEqual(controller.currentSourceSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1, "Interruption #3a at 3:45.0 eliminated: 0 bridge/tap switches")
+
+        // 5. `3:57.6` (`21:26:29.051`): Final ABR recovery rung `48.0 kHz (24-bit) -> 96.0 kHz (24-bit ALAC)` (`RP/XJ.38`):
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-12.5)
+        }
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7505bde800:0x75047a7480] RP/XJ.38 Creating AudioQueue with format:'alac', framesPerPacket:4096, sampleRate:96000"
+        )
+        monitor.processLogMessageForTesting(
+            "ALACDecoder: ACAppleLosslessDecoder.cpp:681   (0x7507ccd900) Input format:  2 ch,  96000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7505bde800:0x75047a7480] RP/XJ.38 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 1059409 (11.036 seconds), faq->srcASBD->mSampleRate 96000, mHostTime 47721004909586 }"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+        XCTAssertNil(monitor.activeHeldMidTrackHostSampleRateHz)
+        XCTAssertEqual(controller.currentSourceSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1, "Interruption #3b at 3:57.6 eliminated: entire cold-HLS Snow (Hey Oh) ran with 0 mid-track switches")
+
+        // =========================================================================
+        // PART B: Cold-HLS `Otherside` (`amr.log:234-268`) — direct `<12s` `ACCPEDecoderWrapper 48k qlac` + EOF in AAC dip
+        // =========================================================================
+        monitor.pendingNextTrackFormat = (sampleRate: 96_000.0, bitDepth: 24, timestamp: Date())
+        monitor.resetTrackStateSyncForTesting(
+            trackKey: "red hot chili peppers:otherside",
+            catalogId: "945575410",
+            expectedSampleRate: 96_000.0,
+            expectedBitDepth: 24
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+
+        let othersideTrack = TrackInfo(
+            id: "945575410",
+            numericId: nil,
+            name: "Otherside",
+            artist: "Red Hot Chili Peppers",
+            album: "Californication",
+            duration: 255.0,
+            isLocal: false,
+            sampleRate: 96_000,
+            bitDepth: 24,
+            catalogId: "945575410"
+        )
+        let othersideStatus = PlayerStatus(
+            playerState: "playing",
+            position: 57.3,
+            duration: 255.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "Hi-Res Lossless (ALAC 24-bit/96kHz)",
+            track: othersideTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { othersideStatus }
+        store.withLock {
+            store.lastKnownPosition = 57.3
+            store.lastPlayerStatusCache = (timestamp: Date(), status: othersideStatus)
+        }
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-57.0)
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-57.0)
+        }
+
+        // `21:14:30.194`: `96.0 kHz -> 48.0 kHz AAC` (`RP/XJ.19`)
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7507aeec00:0x75047a7480] RP/XJ.19 Creating AudioQueue with format:'aac ', framesPerPacket:1024, sampleRate:48000"
+        )
+        monitor.processLogMessageForTesting(
+            "ACMP4AACBaseDecoder.cpp:311   (0x7507146a00) Input format:  2 ch,  48000 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7507aeec00:0x75047a7480] RP/XJ.19 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 2752305 (57.340 seconds), faq->srcASBD->mSampleRate 48000, mHostTime 47703752376068 }"
+        )
+        XCTAssertEqual(monitor.activeHeldMidTrackHostSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+
+        // `+11.2s` (`21:14:41.400`, `< 12.0s` unauthoritative window!): direct `ACCPEDecoderWrapper 48000 Hz qlac`
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-11.2)
+        }
+        monitor.processLogMessageForTesting(
+            "ACCPEDecoderWrapper.cpp:320   (0x7507adda80) Input format:  2 ch,  48000 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48_000.0)
+        XCTAssertEqual(monitor.currentDetectedBitDepth, 24)
+        XCTAssertTrue(monitor.currentIsLossless)
+        XCTAssertEqual(monitor.activeHeldMidTrackHostSampleRateHz, 96_000, "Direct <12s 48 kHz qlac lock must continue holding 96.0 kHz host clock")
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+
+        // `+19.8s` (`21:15:01.257`): `48.0 -> 96.0 kHz` (`RP/XJ.21`)
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-19.8)
+        }
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7506f17c00:0x75047a7480] RP/XJ.21 Creating AudioQueue with format:'alac', framesPerPacket:4096, sampleRate:96000"
+        )
+        monitor.processLogMessageForTesting(
+            "ALACDecoder: ACAppleLosslessDecoder.cpp:681   (0x7507cd2080) Input format:  2 ch,  96000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7506f17c00:0x75047a7480] RP/XJ.21 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 1278519 (13.318 seconds), faq->srcASBD->mSampleRate 96000, mHostTime 47704497878513 }"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0)
+        XCTAssertNil(monitor.activeHeldMidTrackHostSampleRateHz)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+
+        // `+30.3s` (`21:15:31.512`): `96.0 kHz -> 48.0 kHz AAC` (`RP/XJ.22`) until track ends
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-30.3)
+        }
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_buildCAAudioQueue: [0x7507aed000:0x75047a4380] RP/XJ.22 Creating AudioQueue with format:'aac ', framesPerPacket:1024, sampleRate:48000"
+        )
+        monitor.processLogMessageForTesting(
+            "ACMP4AACBaseDecoder.cpp:311   (0x7507a7c000) Input format:  2 ch,  48000 Hz, aac  (0x00000000) 0 bits/channel, 0 bytes/packet, 1024 frames/packet, 0 bytes/frame"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7507aed000:0x75047a4380] RP/XJ.22 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 1377737 (28.703 seconds), faq->srcASBD->mSampleRate 48000, mHostTime 47705224009278 }"
+        )
+        XCTAssertEqual(monitor.activeHeldMidTrackHostSampleRateHz, 96_000)
+        XCTAssertEqual(monitor.formatSwitchCountForCurrentTrack, 1)
+        XCTAssertEqual(
+            monitor.getCachedFormat(artist: "Red Hot Chili Peppers", title: "Otherside", catalogId: "945575410")?.sampleRate,
+            96_000.0,
+            "Ending song during same-family 48 kHz AAC dip must preserve 96.0 kHz cache entry for subsequent cold starts"
+        )
+
+        // =========================================================================
+        // PHASE C: Uncached cold-HLS `96.0 kHz` song (`Can't Stop`) starting at `48.0 kHz / 24-bit`
+        // and upgrading `48.0 -> 96.0 kHz` at `1:17` via `subaq_performStartupSync` (`mSampleTime >= 4.0s`)
+        // =========================================================================
+        let cantStopTrack = TrackInfo(
+            id: "945581830",
+            numericId: 3003,
+            name: "Can't Stop",
+            artist: "Red Hot Chili Peppers",
+            album: "By the Way (Deluxe Edition)",
+            duration: 269.0,
+            isLocal: false,
+            catalogId: "945581830"
+        )
+        monitor.resetTrackStateSyncForTesting(
+            trackKey: "red hot chili peppers:can't stop",
+            catalogId: "945581830"
+        )
+        monitor.processLogMessageForTesting(
+            "ACCPEDecoderWrapper.cpp:320   (0x7507a7c880) Input format:  2 ch,  48000 Hz, qlac (0x00000003) 0 bits/channel, 0 bytes/packet, 4096 frames/packet, 0 bytes/frame"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 48_000.0)
+        let cantStopStatus = PlayerStatus(
+            playerState: "playing",
+            position: 77.0,
+            duration: 269.0,
+            volume: 100,
+            shuffle: false,
+            repeatMode: "off",
+            audioQuality: "Lossless (ALAC 24-bit/48kHz)",
+            track: cantStopTrack
+        )
+        PlayerStatusEngine.shared.mockLivePlayerStatusProviderForTesting = { cantStopStatus }
+        store.withLock {
+            store.lastKnownPosition = 77.0
+            store.lastPlayerStatusCache = (timestamp: Date(), status: cantStopStatus)
+        }
+        monitor.queue.sync {
+            monitor.lockTimestamp = Date().addingTimeInterval(-77.0)
+            monitor.lastResetTimestamp = Date().addingTimeInterval(-77.0)
+        }
+        monitor.processLogMessageForTesting(
+            "ALACDecoder: ACAppleLosslessDecoder.cpp:681   (0x7507ccd900) Input format:  2 ch,  96000 Hz, alac (0x00000003) from 24-bit source, 4096 frames/packet"
+        )
+        monitor.processLogMessageForTesting(
+            "<<<< FAQ >>>> subaq_performStartupSync: [0x7505bde800:0x75047a7480] RP/XJ.50 AudioQueueGetCurrentTime -> timeStamp { mFlags 0x7, mSampleTime 1363200 (14.200 seconds), faq->srcASBD->mSampleRate 96000, mHostTime 47721004909586 }"
+        )
+        XCTAssertEqual(monitor.currentDetectedSampleRate, 96_000.0, "Mid-track AudioQueue upgrade (mSampleTime >= 4.0s) on uncached song must promote to 96.0 kHz")
+        XCTAssertEqual(
+            monitor.getCachedFormat(artist: "Red Hot Chili Peppers", title: "Can't Stop", catalogId: "945581830")?.sampleRate,
+            96_000.0,
+            "Confirmed 96.0 kHz mid-track upgrade must populate trackFormatCache for subsequent zero-switch cold starts"
+        )
+
+        await controller.updateConfiguration(prevDSPConfig)
+    }
+
+    func testSystemMusicPlayerBridgeColdStartupConfirmationTimeoutsAndWarmTransition() {
+        let bridge = SystemMusicPlayerBridge.shared
+        let lifecycle = MusicAppLifecycleManager.shared
+        let prevNowProvider = lifecycle.nowProvider
+        let baseNow = Date()
+        defer {
+            lifecycle.nowProvider = prevNowProvider
+            lifecycle.resetForTesting()
+            bridge.resetColdStartupSessionState()
+        }
+
+        // 1. Fresh cold start (`< 90s` since bridge init or `< 3` confirmed cloud starts): extended 9.5s primary / 4.0s prepare budget
+        lifecycle.resetForTesting()
+        bridge.setColdStartupStateForTesting(initializedAt: baseNow.addingTimeInterval(-12.0), confirmedCloudStarts: 1)
+        let coldByInit = bridge.resolveConfirmationTimeouts(now: baseNow)
+        XCTAssertTrue(coldByInit.isColdStartWindow)
+        XCTAssertEqual(coldByInit.primaryWaitSeconds, 9.5, accuracy: 0.01)
+        XCTAssertEqual(coldByInit.alternateWaitSeconds, 7.5, accuracy: 0.01)
+        XCTAssertEqual(coldByInit.prepareBackgroundTimeoutSeconds, 4.0, accuracy: 0.01)
+
+        // 2. `> 90s` after AMR startup, still `< 3` confirmed cloud starts in `Music.app` session -> remains in cold warmup
+        bridge.setColdStartupStateForTesting(initializedAt: baseNow.addingTimeInterval(-180.0), confirmedCloudStarts: 2)
+        let coldBySessionCount = bridge.resolveConfirmationTimeouts(now: baseNow)
+        XCTAssertTrue(coldBySessionCount.isColdStartWindow)
+        XCTAssertEqual(coldBySessionCount.primaryWaitSeconds, 9.5, accuracy: 0.01)
+
+        // 3. `>= 3` confirmed cloud starts AND `> 90s` since launch (and no recent hardware clock reconfig) -> fast warm 4.2s / 4.4s budget
+        AudioEngineController.shared.withStateLock {
+            AudioEngineController.shared._lastHardwareReconfigCompletedAt = .distantPast
+        }
+        bridge.recordConfirmedCloudStart()
+        let warm = bridge.resolveConfirmationTimeouts(now: baseNow)
+        XCTAssertFalse(warm.isColdStartWindow)
+        XCTAssertEqual(warm.primaryWaitSeconds, 4.2, accuracy: 0.01)
+        XCTAssertEqual(warm.alternateWaitSeconds, 4.4, accuracy: 0.01)
+        XCTAssertEqual(warm.prepareBackgroundTimeoutSeconds, 2.0, accuracy: 0.01)
+
+        // 4. `Music.app` relaunch (`handleAppLaunched`) within `< 90s` re-enters cold warmup window (`39s` after launch + amp warmup)
+        lifecycle.nowProvider = { baseNow.addingTimeInterval(-39.0) }
+        lifecycle.handleAppLaunched(pid: 47501)
+        lifecycle.nowProvider = { baseNow }
+        XCTAssertEqual(lifecycle.secondsSinceLastLaunch ?? -1.0, 39.0, accuracy: 0.5)
+        let coldAfterRelaunch = bridge.resolveConfirmationTimeouts(now: baseNow)
+        XCTAssertTrue(coldAfterRelaunch.isColdStartWindow)
+        XCTAssertEqual(coldAfterRelaunch.primaryWaitSeconds, 9.5, accuracy: 0.01)
+    }
 }

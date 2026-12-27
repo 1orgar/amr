@@ -270,7 +270,7 @@ public final class SSDPService: @unchecked Sendable {
         DATE: \(httpDate())\r
         EXT:\r
         LOCATION: http://\(lanIP):\(currentPort)/description.xml\r
-        SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.2\r
+        SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.3\r
         ST: \(target)\r
         USN: \(usn)\r
         BOOTID.UPNP.ORG: 1\r
@@ -391,7 +391,7 @@ public final class SSDPService: @unchecked Sendable {
             LOCATION: http://\(lanIP):\(currentPort)/description.xml\r
             NT: \(target)\r
             NTS: \(subType)\r
-            SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.2\r
+            SERVER: macOS/14.0 UPnP/1.0 AMR/3.1.3\r
             USN: \(usn)\r
             BOOTID.UPNP.ORG: 1\r
             CONFIGID.UPNP.ORG: 2\r

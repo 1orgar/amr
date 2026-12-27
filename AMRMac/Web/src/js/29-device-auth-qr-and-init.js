@@ -232,7 +232,7 @@
 
   function syncSoftwareUpdateUI() {
     const sw = state.softwareUpdate || {};
-    const curVer = sw.current_version || '3.1.2';
+    const curVer = sw.current_version || '3.1.3';
     const latestVer = sw.latest_version || curVer;
     const phase = sw.phase || 'idle';
     const hasUpdate = Boolean(sw.update_available);
