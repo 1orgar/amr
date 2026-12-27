@@ -99,6 +99,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
     }
     internal var isSuppressingTeardownLogs: Bool = false
     internal var teardownSuppressStartedAt: Date = .distantPast
+    internal var teardownSuppressDeadline: Date = .distantPast
     internal var hiResFastStartShieldUntil: Date = .distantPast
     internal var lastSameTrackReplayRearmAt: Date = .distantPast
     internal var preBoundaryCrossGridMuteWorkItem: DispatchWorkItem? = nil
@@ -746,8 +747,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             if let curKey = self.currentLockedTrackKey, !curKey.isEmpty {
                 self.lastPreSwitchLockedTrackKey = curKey
             }
+            let now = Date()
             self.isSuppressingTeardownLogs = true
-            self.teardownSuppressStartedAt = Date()
+            self.teardownSuppressStartedAt = now
+            self.teardownSuppressDeadline = now.addingTimeInterval(2.5)
             self.debounceWorkItem?.cancel()
             self.debounceWorkItem = nil
             self.lossyFallbackWorkItem?.cancel()
@@ -802,12 +805,18 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 expectedBitDepth: expectedBitDepth,
                 clearPrebuffer: true
             )
-            if self.isSuppressingTeardownLogs && maxPostPlayTeardownSuppression > 0 {
-                self.queue.asyncAfter(deadline: .now() + maxPostPlayTeardownSuppression) { [weak self] in
-                    guard let self = self else { return }
-                    if self.isSuppressingTeardownLogs && self.teardownSuppressStartedAt == suppressToken {
-                        self.isSuppressingTeardownLogs = false
+            if self.isSuppressingTeardownLogs {
+                if maxPostPlayTeardownSuppression > 0 {
+                    self.teardownSuppressDeadline = Date().addingTimeInterval(maxPostPlayTeardownSuppression)
+                    self.queue.asyncAfter(deadline: .now() + maxPostPlayTeardownSuppression) { [weak self] in
+                        guard let self = self else { return }
+                        if self.isSuppressingTeardownLogs && self.teardownSuppressStartedAt == suppressToken {
+                            self.isSuppressingTeardownLogs = false
+                        }
                     }
+                } else {
+                    self.isSuppressingTeardownLogs = false
+                    self.teardownSuppressDeadline = .distantPast
                 }
             }
         }
@@ -959,9 +968,13 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let cleanCid = Self.sanitizedCatalogId(catalogId)
 
         // While staging a manual track switch, ignore intermediate unkeyed `stopped` / transport resets until `endExplicitTrackSwitch` runs
-        if self.isSuppressingTeardownLogs && Date().timeIntervalSince(self.teardownSuppressStartedAt) < 2.5 {
-            if (cleanKey == nil || cleanKey?.isEmpty == true) && cleanCid == nil {
-                return
+        if self.isSuppressingTeardownLogs {
+            if Date() < self.teardownSuppressDeadline {
+                if (cleanKey == nil || cleanKey?.isEmpty == true) && cleanCid == nil {
+                    return
+                }
+            } else {
+                self.isSuppressingTeardownLogs = false
             }
         }
 
@@ -2072,7 +2085,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         // 0. Explicit Track Switch Teardown Gate:
         // Ignore trailing ALACDecoder / AudioQueue logs from the dying outgoing track while AMR is replacing the queue in Music.app!
         if isSuppressingTeardownLogs {
-            if Date().timeIntervalSince(teardownSuppressStartedAt) < 2.5 {
+            if Date() < teardownSuppressDeadline {
                 NSLog("[BitPerfectLogMonitor] 🛡 Ignored teardown decoder log (%.1f kHz, %d-bit) while staging new track", rate / 1000.0, validDepth)
                 return
             }

@@ -336,6 +336,7 @@ final class CoverageGapClosureQueueAndBridgeDeepTests: XCTestCase {
     // MARK: - 2. QueueManager Mutation, Playback, Monitoring, Native Shuffle Promotion & Staged Cleanup
 
     func testQueueManagerMutationsPlaybackMonitoringAndShufflePromotion() async {
+        defer { QueueManager.shared.stopQueueMonitoring() }
         let mockApp = DeepMockMusicApp()
         MusicAppProvider.shared.mockMusicAppForTesting = mockApp
         PlaybackRouter.shared.overrideIsTestingEnvironmentForTesting = false
@@ -459,6 +460,7 @@ final class CoverageGapClosureQueueAndBridgeDeepTests: XCTestCase {
                 _ = await QueueManager.shared.clearUpcomingQueue()
             }
         }
+        QueueManager.shared.stopQueueMonitoring()
 
         // C. Native `getPlaybackQueue` radio detection & external shuffle tracking
         sim.pl = "Apple Music Radio"
@@ -527,16 +529,21 @@ final class CoverageGapClosureQueueAndBridgeDeepTests: XCTestCase {
         )
         PlaybackStateStore.shared.invalidateStatusCache()
         QueueManager.shared.checkAndAutoAdvanceCloudQueue()
+        QueueManager.shared.stopQueueMonitoring()
         XCTAssertEqual(PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.activeCustomQueueIndex }, 1)
 
         // Smooth EOF stop-after-current
         sim.pos = 209.95
         mockApp.playerPosition = 209.95
+        try? await Task.sleep(nanoseconds: 25_000_000)
         PlaybackStateStore.shared.withLock {
             PlaybackStateStore.shared.stopAfterCurrentTrack = true
             PlaybackStateStore.shared.hasTriggeredAdvanceForCurrentTrack = false
             PlaybackStateStore.shared.currentTrackPlaybackConfirmed = true
+            PlaybackStateStore.shared.activeOverlapTransition = nil
+            PlaybackStateStore.shared.needsStaticMetadataRefresh = true
             PlaybackStateStore.shared.lastPlayerStatusCache = nil
+            PlaybackStateStore.shared.seekTargetPosition = nil
         }
         QueueManager.shared.checkAndAutoAdvanceCloudQueue()
         XCTAssertFalse(PlaybackStateStore.shared.withLock { PlaybackStateStore.shared.stopAfterCurrentTrack })
