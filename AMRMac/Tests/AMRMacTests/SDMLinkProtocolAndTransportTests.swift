@@ -767,10 +767,19 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
 
     // MARK: - 6. Section 11 RFC Updates: PI-PLL Pacer, DSCP EF (0xB8), E2E "SDMV" StreamCRC32 & 3.0s RFC 8085 Circuit Breaker
 
+    private func makeTestBytes(count: Int, mul: Int, add: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: count)
+        for i in 0..<count {
+            let v = (i * mul + add) & 0xFF
+            bytes[i] = UInt8(truncatingIfNeeded: v)
+        }
+        return Data(bytes)
+    }
+
     func testSection11PIPacerZeroTruncationDriftIncrementalCRCAndHeaderBounds() {
         // 1. Incremental IEEE CRC32 matches monolithic CRC32 bit-for-bit
-        let partA = Data((0..<1_344).map { UInt8(($0 * 17 + 3) & 0xFF) })
-        let partB = Data((0..<1_344).map { UInt8(($0 * 31 + 0x69) & 0xFF) })
+        let partA = makeTestBytes(count: 1_344, mul: 17, add: 3)
+        let partB = makeTestBytes(count: 1_344, mul: 31, add: 0x69)
         var combined = Data()
         combined.append(partA)
         combined.append(partB)
@@ -919,7 +928,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         let sid1 = t0.sessionID
 
         // 2. Stream deterministic non-zero audio packets and verify End-to-End ALSA DMA CRC32 via explicit "SDMV"
-        let audioPattern1 = Data((0..<(1_344 * 6)).map { UInt8(($0 * 29 + 7) & 0xFF) })
+        let audioPattern1 = makeTestBytes(count: 1_344 * 6, mul: 29, add: 7)
         let expectedCRC1 = SDMLinkCRC32.compute(audioPattern1)
         client.enqueueAudioBytes(audioPattern1)
         XCTAssertTrue(server.waitUntil(timeoutSec: 2.0) { server.receivedUDPCount(forSession: sid1) >= 6 })
@@ -946,7 +955,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         XCTAssertTrue(try client.reconfigureInBand(newSpec: specTrack2, drainBufferedAudioFirst: false))
         let sid2 = client.telemetrySnapshot().sessionID
 
-        let audioPattern2 = Data((0..<(1_344 * 5)).map { UInt8(($0 * 13 + 0x5A) & 0xFF) })
+        let audioPattern2 = makeTestBytes(count: 1_344 * 5, mul: 13, add: 0x5A)
         let expectedCRC2 = SDMLinkCRC32.compute(audioPattern2)
         client.enqueueAudioBytes(audioPattern2)
         XCTAssertTrue(server.waitUntil(timeoutSec: 2.0) { server.receivedUDPCount(forSession: sid2) >= 5 })
@@ -1585,7 +1594,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         var blocks: [Data] = []
         blocks.reserveCapacity(64)
         for idx in 0..<64 {
-            let blk = Data((0..<1_344).map { UInt8((idx * 37 + $0 * 13 + 0x69) & 0xFF) })
+            let blk = makeTestBytes(count: 1_344, mul: 13, add: idx * 37 + 0x69)
             expectedCRC = SDMLinkCRC32.update(expectedCRC, blk)
             blocks.append(blk)
         }
@@ -1706,7 +1715,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         // 2. Verify `adoptBytesFromStagingConsumer(..., maxAdoptedBytes:)` preserves 0:00 intro head while discarding excess backlog
         let staging = SDMLinkSPSCByteRingBuffer()
         let dest = SDMLinkSPSCByteRingBuffer()
-        let stagedPayload = Data((0..<(1_344 * 10)).map { UInt8(($0 * 7 + 1) & 0xFF) })
+        let stagedPayload = makeTestBytes(count: 1_344 * 10, mul: 7, add: 1)
         _ = stagedPayload.withUnsafeBytes { raw in
             staging.writeBytes(raw.baseAddress!.assumingMemoryBound(to: UInt8.self), count: stagedPayload.count, frameAlignment: 8)
         }
@@ -1750,7 +1759,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         defer { client.closeGracefully(sendEOS: false) }
 
         let sid1 = client.telemetrySnapshot().sessionID
-        let burst1 = Data((0..<(1_344 * 120)).map { UInt8(($0 * 23 + 0x69) & 0xFF) }) // ~28.5 ms @ 705.6 kHz (> 20 ms gate)
+        let burst1 = makeTestBytes(count: 1_344 * 120, mul: 23, add: 0x69) // ~28.5 ms @ 705.6 kHz (> 20 ms gate)
         client.enqueueAudioBytes(burst1)
         XCTAssertTrue(server.waitUntil(timeoutSec: 1.5) {
             server.receivedUDPCount(forSession: sid1) >= 120
@@ -1759,7 +1768,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         // Simulate 240 ms producer stall (> 160 ms NanoPi balanced ALSA buffer & > 228 ms crash threshold!)
         usleep(240_000)
 
-        let burst2 = Data((0..<(1_344 * 80)).map { UInt8(($0 * 11 + 0x33) & 0xFF) })
+        let burst2 = makeTestBytes(count: 1_344 * 80, mul: 11, add: 0x33)
         client.enqueueAudioBytes(burst2)
         let silenceBeforeResume = client.telemetrySnapshot().underflowSilencePackets
         XCTAssertGreaterThan(silenceBeforeResume, 100, "Underflow guard must pace zero-DC 0x69 DSD512 packets across 240 ms producer gap")
@@ -1790,7 +1799,7 @@ final class SDMLinkProtocolAndTransportTests: XCTestCase {
         XCTAssertFalse(gaplessCross)
         let sid2 = client.telemetrySnapshot().sessionID
 
-        let burst48k = Data((0..<(1_344 * 120)).map { UInt8(($0 * 17 + 0x55) & 0xFF) })
+        let burst48k = makeTestBytes(count: 1_344 * 120, mul: 17, add: 0x55)
         client.enqueueAudioBytes(burst48k)
         XCTAssertTrue(server.waitUntil(timeoutSec: 1.5) {
             server.receivedUDPCount(forSession: sid2) >= 120
