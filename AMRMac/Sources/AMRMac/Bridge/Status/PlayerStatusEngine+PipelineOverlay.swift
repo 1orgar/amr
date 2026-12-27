@@ -136,6 +136,7 @@ extension PlayerStatusEngine {
             if updateTapFormatIfNeeded,
                !isAwaitingFormatDetection,
                (!isLockedOnStatusTrack || !BitPerfectLogMonitor.shared.isAwaitingInitialTrackFormatLock),
+               BitPerfectLogMonitor.shared.activeHeldMidTrackHostSampleRateHz == nil,
                let trRate = status.track?.sampleRate,
                trRate > 0,
                BitPerfectLogMonitor.shared.isEnabled {

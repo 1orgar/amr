@@ -603,7 +603,7 @@
           developerToken: devToken,
           app: {
             name: 'AMR — Audio & Music Remote',
-            build: '3.1.1'
+            build: '3.1.2'
           }
         });
         musicKitInstance = window.MusicKit.getInstance();

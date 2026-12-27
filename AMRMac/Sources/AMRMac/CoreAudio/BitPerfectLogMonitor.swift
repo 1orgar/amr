@@ -79,6 +79,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
     private var _pendingNextTrackPrebufferMeta: (reason: String, isHLSAdaptive: Bool)?
     private var _pendingNextTrackLossyPrebuffer: (sampleRate: Double, isSpatialAtmos: Bool, timestamp: Date, reason: String)?
     private var _formatSwitchCountForCurrentTrack: Int = 0
+    private var _heldMidTrackHostSampleRateHz: Int? = nil
     private var _isLiveLogStreamRunning: Bool = false
     private var _simulateLiveLogStreamAttachedForTesting: Bool = false
     private var _lastResetTimestamp: Date = .distantPast
@@ -265,6 +266,24 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         get { stateLock.withLock { _formatSwitchCountForCurrentTrack } }
         set { stateLock.withLock { _formatSwitchCountForCurrentTrack = newValue } }
     }
+    /// Non-nil while holding an active higher integer-multiple host/DSP clock (e.g. `96.0 kHz` across a mid-track
+    /// `48.0 kHz` AAC/ALAC HLS ABR dip) so zero `AMRHiResBridge`, `Process Tap`, or USB DAC disruptions occur.
+    public internal(set) var activeHeldMidTrackHostSampleRateHz: Int? {
+        get { stateLock.withLock { _heldMidTrackHostSampleRateHz } }
+        set { stateLock.withLock { _heldMidTrackHostSampleRateHz = newValue } }
+    }
+
+    internal static func canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+        activeHostRateHz: Int,
+        fallbackRateHz: Int
+    ) -> Bool {
+        guard activeHostRateHz > fallbackRateHz,
+              fallbackRateHz >= 44_100,
+              activeHostRateHz <= 384_000 else {
+            return false
+        }
+        return (activeHostRateHz % fallbackRateHz) == 0
+    }
 
     private let handlersLock = NSLock()
     private var _onFormatChanged: ((Double, Int?, String) -> Void)?
@@ -342,6 +361,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
     internal var lastActiveDecoderInstancePointer: String? = nil
     internal var lastConfirmedAudioQueueRPSerial: Int? = nil
     internal var initialAuthoritativeLosslessRateForCurrentTrack: Double? = nil
+    internal var peakConfirmedLosslessRateForCurrentTrack: Double? = nil
     internal var preInspectedRateForCurrentTrack: Double? = nil
     internal var hadStartupFallbackFromHigherPreInspectedRate: Bool = false
     internal var isRearmedForSameTrackReplay: Bool = false
@@ -712,6 +732,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         self.pendingNextTrackFormat = nil
         self.pendingNextTrackLossyPrebuffer = nil
         self.initialAuthoritativeLosslessRateForCurrentTrack = self.currentIsLossless ? self.currentDetectedSampleRate : nil
+        self.peakConfirmedLosslessRateForCurrentTrack = self.currentIsLossless ? self.currentDetectedSampleRate : nil
+        self.activeHeldMidTrackHostSampleRateHz = nil
         self.hadStartupFallbackFromHigherPreInspectedRate = false
         self.observedFigRenditionsForCurrentTrack.removeAll(keepingCapacity: true)
         self.hasConfirmedHigherLosslessUpgradeOnCurrentTrack = false
@@ -1069,6 +1091,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let prevIsSpatialAtmos = self.currentIsSpatialAtmos
         let prevLockAge = Date().timeIntervalSince(self.lockTimestamp)
         let wasHoldingGaplessContinuation = self.isHoldingGaplessContinuationForVerification
+        let prevHeldMidTrackHostRate = self.activeHeldMidTrackHostSampleRateHz
 
         if let key = cleanKey, !key.isEmpty {
             if self.currentLockedTrackKey != key {
@@ -1103,6 +1126,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         self.lastActiveDecoderInstancePointer = nil
         self.lastConfirmedAudioQueueRPSerial = nil
         self.initialAuthoritativeLosslessRateForCurrentTrack = nil
+        self.peakConfirmedLosslessRateForCurrentTrack = nil
+        self.activeHeldMidTrackHostSampleRateHz = nil
         self.preInspectedRateForCurrentTrack = nil
         self.hadStartupFallbackFromHigherPreInspectedRate = false
         self.isRearmedForSameTrackReplay = false
@@ -1334,6 +1359,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             }()
             let shouldHoldGaplessContinuation: Bool = {
                 guard !clearPrebuffer,
+                      prevHeldMidTrackHostRate == nil,
                       isLiveMonitorActive,
                       wasPrevFormatLocked,
                       prevLockAge >= 3.5 || wasHoldingGaplessContinuation,
@@ -2128,7 +2154,14 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 let nearEnd = dur > 0 && (dur - pos) < endWindow && pos > 4.0
                 return (nearEnd, pos)
             }
-            let withinOpeningLosslessABRWindow = !currentIsLossless || !isAuthoritativelyLocked || currentPlayheadPos <= 20.0
+            let isRecoveringPriorConfirmedLosslessOnCurrentTrack = !isNearTrackEnd
+                && isLossless
+                && (peakConfirmedLosslessRateForCurrentTrack ?? 0.0) > curRate + 100.0
+                && rate <= (peakConfirmedLosslessRateForCurrentTrack ?? 0.0) + 100.0
+            let withinOpeningLosslessABRWindow = !currentIsLossless
+                || !isAuthoritativelyLocked
+                || currentPlayheadPos <= 20.0
+                || isRecoveringPriorConfirmedLosslessOnCurrentTrack
             let incomingFigItemCode: String? = (source == .figPlaybackReport)
                 ? Self.extractFigPlaybackItemCode(from: reason)
                 : nil
@@ -2387,6 +2420,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 }
 
                 if (wasUnauthoritative && elapsed < 15.0) || isConfirmedAudibleUpgrade || isConfirmedAudibleFallback {
+                    let wasAuthoritativeBeforeFigSwitch = isAuthoritativelyLocked
                     recordObservedFigRendition(reason: reason, sampleRate: rate, bitDepth: effectiveDepth, isLossless: isLossless)
                     if isConfirmedAudibleUpgrade || (wasUnauthoritative && (!currentIsLossless || rate > curRate + 100.0)) {
                         hasConfirmedHigherLosslessUpgradeOnCurrentTrack = true
@@ -2436,6 +2470,14 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         }
                         return
                     }
+                    let isMidTrackAuthoritativeFigFallback =
+                        isConfirmedAudibleFallback
+                        && wasAuthoritativeBeforeFigSwitch
+                        && (elapsed > 6.0 || (sampleTimeSeconds ?? 0.0) >= 4.0)
+                        && rate + 100.0 < curRate
+                        && ((peakConfirmedLosslessRateForCurrentTrack ?? 0.0) > rate + 100.0
+                            || (initialAuthoritativeLosslessRateForCurrentTrack ?? 0.0) > rate + 100.0
+                            || hasConfirmedHigherLosslessUpgradeOnCurrentTrack)
                     let isMidTrackLosslessABRDowngradeAfterHiResConfirm =
                         isConfirmedAudibleFallback
                         && isLossless
@@ -2460,7 +2502,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         isQualityUpgrade: isConfirmedAudibleUpgrade || isConfirmedAudibleFallback,
                         isAuthoritativeSelfHeal: wasUnauthoritative || isConfirmedAudibleFallback,
                         confirmedSampleTimeSeconds: sampleTimeSeconds,
-                        preserveExistingHigherHiResCache: isMidTrackLosslessABRDowngradeAfterHiResConfirm
+                        preserveExistingHigherHiResCache: isMidTrackLosslessABRDowngradeAfterHiResConfirm,
+                        isMidTrackABRFallback: isMidTrackAuthoritativeFigFallback
                     )
                 } else if abs(rate - curRate) <= 100.0 && effectiveDepth == curDepth && isLossless == currentIsLossless {
                     recordObservedFigRendition(reason: reason, sampleRate: rate, bitDepth: effectiveDepth, isLossless: isLossless)
@@ -2604,6 +2647,13 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                        ) {
                         return
                     }
+                    let isMidTrackAuthoritativeQueueFallback =
+                        isAuthoritativelyLocked
+                        && (elapsed > 6.0 || (sampleTimeSeconds ?? 0.0) >= 4.0)
+                        && rate + 100.0 < curRate
+                        && ((peakConfirmedLosslessRateForCurrentTrack ?? 0.0) > rate + 100.0
+                            || (initialAuthoritativeLosslessRateForCurrentTrack ?? 0.0) > rate + 100.0
+                            || hasConfirmedHigherLosslessUpgradeOnCurrentTrack)
                     let wasAlreadyAuthoritativeHiRes =
                         fb.isLossless
                         && isAuthoritativelyLocked
@@ -2645,7 +2695,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                         isQualityUpgrade: true,
                         isAuthoritativeSelfHeal: true,
                         confirmedSampleTimeSeconds: sampleTimeSeconds,
-                        preserveExistingHigherHiResCache: wasAlreadyAuthoritativeHiRes
+                        preserveExistingHigherHiResCache: wasAlreadyAuthoritativeHiRes,
+                        isMidTrackABRFallback: isMidTrackAuthoritativeQueueFallback
                     )
                     return
                 }
@@ -2717,7 +2768,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                 if isHLSQueueBuild {
                     sawHLSAdaptiveStreamForCurrentTrack = true
                 }
-                if isStrictlyHigherLosslessQuality && (isHLSQueueBuild || !currentIsLossless) && (elapsed < 30.0 || !currentIsLossless) && withinOpeningLosslessABRWindow {
+                if isStrictlyHigherLosslessQuality && (isHLSQueueBuild || !currentIsLossless) && (elapsed < 30.0 || !currentIsLossless || isRecoveringPriorConfirmedLosslessOnCurrentTrack) && withinOpeningLosslessABRWindow {
                     if pendingHLSUpgradeCandidate == nil || abs((pendingHLSUpgradeCandidate?.sampleRate ?? 0.0) - rate) > 100.0 {
                         pendingHLSUpgradeCandidate = (sampleRate: rate, bitDepth: validDepth, rpSerial: rpSerial, timestamp: now, reason: reason)
                     }
@@ -2957,7 +3008,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
                     sawHLSAdaptiveStreamForCurrentTrack = true
                 }
                 let isStagedHLSCandidate: Bool
-                if isStrictlyHigherLosslessQuality && (elapsed < 30.0 || !currentIsLossless) && withinOpeningLosslessABRWindow && !isNearTrackEnd {
+                if isStrictlyHigherLosslessQuality && (elapsed < 30.0 || !currentIsLossless || isRecoveringPriorConfirmedLosslessOnCurrentTrack) && withinOpeningLosslessABRWindow && !isNearTrackEnd {
                     pendingHLSUpgradeCandidate = (sampleRate: rate, bitDepth: validDepth, rpSerial: rpSerial, timestamp: now, reason: reason)
                     isStagedHLSCandidate = true
                 } else {
@@ -3307,7 +3358,8 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         isAuthoritativeSelfHeal: Bool = false,
         confirmedSampleTimeSeconds: Double? = nil,
         upgradeCandidateTimestamp: Date? = nil,
-        preserveExistingHigherHiResCache: Bool = false
+        preserveExistingHigherHiResCache: Bool = false,
+        isMidTrackABRFallback: Bool = false
     ) {
         lossyFallbackWorkItem?.cancel()
         lossyFallbackWorkItem = nil
@@ -3322,6 +3374,10 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             pendingBitDepth = nil
             pendingIsAuthoritative = false
             if isAuthoritativelyLocked {
+                let prevPeak = peakConfirmedLosslessRateForCurrentTrack ?? 0.0
+                if rate > prevPeak {
+                    peakConfirmedLosslessRateForCurrentTrack = rate
+                }
                 if let preRate = preInspectedRateForCurrentTrack,
                    initialAuthoritativeLosslessRateForCurrentTrack == nil,
                    rate + 100.0 < preRate {
@@ -3401,9 +3457,6 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         MusicAppLifecycleManager.shared.reportAudioActivity()
 
         NSLog("[BitPerfectLogMonitor] 🎯 Locked track format: %.1f kHz, %d-бит (%@) [Trigger: %@]", rate / 1000.0, validDepth, desc, reason)
-        if isAuthoritativelyLocked {
-            AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: Int(rate.rounded()))
-        }
 
         // Never switch the hardware DAC mid-song once playback is already audibly underway (> 2.2s into the track),
         // EXCEPT on a genuine upward HLS ABR quality upgrade OR when the first authoritative decoder self-heals a stale cached/pre-inspected rate!
@@ -3435,9 +3488,81 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
         let dspConfigured = AudioEngineController.shared.currentConfigurationSnapshot().mode != .bitPerfectPassthrough
         let dlnaActive = DLNADiscoveryManager.shared.hasActiveRenderer
         let activeSDMLink = dlnaActive && (DLNADiscoveryManager.shared.getActiveRenderer()?.isSDMLink == true)
+        let targetRateHz = Int(rate.rounded())
+        let existingHeldHostRate = self.activeHeldMidTrackHostSampleRateHz
+
+        var didHoldSameFamilyMidTrackHostClock = false
+        var didResumeAlreadyHeldHostClock = false
+        if canSwitchHardware {
+            if isMidTrackABRFallback {
+                var candidateHostRateHz = existingHeldHostRate ?? 0
+                if dspActive || (dspConfigured && !dlnaActive) {
+                    candidateHostRateHz = max(candidateHostRateHz, AudioEngineController.shared.currentSourceSampleRateHz)
+                } else if dlnaActive {
+                    candidateHostRateHz = max(candidateHostRateHz, AudioProcessTapService.shared.sampleRate)
+                } else if enabled {
+                    if !PlaybackRouter.shared.isTestingEnvironment,
+                       let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
+                       defID != 0 {
+                        let hwRate = Int(HALDeviceManager.nominalSampleRate(deviceID: defID).rounded())
+                        candidateHostRateHz = max(candidateHostRateHz, hwRate)
+                    } else if let peak = self.peakConfirmedLosslessRateForCurrentTrack {
+                        candidateHostRateHz = max(candidateHostRateHz, Int(peak.rounded()))
+                    }
+                }
+                if Self.canHoldHigherSameFamilyHostClockAcrossMidTrackFallback(
+                    activeHostRateHz: candidateHostRateHz,
+                    fallbackRateHz: targetRateHz
+                ) {
+                    self.activeHeldMidTrackHostSampleRateHz = candidateHostRateHz
+                    canSwitchHardware = false
+                    didHoldSameFamilyMidTrackHostClock = true
+                    NSLog(
+                        "[BitPerfectLogMonitor] 🛡 [Hitless HLS ABR] Holding active %.1f kHz same-family host clock across mid-track %.1f kHz (%@) ABR dip (0 ms interruption)",
+                        Double(candidateHostRateHz) / 1000.0,
+                        rate / 1000.0,
+                        desc
+                    )
+                } else {
+                    self.activeHeldMidTrackHostSampleRateHz = nil
+                }
+            } else if let held = existingHeldHostRate {
+                self.activeHeldMidTrackHostSampleRateHz = nil
+                if held == targetRateHz && isLossless {
+                    let hostStillAtHeldRate: Bool = {
+                        if dspActive || (dspConfigured && !dlnaActive) {
+                            return AudioEngineController.shared.currentSourceSampleRateHz == held
+                        }
+                        if dlnaActive {
+                            return AudioProcessTapService.shared.sampleRate == held
+                        }
+                        if enabled && !PlaybackRouter.shared.isTestingEnvironment,
+                           let defID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID(),
+                           defID != 0 {
+                            return abs(HALDeviceManager.nominalSampleRate(deviceID: defID) - Double(held)) < 1.0
+                        }
+                        return true
+                    }()
+                    if hostStillAtHeldRate {
+                        canSwitchHardware = false
+                        didResumeAlreadyHeldHostClock = true
+                        NSLog(
+                            "[BitPerfectLogMonitor] ✅ [Hitless HLS ABR] Stream recovered to %.1f kHz (%d-bit) on already-held host clock (0 ms interruption)",
+                            rate / 1000.0,
+                            validDepth
+                        )
+                    }
+                }
+            }
+        }
+
+        if isAuthoritativelyLocked && !didHoldSameFamilyMidTrackHostClock {
+            AudioProcessTapService.shared.notifyLiveTrackDecoderConfirmed(sampleRateHz: targetRateHz)
+        }
+
         if canSwitchHardware {
             formatSwitchCountForCurrentTrack += 1
-            let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: Int(rate.rounded()))
+            let effectiveTapRate = AudioProcessTapService.shared.resolveEffectiveTapSampleRate(forRequestedRate: targetRateHz)
             if dspActive || (dspConfigured && !dlnaActive && AudioEngineController.shared.isHardwareReconfigurationInFlight) {
                 Self.routeFormatSwitchToActiveDSP(
                     effectiveTapRate: effectiveTapRate,
@@ -3449,7 +3574,7 @@ public final class BitPerfectLogMonitor: @unchecked Sendable {
             } else if !dspConfigured && !dlnaActive {
                 AudioEngineController.shared.requestSourceSampleRateChange(rate)
             }
-        } else if !dspActive && !dspConfigured && !dlnaActive {
+        } else if !didHoldSameFamilyMidTrackHostClock && !didResumeAlreadyHeldHostClock && !dspActive && !dspConfigured && !dlnaActive {
             AudioEngineController.shared.requestSourceSampleRateChange(rate)
         }
 

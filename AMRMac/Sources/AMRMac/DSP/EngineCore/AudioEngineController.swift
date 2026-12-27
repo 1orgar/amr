@@ -1152,7 +1152,9 @@ public actor AudioEngineController {
             _hasPendingRateReconfigTask = true
             return (true, eagerHold)
         }
-        if needsEagerLocalClockHold && !DLNADiscoveryManager.shared.hasActiveRenderer {
+        if needsEagerLocalClockHold
+            && !DLNADiscoveryManager.shared.hasActiveRenderer
+            && Self.isWithinTrackStartIntroPreservationWindow() {
             _ = acquireMusicTransportHoldForClockLockIfNeeded()
         }
         if shouldSpawnTask {
@@ -1592,20 +1594,29 @@ public actor AudioEngineController {
             && ((existingFmt?.dsdMultiplier != nil) == (route.effectiveMode == .sdmDoP))
             && (existingFmt?.isHogModeLocked == cfg.hogModeEnabled)
 
+        let isIntroPreservationWindow = !isLocal && Self.isWithinTrackStartIntroPreservationWindow()
+        var isMigratingOffPhysicalDAC = false
         var needsBridgeSwitchOrRateChange = false
         var canPreserveExistingBridgeTap = false
         var bridgeSwitchStartNs: UInt64 = 0
         if !isLocal && !Self.isTestingEnvironment {
             let curDefID = CoreAudioDeviceManager.shared.getDefaultOutputDeviceID() ?? 0
             let curDefRate = (curDefID != 0) ? HALDeviceManager.nominalSampleRate(deviceID: curDefID) : 0.0
-            needsBridgeSwitchOrRateChange = (curDefID == 0 || curDefID == devID || abs(curDefRate - Double(inRate)) >= 1.0)
+            isMigratingOffPhysicalDAC = (curDefID == 0 || curDefID == devID)
+            needsBridgeSwitchOrRateChange = (isMigratingOffPhysicalDAC || abs(curDefRate - Double(inRate)) >= 1.0)
             canPreserveExistingBridgeTap = wasPipelineActive
                 && (prevActiveDevID == devID)
                 && !needsBridgeSwitchOrRateChange
                 && AudioProcessTapService.shared.isHealthyActiveMutedDSPTap(atSampleRate: inRate)
         }
 
-        if !isLocal && !Self.isTestingEnvironment && (needsBridgeSwitchOrRateChange || (!canKeepHALOpen && !canPreserveExistingBridgeTap)) {
+        let shouldHoldTransportForReconfig = !wasPipelineActive
+            || isMigratingOffPhysicalDAC
+            || isIntroPreservationWindow
+        if !isLocal
+            && !Self.isTestingEnvironment
+            && shouldHoldTransportForReconfig
+            && (needsBridgeSwitchOrRateChange || (!canKeepHALOpen && !canPreserveExistingBridgeTap)) {
             _ = acquireMusicTransportHoldForClockLockIfNeeded()
         }
         if !isLocal && !canPreserveExistingBridgeTap {
@@ -1617,14 +1628,17 @@ public actor AudioEngineController {
 
         // Останавливаем рабочий поток ДО отсоединения Process Tap и блокирующего реклока AMRHiResBridge (~145 мс),
         // чтобы при `canKeepHALOpen == true` плавно увести остаток аудио в `0.0` (fade-out + разряд 7 интеграторов SDM)
-        // и создать 260-мс непрерывную подушку DoP/PCM без underrun и без ступенчатого щелчка!
+        // и создать непрерывную подушку DoP/PCM без underrun и без ступенчатого щелчка!
         stopWorkerThreadOnly()
         if wasPipelineActive && canKeepHALOpen {
+            let hitlessCushionMs = needsBridgeSwitchOrRateChange
+                ? (shouldHoldTransportForReconfig ? 260 : 115)
+                : 80
             bridgeHitlessTransitionTailAndCushion(
                 prevRoute: prevRoute,
                 cfg: cfg,
                 isLocalNativeDSD: isLocal && localFileSource.isNativeDSD,
-                minimumCushionMs: needsBridgeSwitchOrRateChange ? 260 : 80
+                minimumCushionMs: hitlessCushionMs
             )
         }
 
@@ -1667,7 +1681,7 @@ public actor AudioEngineController {
                     canPreserveExistingBridgeTap = false
                     AudioProcessTapService.shared.suspendForHardwareTeardownSync()
                 }
-                if !canKeepHALOpen {
+                if !canKeepHALOpen && shouldHoldTransportForReconfig {
                     _ = acquireMusicTransportHoldForClockLockIfNeeded()
                 }
             }
@@ -1738,7 +1752,8 @@ public actor AudioEngineController {
         }
 
         if canKeepHALOpen {
-            let targetCushionFrames = max(8_192, (route.dopCarrierRateHz * 3) / 20)
+            let cushionNumerator = shouldHoldTransportForReconfig ? 3 : 2
+            let targetCushionFrames = max(8_192, (route.dopCarrierRateHz * cushionNumerator) / 20)
             let currentFrames = outputRingBuffer.availableToRead / 2
             if currentFrames < targetCushionFrames {
                 prefillOutputSilence(route: route, frames: targetCushionFrames - currentFrames)

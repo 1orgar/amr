@@ -856,6 +856,7 @@
     'АКТУАЛЬНО': 'UP TO DATE',
     'Установлена актуальная версия v3.1.0': 'AMR v3.1.0 is up to date',
     'Установлена актуальная версия v3.1.1': 'AMR v3.1.1 is up to date',
+    'Установлена актуальная версия v3.1.2': 'AMR v3.1.2 is up to date',
     'Проверить обновления': 'Check for Updates',
     'Обновить и перезапустить': 'Update & Restart',
     'ПРОВЕРКА…': 'CHECKING…',
@@ -1778,8 +1779,8 @@
     softwareUpdateLoaded: false,
     lastNotifiedUpdateVersion: '',
     softwareUpdate: {
-      current_version: '3.1.1',
-      latest_version: '3.1.1',
+      current_version: '3.1.2',
+      latest_version: '3.1.2',
       phase: 'idle',
       update_available: false,
       is_busy: false,
@@ -9028,7 +9029,7 @@
           developerToken: devToken,
           app: {
             name: 'AMR — Audio & Music Remote',
-            build: '3.1.1'
+            build: '3.1.2'
           }
         });
         musicKitInstance = window.MusicKit.getInstance();
@@ -26040,7 +26041,7 @@
 
   function syncSoftwareUpdateUI() {
     const sw = state.softwareUpdate || {};
-    const curVer = sw.current_version || '3.1.1';
+    const curVer = sw.current_version || '3.1.2';
     const latestVer = sw.latest_version || curVer;
     const phase = sw.phase || 'idle';
     const hasUpdate = Boolean(sw.update_available);
