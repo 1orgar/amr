@@ -75,8 +75,10 @@ extension WebSocketServer {
         sendLock.lock()
         connection.send(content: closeFrame, completion: .contentProcessed({ [weak self, weak connection] _ in
             guard let self = self else { return }
-            self.removeClient(clientId: clientId, connection: connection)
-            connection?.cancel()
+            self.httpConnectionTargetQueue.async { [weak self, weak connection] in
+                self?.removeClient(clientId: clientId, connection: connection)
+                connection?.cancel()
+            }
         }))
         sendLock.unlock()
     }

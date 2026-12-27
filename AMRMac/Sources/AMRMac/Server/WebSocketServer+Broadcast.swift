@@ -234,12 +234,13 @@ extension WebSocketServer {
 
     private func sendFrameWithBackpressure(_ frame: Data, to connection: NWConnection) {
         let objId = ObjectIdentifier(connection)
-        sendLock.lock()
+        // Strict lock hierarchy: query `clientLock` BEFORE acquiring leaf `sendLock` (never acquire `clientLock` inside `sendLock`!).
         let isTrackedSocket: Bool = {
             clientLock.lock()
             defer { clientLock.unlock() }
             return clients.values.contains(where: { $0 === connection })
         }()
+        sendLock.lock()
         if isTrackedSocket {
             let pending = (pendingOutboundFrames[objId] ?? 0) + 1
             if pending > Self.maxPendingOutboundFrames {
@@ -264,17 +265,14 @@ extension WebSocketServer {
                 self.sendLock.unlock()
             }
             if let err = error {
-                let shouldSilence: Bool = {
-                    if case .posix(let code) = err, code == .ECANCELED {
+                let isBenignDisconnect: Bool = {
+                    if case .posix(let code) = err,
+                       (code == .ECANCELED || code == .EPIPE || code == .ECONNRESET || code == .ENOTCONN) {
                         return true
                     }
-                    guard let self = self else { return true }
-                    self.clientLock.lock()
-                    let stillTracked = self.clients.values.contains(where: { $0 === connection })
-                    self.clientLock.unlock()
-                    return !stillTracked
+                    return false
                 }()
-                if !shouldSilence {
+                if !isBenignDisconnect {
                     NSLog("[WebSocket] send error: %@", err.localizedDescription)
                 }
             }
